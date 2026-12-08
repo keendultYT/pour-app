@@ -1,0 +1,245 @@
+package com.keendult.pour
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.content.ActivityNotFoundException
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.WindowManager
+import android.webkit.*
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+class MainActivity : Activity() {
+    private lateinit var web: WebView
+    private lateinit var ble: Ble
+    private var reply: JavaScriptReplyProxy? = null
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var camUri: Uri? = null
+    private val permWait = ArrayList<(Boolean) -> Unit>()
+    private var geoWait: Pair<String, GeolocationPermissions.Callback>? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        window.statusBarColor = 0xff0b0d10.toInt()
+        window.navigationBarColor = 0xff0b0d10.toInt()
+        WebView.setWebContentsDebuggingEnabled(true)
+        web = WebView(this)
+        setContentView(web)
+        web.setBackgroundColor(0xff0b0d10.toInt())
+        ble = Ble(this)
+
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION") databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            setGeolocationEnabled(true)
+            val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+            userAgentString = "$userAgentString PourApp/$v"
+        }
+
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            toast("Android System WebView를 업데이트해 주세요 · 저울 연결이 안 돼요")
+        } else {
+            WebViewCompat.addWebMessageListener(web, "PourNative", ORIGINS) { _, msg, _, isMain, proxy ->
+                if (isMain) { reply = proxy; onMessage(msg) }
+            }
+            val js = assets.open("bridge.js").bufferedReader().use { it.readText() }
+            WebViewCompat.addDocumentStartJavaScript(web, js, ORIGINS)
+        }
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+                val u = req.url
+                if ((u.scheme == "https" || u.scheme == "http") && u.host in HOSTS) return false
+                openOutside(u); return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean =
+                chooseFile(cb, p)
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
+                if (Uri.parse(origin).host !in HOSTS) { cb.invoke(origin, false, false); return }
+                if (has(Manifest.permission.ACCESS_COARSE_LOCATION)) cb.invoke(origin, true, false)
+                else {
+                    geoWait = origin to cb
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_GEO)
+                }
+            }
+        }
+        web.setDownloadListener { url, _, cd, mime, _ ->
+            if (url.startsWith("http")) openOutside(Uri.parse(url)) else toast("이 파일은 받을 수 없어요")
+        }
+
+        withBlePerms { }
+        if (saved != null) web.restoreState(saved) else web.loadUrl(intent?.data?.takeIf { it.host in HOSTS }?.toString() ?: START_URL)
+    }
+
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
+    override fun onResume() { super.onResume(); web.onResume(); ble.resume() }
+    override fun onPause() { web.onPause(); ble.pause(); super.onPause() }
+    override fun onDestroy() { ble.closeAll(); web.destroy(); super.onDestroy() }
+
+    @Deprecated("뒤로가기는 웹 화면 기록을 따름")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    // ---------- 웹 ↔ 앱 메시지 ----------
+    private fun onMessage(msg: WebMessageCompat) {
+        val j = try { JSONObject(msg.data ?: return) } catch (_: Exception) { return }
+        val id = j.optInt("id")
+        val m = j.optString("m")
+        val a = j.optJSONObject("a") ?: JSONObject()
+        try {
+            if (ble.handle(id, m, a)) return
+            when (m) {
+                "keep" -> {
+                    if (a.optBoolean("on")) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    ok(id)
+                }
+                "save" -> { saveDownload(a.getString("name"), a.optString("mime"), Base64.decode(a.getString("b"), Base64.DEFAULT)); ok(id) }
+                "share" -> { share(a); ok(id) }
+                else -> fail(id, "NotSupportedError", "모르는 요청 $m")
+            }
+        } catch (e: Exception) {
+            fail(id, "NetworkError", e.message ?: e.toString())
+        }
+    }
+
+    fun send(o: JSONObject) {
+        runOnUiThread { try { reply?.postMessage(o.toString()) } catch (_: Exception) {} }
+    }
+    fun ok(id: Int, v: Any? = null) = send(JSONObject().put("id", id).put("ok", true).put("v", v ?: JSONObject.NULL))
+    fun fail(id: Int, name: String, msg: String) = send(JSONObject().put("id", id).put("ok", false).put("e", name).put("msg", msg))
+
+    // ---------- 권한 ----------
+    private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+    private val blePerms: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    fun withBlePerms(f: (Boolean) -> Unit) {
+        if (blePerms.all { has(it) }) { f(true); return }
+        permWait.add(f)
+        if (permWait.size == 1) requestPermissions(blePerms, REQ_BLE)
+    }
+
+    fun askBtOn() {
+        try { startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) } catch (_: Exception) {}
+    }
+
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        val granted = res.isNotEmpty() && res.all { it == PackageManager.PERMISSION_GRANTED }
+        when (code) {
+            REQ_BLE -> {
+                val l = ArrayList(permWait); permWait.clear(); l.forEach { it(granted) }
+                if (!granted) toast("블루투스 권한이 있어야 저울에 연결돼요")
+            }
+            REQ_GEO -> geoWait?.let { (o, cb) -> cb.invoke(o, granted, false) }.also { geoWait = null }
+        }
+    }
+
+    // ---------- 파일 고르기 · 사진 찍기 ----------
+    private fun chooseFile(cb: ValueCallback<Array<Uri>>, p: WebChromeClient.FileChooserParams): Boolean {
+        fileCb?.onReceiveValue(null)
+        fileCb = cb
+        camUri = null
+        val image = p.acceptTypes.any { it.startsWith("image") }
+        val it = if (p.isCaptureEnabled && image) {
+            val dir = File(cacheDir, "cam").apply { mkdirs() }
+            val f = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            camUri = FileProvider.getUriForFile(this, "$packageName.files", f)
+            Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, camUri)
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else p.createIntent()
+        return try { startActivityForResult(it, REQ_FILE); true } catch (_: ActivityNotFoundException) {
+            fileCb = null; camUri = null; cb.onReceiveValue(null); toast("파일을 열 앱이 없어요"); true
+        }
+    }
+
+    @Deprecated("간단한 파일 고르기")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code != REQ_FILE) return
+        val cb = fileCb ?: return
+        fileCb = null
+        val cam = camUri; camUri = null
+        if (cam != null) cb.onReceiveValue(if (result == RESULT_OK) arrayOf(cam) else null)
+        else cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data))
+    }
+
+    // ---------- 파일 저장 · 공유 ----------
+    private fun saveDownload(name: String, mime: String, bytes: ByteArray) {
+        val cv = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, mime.ifEmpty { "application/octet-stream" })
+            put(MediaStore.Downloads.RELATIVE_PATH, "Download/Pour")
+        }
+        val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: throw Exception("저장 실패")
+        contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+        toast("다운로드/Pour 폴더에 저장했어요 · $name")
+    }
+
+    private fun share(a: JSONObject) {
+        val files = a.optJSONArray("files") ?: JSONArray()
+        val dir = File(cacheDir, "share").apply { deleteRecursively(); mkdirs() }
+        val uris = ArrayList<Uri>()
+        var mime = ""
+        for (i in 0 until files.length()) {
+            val f = files.getJSONObject(i)
+            val name = f.getString("name").replace(Regex("[/\\\\:*?\"<>|]"), "_")
+            val file = File(dir, name)
+            file.writeBytes(Base64.decode(f.getString("b"), Base64.DEFAULT))
+            uris.add(FileProvider.getUriForFile(this, "$packageName.files", file))
+            val m = f.optString("mime")
+            mime = if (mime.isEmpty() || mime == m) m else "*/*"
+        }
+        val text = a.optString("text")
+        val it = when {
+            uris.size > 1 -> Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            uris.size == 1 -> Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+            else -> Intent(Intent.ACTION_SEND)
+        }
+        it.type = if (uris.isEmpty()) "text/plain" else mime.ifEmpty { "*/*" }
+        if (text.isNotEmpty()) it.putExtra(Intent.EXTRA_TEXT, text)
+        it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        startActivity(Intent.createChooser(it, a.optString("title").ifEmpty { "공유" }))
+    }
+
+    private fun openOutside(u: Uri) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) { toast("열 수 없는 주소예요") }
+    }
+
+    fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
+
+    companion object {
+        const val START_URL = "https://beta.keendult.com/"
+        val HOSTS = setOf("beta.keendult.com", "pour.keendult.com")
+        val ORIGINS = setOf("https://beta.keendult.com", "https://pour.keendult.com")
+        const val REQ_BLE = 1
+        const val REQ_GEO = 2
+        const val REQ_FILE = 3
+    }
+}
