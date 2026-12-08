@@ -49,7 +49,7 @@ class Ble(private val act: MainActivity) {
                     act.dbg("${nameFor(d)} 신호 찾는 중")
                     // 3초 안에 신호가 안 잡혀도 저장한 주소로 연결해 보게 함
                     main.postDelayed({
-                        if (watched[d] == 0L) { watched[d] = SystemClock.elapsedRealtime(); act.dbg("신호 없음 · 바로 연결 시도"); act.send(JSONObject().put("ev", "adv").put("d", d).put("rssi", 0)) }
+                        if (watched[d] == 0L && watched.size == 1) { watched[d] = SystemClock.elapsedRealtime(); act.dbg("신호 없음 · 바로 연결 시도"); act.send(JSONObject().put("ev", "adv").put("d", d).put("rssi", 0)) }
                     }, 3000)
                 }
                 else { watched.remove(d); updateScan(); act.ok(id) }
