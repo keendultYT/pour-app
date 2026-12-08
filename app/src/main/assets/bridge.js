@@ -99,9 +99,12 @@
     watchAdvertisements(opt) {
       var s = this, sig = opt && opt.signal;
       if (sig && sig.aborted) return Promise.reject(err('AbortError', 'aborted'));
+      // 0.4: 앱이 답하기 전에 그만두면(abort) 답이 온 뒤 바로 끔 (전엔 신호 찾기가 남았음)
+      var off = function () { s.watchingAdvertisements = false; call('watch', { d: s.id, on: false }).catch(function () { }); };
       return call('watch', { d: this.id, on: true }).then(function () {
+        if (sig && sig.aborted) { off(); return; }
         s.watchingAdvertisements = true;
-        if (sig) sig.addEventListener('abort', function () { s.watchingAdvertisements = false; call('watch', { d: s.id, on: false }).catch(function () { }); }, { once: true });
+        if (sig) sig.addEventListener('abort', off, { once: true });
       });
     }
     forget() { return call('forget', { d: this.id }).then(function () { }); }
