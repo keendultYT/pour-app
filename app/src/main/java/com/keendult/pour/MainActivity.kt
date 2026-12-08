@@ -95,8 +95,9 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
-    override fun onResume() { super.onResume(); web.onResume(); ble.resume() }
-    override fun onPause() { web.onPause(); ble.pause(); super.onPause() }
+    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; send(JSONObject().put("ev", "vis").put("v", true)) }
+    override fun onPause() { resumed = false; send(JSONObject().put("ev", "vis").put("v", false)); web.onPause(); ble.pause(); super.onPause() }
+    var resumed = false
     override fun onDestroy() { ble.closeAll(); web.destroy(); super.onDestroy() }
 
     @Deprecated("뒤로가기는 웹 화면 기록을 따름")
@@ -113,6 +114,7 @@ class MainActivity : Activity() {
         try {
             if (ble.handle(id, m, a)) return
             when (m) {
+                "hello" -> { ok(id); if (!resumed) send(JSONObject().put("ev", "vis").put("v", false)) }
                 "keep" -> {
                     if (a.optBoolean("on")) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -231,6 +233,9 @@ class MainActivity : Activity() {
     private fun openOutside(u: Uri) {
         try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) { toast("열 수 없는 주소예요") }
     }
+
+    /** 시험판: 블루투스 상태를 짧게 보여 줌 */
+    fun dbg(s: String) = runOnUiThread { Toast.makeText(this, "[BT] $s", Toast.LENGTH_SHORT).show() }
 
     fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
 

@@ -5,7 +5,13 @@
   if (!N || window.__pourApp) return;
   window.__pourApp = { ver: 1 };
 
-  var seq = 0, pend = {}, devs = {}, chars = {};
+  var seq = 0, pend = {}, devs = {}, chars = {}, vis = true;
+  /* 앱이 보이는지는 앱이 알려 줌 (WebView가 늘 맞게 알려 주지 않음) */
+  try {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return vis ? 'visible' : 'hidden'; } });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return !vis; } });
+  } catch (_) { }
+  function setVis(v) { if (v === vis) return; vis = v; document.dispatchEvent(new Event('visibilitychange')); }
   function call(m, a) {
     return new Promise(function (res, rej) {
       var id = ++seq;
@@ -36,6 +42,7 @@
       if (d.ok) p.res(d.v); else p.rej(err(d.e || 'NetworkError', d.msg));
       return;
     }
+    if (d.ev === 'vis') { setVis(!!d.v); return; }
     var dev = devs[d.d];
     if (d.ev === 'val') {
       var c = chars[d.d + '|' + d.k]; if (!c) return;
@@ -110,6 +117,8 @@
   };
   bt.getDevices = function () { return call('devices').then(function (l) { return l.map(dev); }); };
   try { Object.defineProperty(navigator, 'bluetooth', { value: bt, configurable: true }); } catch (_) { }
+
+  call('hello').catch(function () { });
 
   /* 화면 켜 두기 */
   {

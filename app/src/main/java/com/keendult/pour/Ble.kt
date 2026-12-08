@@ -31,6 +31,7 @@ class Ble(private val act: MainActivity) {
         when (m) {
             "avail" -> act.ok(id, adapter?.isEnabled == true)
             "devices" -> act.ok(id, JSONArray().apply { allowed().forEach { (k, v) -> put(devJson(k, v)) } })
+                .also { if (allowed().isNotEmpty()) act.dbg("기억한 기기 ${allowed().size}개") }
             "request" -> ready(id) { request(id, a) }
             "connect" -> ready(id) { conn(a.getString("d")).connect(id) }
             "disconnect" -> { conns[a.getString("d")]?.disconnect(); act.ok(id) }
@@ -43,7 +44,14 @@ class Ble(private val act: MainActivity) {
             }
             "watch" -> {
                 val d = a.getString("d")
-                if (a.getBoolean("on")) ready(id) { watched[d] = 0L; updateScan(); act.ok(id) }
+                if (a.getBoolean("on")) ready(id) {
+                    watched[d] = 0L; updateScan(); act.ok(id)
+                    act.dbg("${nameFor(d)} 신호 찾는 중")
+                    // 3초 안에 신호가 안 잡혀도 저장한 주소로 연결해 보게 함
+                    main.postDelayed({
+                        if (watched[d] == 0L) { watched[d] = SystemClock.elapsedRealtime(); act.dbg("신호 없음 · 바로 연결 시도"); act.send(JSONObject().put("ev", "adv").put("d", d).put("rssi", 0)) }
+                    }, 3000)
+                }
                 else { watched.remove(d); updateScan(); act.ok(id) }
             }
             "forget" -> {
@@ -66,6 +74,8 @@ class Ble(private val act: MainActivity) {
 
     private fun allowed(): Map<String, String> =
         prefs.all.filterKeys { it.startsWith("dev:") }.map { it.key.substring(4) to (it.value as? String ?: "") }.toMap()
+
+    private fun nameFor(addr: String) = prefs.getString("dev:$addr", null)?.ifEmpty { null } ?: addr
 
     private fun devJson(addr: String, name: String?) =
         JSONObject().put("id", addr).put("name", if (name.isNullOrEmpty()) JSONObject.NULL else name)
@@ -99,6 +109,7 @@ class Ble(private val act: MainActivity) {
         val last = watched[addr] ?: return
         val now = SystemClock.elapsedRealtime()
         if (now - last < 1000) return
+        if (last == 0L) act.dbg("${nameFor(addr)} 신호 잡힘 · 연결 중")
         watched[addr] = now
         act.send(JSONObject().put("ev", "adv").put("d", addr).put("rssi", r.rssi))
     }
@@ -186,6 +197,7 @@ class Ble(private val act: MainActivity) {
         var gatt: BluetoothGatt? = null
         var connected = false
         private var connId: Int? = null
+        private var tries = 0
         private val svcs = HashMap<String, BluetoothGattService>()
         private val chs = HashMap<String, BluetoothGattCharacteristic>()
         private val keyOf = IdentityHashMap<BluetoothGattCharacteristic, String>()
@@ -196,10 +208,14 @@ class Ble(private val act: MainActivity) {
             if (connected && gatt != null) { act.ok(id); return }
             connId?.let { act.fail(it, "NetworkError", "새 연결 요청") }
             connId = id
-            try { gatt?.close() } catch (_: Exception) {}
-            val d = adapter!!.getRemoteDevice(addr)
-            gatt = d.connectGatt(act, false, this, BluetoothDevice.TRANSPORT_LE)
+            tries = 0
+            open()
             main.postDelayed({ if (connId == id) { act.fail(id, "NetworkError", "연결 시간이 지났어요"); connId = null; drop(false) } }, 15000)
+        }
+
+        private fun open() {
+            try { gatt?.close() } catch (_: Exception) {}
+            gatt = adapter!!.getRemoteDevice(addr).connectGatt(act, false, this, BluetoothDevice.TRANSPORT_LE)
         }
 
         fun disconnect() {
@@ -224,7 +240,16 @@ class Ble(private val act: MainActivity) {
                 if (g !== gatt) return@post
                 if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     main.postDelayed({ if (g === gatt) try { g.discoverServices() } catch (_: Exception) { drop(true) } }, 300)
-                } else drop(true)
+                } else if (connId != null && !connected && tries < 2) {
+                    tries++
+                    act.dbg("연결 실패(오류 $status) · 다시 시도")
+                    try { g.close() } catch (_: Exception) {}
+                    gatt = null
+                    main.postDelayed({ if (connId != null && gatt == null) open() }, 600)
+                } else {
+                    if (connId != null) act.dbg("연결 실패(오류 $status)") else if (connected) act.dbg("${nameFor(addr)} 연결 끊김")
+                    drop(true)
+                }
             }
         }
 
@@ -238,6 +263,7 @@ class Ble(private val act: MainActivity) {
                     s.characteristics.forEachIndexed { j, c -> val k = "c${i}_$j"; chs[k] = c; keyOf[c] = k }
                 }
                 connected = true
+                act.dbg("${nameFor(addr)} 연결됨")
                 try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
                 connId?.let { act.ok(it) }; connId = null
             }
