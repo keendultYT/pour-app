@@ -28,6 +28,7 @@ import java.io.File
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var ble: Ble
+    private lateinit var upd: Updater
     private var reply: JavaScriptReplyProxy? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var camUri: Uri? = null
@@ -44,6 +45,8 @@ class MainActivity : Activity() {
         setContentView(web)
         web.setBackgroundColor(0xff0b0d10.toInt())
         ble = Ble(this)
+        upd = Updater(this, "phone")
+        web.postDelayed({ upd.check(false) { it?.let(::offerUpdate) } }, 2500)
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -95,7 +98,7 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
-    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; send(JSONObject().put("ev", "vis").put("v", true)) }
+    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; upd.pending?.let { if (upd.canInstall()) { upd.pending = null; getUpdate(it) } }; send(JSONObject().put("ev", "vis").put("v", true)) }
     override fun onPause() { resumed = false; send(JSONObject().put("ev", "vis").put("v", false)); web.onPause(); ble.pause(); super.onPause() }
     var resumed = false
     override fun onDestroy() { ble.closeAll(); web.destroy(); super.onDestroy() }
@@ -234,8 +237,32 @@ class MainActivity : Activity() {
         try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: Exception) { toast("열 수 없는 주소예요") }
     }
 
-    /** 시험판: 블루투스 상태를 짧게 보여 줌 */
-    fun dbg(s: String) = runOnUiThread { Toast.makeText(this, "[BT] $s", Toast.LENGTH_SHORT).show() }
+    /** 0.5: 블루투스 상태 알림([BT] …)은 끔 (원인 찾기용이었음) */
+    @Suppress("UNUSED_PARAMETER") fun dbg(s: String) {}
+
+    // ---------- 자동 업데이트 (0.5) ----------
+    private fun offerUpdate(i: Updater.Info) {
+        if (isFinishing) return
+        val cur = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("새 버전 ${i.name}")
+            .setMessage((if (i.notes.isNotEmpty()) i.notes + "\n\n" else "") + "지금 버전 $cur · 데이터와 저울 기억은 그대로예요")
+            .setPositiveButton("업데이트 받기") { _, _ -> getUpdate(i) }
+            .setNegativeButton("나중에", null).show()
+    }
+    private fun getUpdate(i: Updater.Info) {
+        if (!upd.canInstall()) {
+            android.app.AlertDialog.Builder(this).setTitle("설치 허용이 필요해요")
+                .setMessage("처음 한 번만 · 다음 화면에서 이 앱의 '이 출처 허용'을 켜고 뒤로 돌아오면 이어서 받아요")
+                .setPositiveButton("설정 열기") { _, _ -> upd.askPermission(i) }.setNegativeButton("취소", null).show()
+            return
+        }
+        val d = android.app.AlertDialog.Builder(this).setTitle("새 버전 ${i.name} 받는 중").setMessage("0%").setCancelable(false).show()
+        upd.download(i, { p -> d.setMessage("$p%") }) { err ->
+            d.dismiss()
+            if (err != null) android.app.AlertDialog.Builder(this).setTitle("업데이트").setMessage(err).setPositiveButton("확인", null).show()
+        }
+    }
 
     fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
 
