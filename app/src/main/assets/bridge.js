@@ -46,6 +46,7 @@
       return;
     }
     if (d.ev === 'vis') { setVis(!!d.v); return; }
+    if (d.ev === 'mtu') { try { if (window.sigLog) sigLog('신호 크기 ' + (d.v || '기본')); } catch (_) {} return; }
     var dev = devs[d.d];
     if (d.ev === 'val') {
       var c = chars[d.d + '|' + d.k]; if (!c) return;

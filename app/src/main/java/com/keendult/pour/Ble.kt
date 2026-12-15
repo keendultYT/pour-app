@@ -245,7 +245,13 @@ class Ble(private val act: MainActivity) {
             main.post {
                 if (g !== gatt) return@post
                 if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                    main.postDelayed({ if (g === gatt) try { g.discoverServices() } catch (_: Exception) { drop(true) } }, 300)
+                    // 0.10: 공식 타임모어 앱처럼 신호 크기(MTU)를 키운 뒤 서비스 찾기 (기본 23이면 닷 무게가 0.5~5초 밀렸음)
+                    mtuDone = false
+                    main.postDelayed({
+                        if (g !== gatt) return@postDelayed
+                        val ok = try { g.requestMtu(247) } catch (_: Exception) { false }
+                        if (!ok) discover(g, 0) else main.postDelayed({ discover(g, 0) }, 1200)
+                    }, 300)
                 } else if (connId != null && !connected && tries < 2) {
                     tries++
                     act.dbg("연결 실패(오류 $status) · 다시 시도")
@@ -257,6 +263,18 @@ class Ble(private val act: MainActivity) {
                     drop(true)
                 }
             }
+        }
+
+        private var mtuDone = false
+        private fun discover(g: BluetoothGatt, mtu: Int) {
+            if (g !== gatt || mtuDone) return
+            mtuDone = true
+            act.send(JSONObject().put("ev", "mtu").put("d", addr).put("v", mtu))
+            try { g.discoverServices() } catch (_: Exception) { drop(true) }
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            main.post { discover(g, if (status == BluetoothGatt.GATT_SUCCESS) mtu else 0) }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
