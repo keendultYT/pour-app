@@ -118,14 +118,19 @@ class Ble(private val act: MainActivity) {
         val need = chooser != null || watched.isNotEmpty()
         val sc = adapter?.bluetoothLeScanner ?: return
         try {
+            // 0.8: 다른 기기(저울)와 연결돼 있으면 절전 검색 — 빠른 검색은 연결된 저울의 무게 신호를 늦춤. 고르기 창은 늘 빠르게
+            val mode = if (chooser == null && conns.values.any { it.connected }) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_LOW_LATENCY
+            if (need && scanning && mode != scanMode) { try { sc.stopScan(scanCb) } catch (_: Exception) {}; scanning = false }
             if (need && !scanning) {
-                sc.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scanCb)
-                scanning = true
+                sc.startScan(null, ScanSettings.Builder().setScanMode(mode).build(), scanCb)
+                scanning = true; scanMode = mode
             } else if (!need && scanning) {
                 sc.stopScan(scanCb); scanning = false
             }
         } catch (_: Exception) { scanning = false }
     }
+
+    private var scanMode = -99
 
     fun pause() { if (scanning) { try { adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}; scanning = false } }
     fun resume() { updateScan() }
@@ -233,6 +238,7 @@ class Ble(private val act: MainActivity) {
             try { gatt?.close() } catch (_: Exception) {}
             gatt = null; svcs.clear(); chs.clear(); keyOf.clear()
             if (was && event) act.send(JSONObject().put("ev", "disc").put("d", addr))
+            if (was) updateScan()   // 0.8: 연결이 없어지면 다시 빠른 검색
         }
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) {
@@ -264,8 +270,11 @@ class Ble(private val act: MainActivity) {
                 }
                 connected = true
                 act.dbg("${nameFor(addr)} 연결됨")
-                try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
+                // 0.8: Pour 워치(c0ffee01 서비스)는 보통 속도, 저울만 빠른 연결 — 둘 다 빠르면 저울 무게가 밀림
+                val isWatch = g.services.any { it.uuid.toString().startsWith("c0ffee01") }
+                try { g.requestConnectionPriority(if (isWatch) BluetoothGatt.CONNECTION_PRIORITY_BALANCED else BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
                 connId?.let { act.ok(it) }; connId = null
+                updateScan()
             }
         }
 
