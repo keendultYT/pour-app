@@ -97,8 +97,18 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
-    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; upd.pending?.let { if (upd.canInstall()) { upd.pending = null; getUpdate(it) } } ?: web.postDelayed({ upd.check(false) { it?.let(::offerUpdate) } }, 2500); send(JSONObject().put("ev", "vis").put("v", true)) }
-    override fun onPause() { resumed = false; send(JSONObject().put("ev", "vis").put("v", false)); web.onPause(); ble.pause(); super.onPause() }
+    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; upd.pending?.let { if (upd.canInstall()) { upd.pending = null; getUpdate(it) } } ?: web.postDelayed({ upd.check(false) { it?.let { i -> offered = i.code; offerUpdate(i) } } }, 2500); send(JSONObject().put("ev", "vis").put("v", true)); web.removeCallbacks(tickUpd); web.postDelayed(tickUpd, 600_000L) }
+    /** 0.9: 켜 둔 채로도 10분마다 확인 · 추출 중(웹 __pourBusy)이면 다음 번에 · 이번에 이미 물어본 버전은 다시 안 띄움 */
+    private var offered = 0L
+    private val tickUpd: Runnable = object : Runnable { override fun run() {
+        if (!resumed) return
+        web.postDelayed(this, 600_000L)
+        web.evaluateJavascript("(window.__pourBusy&&window.__pourBusy())?1:0") { v ->
+            if (v == "1") return@evaluateJavascript
+            upd.check(false) { i -> if (i != null && i.code != offered && resumed) { offered = i.code; offerUpdate(i) } }
+        }
+    } }
+    override fun onPause() { resumed = false; web.removeCallbacks(tickUpd); send(JSONObject().put("ev", "vis").put("v", false)); web.onPause(); ble.pause(); super.onPause() }
     var resumed = false
     override fun onDestroy() { ble.closeAll(); web.destroy(); super.onDestroy() }
 
@@ -124,6 +134,8 @@ class MainActivity : Activity() {
                 }
                 "save" -> { saveDownload(a.getString("name"), a.optString("mime"), Base64.decode(a.getString("b"), Base64.DEFAULT)); ok(id) }
                 "share" -> { share(a); ok(id) }
+                "ver" -> ok(id, try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" })
+                "upd" -> upd.check(true) { i -> if (i != null) { offered = i.code; offerUpdate(i); ok(id, "new") } else ok(id, if (upd.lastOk) "latest" else "fail") }
                 else -> fail(id, "NotSupportedError", "모르는 요청 $m")
             }
         } catch (e: Exception) {

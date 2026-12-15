@@ -19,6 +19,9 @@
       N.postMessage(JSON.stringify({ id: id, m: m, a: a || {} }));
     });
   }
+  /* 0.9 앱 버전 · 업데이트 직접 확인 (웹 화면 설정에서 씀) → 'new' | 'latest' | 'fail' */
+  window.__pourApp.appVer = function () { return call('ver'); };
+  window.__pourApp.checkUpdate = function () { return call('upd'); };
   function err(name, msg) { try { return new DOMException(msg || name, name); } catch (_) { var e = new Error(msg || name); e.name = name; return e; } }
   function b64(u8) { var s = ''; for (var i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
   function unb64(s) { var b = atob(s || ''), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
