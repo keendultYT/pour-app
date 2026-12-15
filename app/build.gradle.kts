@@ -11,8 +11,8 @@ android {
         applicationId = "com.keendult.pour.beta"
         minSdk = 29
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

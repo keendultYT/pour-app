@@ -31,10 +31,14 @@ class Updater(private val act: Activity, private val key: String) {
         if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else @Suppress("DEPRECATION") p.versionCode.toLong()
     } catch (_: Exception) { 0 }
 
-    /** 새 버전이 있으면 cb(Info), 없거나 실패면 cb(null). force=false면 6시간에 한 번만 */
+    /** 마지막 확인이 서버에 닿았는지 (cb(null)이 "최신"인지 "실패"인지 가르기) */
+    var lastOk = false
+
+    /** 새 버전이 있으면 cb(Info), 없거나 실패면 cb(null). force=false면 1분에 한 번만 (앱 열 때마다) */
     fun check(force: Boolean, cb: (Info?) -> Unit) {
         val now = System.currentTimeMillis()
-        if (!force && now - prefs.getLong("at", 0) < 6 * 3600_000L) { ui.post { cb(null) }; return }
+        if (!force && now - prefs.getLong("at", 0) < 60_000L) { ui.post { cb(null) }; return }
+        lastOk = false
         Thread {
             var res: Info? = null
             try {
@@ -48,6 +52,7 @@ class Updater(private val act: Activity, private val key: String) {
                     if (i.code > myCode()) res = i
                 }
                 prefs.edit().putLong("at", now).apply()
+                lastOk = true
             } catch (_: Exception) {}
             ui.post { cb(res) }
         }.start()

@@ -46,7 +46,6 @@ class MainActivity : Activity() {
         web.setBackgroundColor(0xff0b0d10.toInt())
         ble = Ble(this)
         upd = Updater(this, "phone")
-        web.postDelayed({ upd.check(false) { it?.let(::offerUpdate) } }, 2500)
 
         with(web.settings) {
             javaScriptEnabled = true
@@ -98,7 +97,7 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
-    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; upd.pending?.let { if (upd.canInstall()) { upd.pending = null; getUpdate(it) } }; send(JSONObject().put("ev", "vis").put("v", true)) }
+    override fun onResume() { super.onResume(); web.onResume(); ble.resume(); resumed = true; upd.pending?.let { if (upd.canInstall()) { upd.pending = null; getUpdate(it) } } ?: web.postDelayed({ upd.check(false) { it?.let(::offerUpdate) } }, 2500); send(JSONObject().put("ev", "vis").put("v", true)) }
     override fun onPause() { resumed = false; send(JSONObject().put("ev", "vis").put("v", false)); web.onPause(); ble.pause(); super.onPause() }
     var resumed = false
     override fun onDestroy() { ble.closeAll(); web.destroy(); super.onDestroy() }
