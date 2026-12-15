@@ -24,6 +24,7 @@ class Updater(private val act: Activity, private val key: String) {
 
     private val ui = Handler(Looper.getMainLooper())
     private val prefs = act.getSharedPreferences("upd", Context.MODE_PRIVATE)
+    var last: Info? = null             // 0.11 '다시 받기'용
     var pending: Info? = null          // '설치 허용' 설정에서 돌아오면 이어 받기
 
     fun myCode(): Long = try {
@@ -69,6 +70,7 @@ class Updater(private val act: Activity, private val key: String) {
 
     /** 받기 → 확인 → 설치 화면. progress(0~100), done(오류 글자 또는 null) */
     fun download(i: Info, progress: (Int) -> Unit, done: (String?) -> Unit) {
+        last = i
         Thread {
             val f = File(act.cacheDir, "update-$key.apk")
             var err: String? = null
@@ -86,7 +88,7 @@ class Updater(private val act: Activity, private val key: String) {
                 } }
                 val hex = md.digest().joinToString("") { "%02x".format(it) }
                 if (i.sha.isNotEmpty() && !hex.equals(i.sha, true)) err = "받은 파일이 달라요 · 다시 시도해 주세요"
-                else install(f)
+                else try { install(f) } catch (e: SecurityException) { err = BLOCKED }
             } catch (e: Exception) { err = "받지 못했어요 (${e.javaClass.simpleName})" }
             ui.post { done(err) }
         }.start()
@@ -106,7 +108,10 @@ class Updater(private val act: Activity, private val key: String) {
         }
     }
 
-    companion object { const val VERSION_URL = "https://beta.keendult.com/app/version.json" }
+    companion object {
+        const val VERSION_URL = "https://beta.keendult.com/app/version.json"
+        const val BLOCKED = "__blocked"
+    }
 }
 
 /** 설치 결과: 사용자 확인이 필요하면 시스템 설치 화면을 띄움 */
@@ -118,7 +123,12 @@ class UpdateReceiver : BroadcastReceiver() {
                 a.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); try { ctx.startActivity(a) } catch (_: Exception) {}
             }
             PackageInstaller.STATUS_SUCCESS -> {}
-            else -> android.widget.Toast.makeText(ctx, "설치하지 못했어요 · ${it.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}", android.widget.Toast.LENGTH_LONG).show()
+            PackageInstaller.STATUS_FAILURE_ABORTED -> android.widget.Toast.makeText(ctx, "설치를 마치지 못했어요 · 자동 차단이 켜져 있으면 보안 설정에서 잠시 꺼 주세요", android.widget.Toast.LENGTH_LONG).show()
+            else -> {   // 0.11 막힘·실패: 앱이 열려 있으면 안내 창, 아니면 토스트
+                val m = it.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                MainActivity.cur?.installBlocked(m)
+                    ?: android.widget.Toast.makeText(ctx, "설치하지 못했어요 · 보안 설정의 자동 차단을 꺼 주세요 · $m", android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 }

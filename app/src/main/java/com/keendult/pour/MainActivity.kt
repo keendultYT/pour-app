@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
+        cur = this
         window.statusBarColor = 0xff0b0d10.toInt()
         window.navigationBarColor = 0xff0b0d10.toInt()
         WebView.setWebContentsDebuggingEnabled(true)
@@ -110,7 +112,7 @@ class MainActivity : Activity() {
     } }
     override fun onPause() { resumed = false; web.removeCallbacks(tickUpd); send(JSONObject().put("ev", "vis").put("v", false)); web.onPause(); ble.pause(); super.onPause() }
     var resumed = false
-    override fun onDestroy() { ble.closeAll(); web.destroy(); super.onDestroy() }
+    override fun onDestroy() { if (cur === this) cur = null; ble.closeAll(); web.destroy(); super.onDestroy() }
 
     @Deprecated("뒤로가기는 웹 화면 기록을 따름")
     override fun onBackPressed() {
@@ -257,7 +259,8 @@ class MainActivity : Activity() {
         val cur = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }
         android.app.AlertDialog.Builder(this)
             .setTitle("새 버전 ${i.name}")
-            .setMessage((if (i.notes.isNotEmpty()) i.notes + "\n\n" else "") + "지금 버전 $cur · 데이터와 저울 기억은 그대로예요")
+            .setMessage((if (i.notes.isNotEmpty()) i.notes + "\n\n" else "") + "지금 버전 $cur · 데이터와 저울 기억은 그대로예요" +
+                (if (isSamsung) "\n\n설치가 안 되면 설정 → 보안 및 개인정보 보호 → 자동 차단을 잠시 꺼 주세요" else ""))
             .setPositiveButton("업데이트 받기") { _, _ -> getUpdate(i) }
             .setNegativeButton("나중에", null).show()
     }
@@ -271,13 +274,35 @@ class MainActivity : Activity() {
         val d = android.app.AlertDialog.Builder(this).setTitle("새 버전 ${i.name} 받는 중").setMessage("0%").setCancelable(false).show()
         upd.download(i, { p -> d.setMessage("$p%") }) { err ->
             d.dismiss()
-            if (err != null) android.app.AlertDialog.Builder(this).setTitle("업데이트").setMessage(err).setPositiveButton("확인", null).show()
+            if (err == Updater.BLOCKED) installBlocked("")
+            else if (err != null) android.app.AlertDialog.Builder(this).setTitle("업데이트").setMessage(err).setPositiveButton("확인", null).show()
+        }
+    }
+
+    // 0.11 설치가 막혔을 때 (삼성 '자동 차단' 등): 안내 + 보안 설정 열기 + 다시 받기
+    private val isSamsung get() = Build.MANUFACTURER.equals("samsung", true)
+    fun installBlocked(msg: String) = runOnUiThread {
+        if (isFinishing) return@runOnUiThread
+        val again = upd.last
+        val body = (if (isSamsung) "폰 보안 설정이 설치를 막았어요.\n설정 → 보안 및 개인정보 보호 → 자동 차단을 끄고 다시 받아 주세요. 설치가 끝나면 다시 켜도 돼요."
+                    else "폰 보안 설정이 설치를 막았어요.\n설정 → 보안에서 앱 설치를 막는 기능을 잠시 끄고 다시 받아 주세요.") +
+                   (if (msg.isNotBlank()) "\n\n($msg)" else "")
+        val b = android.app.AlertDialog.Builder(this).setTitle("설치하지 못했어요").setMessage(body)
+            .setPositiveButton("보안 설정 열기") { _, _ -> openSecurity() }
+            .setNeutralButton("닫기", null)
+        if (again != null) b.setNegativeButton("다시 받기") { _, _ -> getUpdate(again) }
+        b.show()
+    }
+    private fun openSecurity() {
+        for (a in listOf(Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS)) {
+            try { startActivity(Intent(a)); return } catch (_: Exception) {}
         }
     }
 
     fun toast(s: String) = runOnUiThread { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
 
     companion object {
+        @JvmStatic var cur: MainActivity? = null
         const val START_URL = "https://beta.keendult.com/"
         val HOSTS = setOf("beta.keendult.com", "pour.keendult.com")
         val ORIGINS = setOf("https://beta.keendult.com", "https://pour.keendult.com")
