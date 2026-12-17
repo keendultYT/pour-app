@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var ble: Ble
     private lateinit var upd: Updater
     private var reply: JavaScriptReplyProxy? = null
+    private var splash: SplashView? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var camUri: Uri? = null
     private val permWait = ArrayList<(Boolean) -> Unit>()
@@ -44,7 +45,13 @@ class MainActivity : Activity() {
         window.navigationBarColor = 0xff0b0d10.toInt()
         WebView.setWebContentsDebuggingEnabled(true)
         web = WebView(this)
-        setContentView(web)
+        val root = android.widget.FrameLayout(this)
+        root.addView(web)
+        if (saved == null) {   // 0.12 앱 시작 화면 (페이지가 뜰 때까지 덮음)
+            val sp = SplashView(this) { splash?.let { v -> (v.parent as? android.view.ViewGroup)?.removeView(v) }; splash = null }
+            splash = sp; root.addView(sp)
+        }
+        setContentView(root)
         web.setBackgroundColor(0xff0b0d10.toInt())
         ble = Ble(this)
         upd = Updater(this, "phone")
@@ -71,6 +78,7 @@ class MainActivity : Activity() {
         }
 
         web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String) { splash?.let { sp -> v.postDelayed({ sp.done() }, 150) } }
             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
                 if ((u.scheme == "https" || u.scheme == "http") && u.host in HOSTS) return false
