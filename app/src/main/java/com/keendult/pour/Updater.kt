@@ -109,7 +109,7 @@ class Updater(private val act: Activity, private val key: String) {
     }
 
     companion object {
-        const val VERSION_URL = "https://beta.keendult.com/app/version.json"
+        val VERSION_URL = BuildConfig.VERSION_URL
         const val BLOCKED = "__blocked"
     }
 }

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pour β</string>
+    <!-- app_name은 build.gradle.kts 맛(beta·prod)마다 resValue -->
 </resources>

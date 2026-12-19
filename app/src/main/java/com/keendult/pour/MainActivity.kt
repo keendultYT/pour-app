@@ -311,7 +311,7 @@ class MainActivity : Activity() {
 
     companion object {
         @JvmStatic var cur: MainActivity? = null
-        const val START_URL = "https://beta.keendult.com/"
+        val START_URL = BuildConfig.START_URL
         val HOSTS = setOf("beta.keendult.com", "pour.keendult.com")
         val ORIGINS = setOf("https://beta.keendult.com", "https://pour.keendult.com")
         const val REQ_BLE = 1
