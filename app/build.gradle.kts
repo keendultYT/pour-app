@@ -45,8 +45,8 @@ android {
         create("prod") {
             dimension = "site"
             applicationId = "com.keendult.pour"
-            versionCode = 1
-            versionName = "1.0"
+            versionCode = 2
+            versionName = "1.1"
             resValue("string", "app_name", "Pour")
             buildConfigField("String", "START_URL", "\"https://pour.keendult.com/\"")
             buildConfigField("String", "VERSION_URL", "\"https://pour.keendult.com/app/version.json\"")
