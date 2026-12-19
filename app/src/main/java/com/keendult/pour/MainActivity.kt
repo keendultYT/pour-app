@@ -22,6 +22,9 @@ import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -144,6 +147,7 @@ class MainActivity : Activity() {
                 }
                 "save" -> { saveDownload(a.getString("name"), a.optString("mime"), Base64.decode(a.getString("b"), Base64.DEFAULT)); ok(id) }
                 "share" -> { share(a); ok(id) }
+                "gd" -> gdAuth(id, a.optBoolean("ui", true))
                 "ver" -> ok(id, try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" })
                 "upd" -> upd.check(true) { i -> if (i != null) { offered = i.code; offerUpdate(i); ok(id, "new") } else ok(id, if (upd.lastOk) "latest" else "fail") }
                 else -> fail(id, "NotSupportedError", "모르는 요청 $m")
@@ -208,12 +212,41 @@ class MainActivity : Activity() {
     @Deprecated("간단한 파일 고르기")
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         @Suppress("DEPRECATION") super.onActivityResult(code, result, data)
+        if (code == REQ_GD) { gdResult(result, data); return }
         if (code != REQ_FILE) return
         val cb = fileCb ?: return
         fileCb = null
         val cam = camUri; camUri = null
         if (cam != null) cb.onReceiveValue(if (result == RESULT_OK) arrayOf(cam) else null)
         else cb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data))
+    }
+
+    // ---------- 0.13 구글 드라이브 권한 (웹 GDB가 씀) ----------
+    private var gdWait = 0
+    private fun gdAuth(id: Int, ui: Boolean) {
+        val req = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(GD_SCOPE))).build()
+        Identity.getAuthorizationClient(this).authorize(req)
+            .addOnSuccessListener { r ->
+                val pi = r.pendingIntent
+                if (r.hasResolution() && pi != null) {
+                    if (!ui) { fail(id, "NeedUi", "로그인 창이 필요해요"); return@addOnSuccessListener }
+                    if (gdWait != 0) fail(gdWait, "AuthError", "cancel")
+                    gdWait = id
+                    try { startIntentSenderForResult(pi.intentSender, REQ_GD, null, 0, 0, 0) }
+                    catch (e: Exception) { gdWait = 0; fail(id, "AuthError", e.message ?: e.toString()) }
+                } else if (r.accessToken != null) ok(id, JSONObject().put("t", r.accessToken))
+                else fail(id, "AuthError", "토큰 없음")
+            }
+            .addOnFailureListener { e -> fail(id, "AuthError", e.message ?: e.toString()) }
+    }
+    private fun gdResult(result: Int, data: Intent?) {
+        val id = gdWait; gdWait = 0
+        if (id == 0) return
+        if (result != RESULT_OK) { fail(id, "AuthError", "cancel"); return }
+        try {
+            val r = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data)
+            if (r.accessToken != null) ok(id, JSONObject().put("t", r.accessToken)) else fail(id, "AuthError", "토큰 없음")
+        } catch (e: Exception) { fail(id, "AuthError", e.message ?: e.toString()) }
     }
 
     // ---------- 파일 저장 · 공유 ----------
@@ -317,5 +350,7 @@ class MainActivity : Activity() {
         const val REQ_BLE = 1
         const val REQ_GEO = 2
         const val REQ_FILE = 3
+        const val REQ_GD = 4
+        const val GD_SCOPE = "https://www.googleapis.com/auth/drive.file"
     }
 }

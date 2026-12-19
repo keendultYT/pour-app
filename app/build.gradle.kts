@@ -36,8 +36,8 @@ android {
         create("beta") {
             dimension = "site"
             applicationId = "com.keendult.pour.beta"
-            versionCode = 12
-            versionName = "0.12"
+            versionCode = 13
+            versionName = "0.13"
             resValue("string", "app_name", "Pour β")
             buildConfigField("String", "START_URL", "\"https://beta.keendult.com/\"")
             buildConfigField("String", "VERSION_URL", "\"https://beta.keendult.com/app/version.json\"")
@@ -68,4 +68,5 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core:1.13.1")
+    implementation("com.google.android.gms:play-services-auth:21.2.0")
 }
