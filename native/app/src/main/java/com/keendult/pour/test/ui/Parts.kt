@@ -1,0 +1,91 @@
+package com.keendult.pour.test.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/** 아래에서 올라오는 창. 넓은 화면에서는 가운데에 뜸. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
+@Composable
+fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+    BackHandler(open) { onDismiss?.invoke() }
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f))
+                    .clickable(remember0(), indication = null) { onDismiss?.invoke() },
+            )
+        }
+        AnimatedVisibility(
+            open, Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { it } + fadeIn(),
+            exit = slideOutVertically(spring(stiffness = 500f)) { it } + fadeOut(),
+        ) {
+            Surface(
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth()
+                    .clickable(remember0(), indication = null) {},
+                shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
+            ) { Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), content = content) }
+        }
+    }
+}
+
+@Composable
+private fun remember0() = androidx.compose.runtime.remember { MutableInteractionSource() }
+
+@Composable
+fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Button(
+    onClick, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
+    colors = ButtonDefaults.buttonColors(pour.btn, pour.btnInk),
+) { Text(label, style = MaterialTheme.typography.labelLarge) }
+
+@Composable
+fun LineButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = pour.txt) = OutlinedButton(
+    onClick, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, pour.line),
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
+) { Text(label, style = MaterialTheme.typography.labelLarge) }
+
+/** 누르면 살짝 눌리는 느낌 */
+@Composable
+fun Modifier.pressScale(src: MutableInteractionSource): Modifier {
+    val down by src.collectIsPressedAsState()
+    val k by animateFloatAsState(if (down) .92f else 1f, spring(dampingRatio = .5f, stiffness = 600f), label = "press")
+    return scale(k)
+}

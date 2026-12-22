@@ -1,0 +1,126 @@
+package com.keendult.pour.test.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.keendult.pour.test.data.clock
+import com.keendult.pour.test.scale.Sample
+import com.keendult.pour.test.scale.flows
+import com.keendult.pour.test.scale.smooth
+import kotlin.math.ceil
+import kotlin.math.max
+
+/** 무게(파랑)·유량(청록) 곡선. 축이 바뀔 때 뚝 끊기지 않고 부드럽게 늘어남 */
+@Composable
+fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요") {
+    val c = pour
+    val s = remember(samples) { smooth(samples) }
+    val f = remember(samples) { flows(s) }
+    val last = s.lastOrNull()?.t ?: 0.0
+    val tTo = max(30.0, ceil((last + 5) / 30) * 30).toFloat()
+    val wTo = max(50.0, ceil((s.maxOfOrNull { it.w } ?: 0.0) * 1.1 / 50) * 50).toFloat()
+    val fTo = max(6.0, ceil((f.maxOrNull() ?: 0.0) * 1.15 / 2) * 2).toFloat()
+    val soft = spring<Float>(stiffness = 180f)
+    val tMax by animateFloatAsState(tTo, soft, label = "t")
+    val wMax by animateFloatAsState(wTo, soft, label = "w")
+    val fMax by animateFloatAsState(fTo, soft, label = "f")
+    val tm = rememberTextMeasurer()
+    val st = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = c.sub, fontFeatureSettings = TNUM)
+
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (s.size < 2) { Text(empty, color = c.sub, style = MaterialTheme.typography.bodySmall); return@Box }
+        Canvas(Modifier.fillMaxSize()) {
+            val l = 34.dp.toPx(); val r = 26.dp.toPx(); val top = 8.dp.toPx(); val b = 20.dp.toPx()
+            val pw = size.width - l - r; val ph = size.height - top - b
+            if (pw <= 0 || ph <= 0) return@Canvas
+            fun x(t: Double) = l + (t / tMax).toFloat() * pw
+            fun y(w: Double) = top + ph - (w / wMax).toFloat() * ph
+            fun yf(v: Double) = top + ph - (v / fMax).toFloat() * ph
+            for (i in 0..2) {
+                val gy = top + ph * i / 2
+                drawLine(c.line, Offset(l, gy), Offset(l + pw, gy), 1.dp.toPx())
+                val a = tm.measure("${Math.round(wTo * (1 - i / 2f))}", st)
+                drawText(a, topLeft = Offset(l - 5.dp.toPx() - a.size.width, gy - a.size.height / 2))
+                val z = tm.measure("${Math.round(fTo * (1 - i / 2f))}", st)
+                drawText(z, c.flow, Offset(l + pw + 5.dp.toPx(), gy - z.size.height / 2))
+            }
+            val gap = if (tTo > 240) 60 else if (tTo > 120 && pw < 420.dp.toPx()) 60 else 30
+            var t = 0
+            while (t <= tMax + 0.5f) {
+                val a = tm.measure(clock(t.toDouble()), st)
+                drawText(a, topLeft = Offset(x(t.toDouble()) - a.size.width / 2, size.height - a.size.height))
+                t += gap
+            }
+            val area = Path().apply { moveTo(x(s[0].t), yf(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), yf(f[i])) }; lineTo(x(last), yf(0.0)); close() }
+            drawPath(area, c.flow.copy(alpha = .15f))
+            fun line(col: Color, w: Float, v: (Int) -> Float) =
+                drawPath(Path().apply { s.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), v(i)) else lineTo(x(p.t), v(i)) } }, col, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            line(c.flow, 1.5.dp.toPx()) { yf(f[it]) }
+            line(c.water, 2.4.dp.toPx()) { y(s[it].w) }
+        }
+    }
+}
+
+@Composable
+fun CurveCard(samples: List<Sample>, modifier: Modifier = Modifier) {
+    val c = pour
+    Column(
+        modifier.background(c.card, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Curve(samples, Modifier.fillMaxWidth().weight(1f))
+        Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp)) { Key("무게", c.water); Key("유량", c.flow) }
+    }
+}
+
+@Composable
+private fun Key(s: String, col: Color) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Box(Modifier.size(12.dp, 3.dp).background(col, RoundedCornerShape(2.dp)))
+    Text(s, color = pour.t2, style = MaterialTheme.typography.bodySmall)
+}
+
+/** 목록에 넣는 작은 곡선 */
+@Composable
+fun Spark(samples: List<Sample>, modifier: Modifier = Modifier) {
+    val col = pour.water
+    Canvas(modifier) {
+        val tm = samples.lastOrNull()?.t ?: return@Canvas
+        val wm = samples.maxOf { it.w }
+        if (tm <= 0 || wm <= 0) return@Canvas
+        val p = Path()
+        samples.forEachIndexed { i, s ->
+            val x = (s.t / tm).toFloat() * size.width; val y = size.height * (1 - (s.w / wm).toFloat() * .94f) - 1
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        drawPath(p, col, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

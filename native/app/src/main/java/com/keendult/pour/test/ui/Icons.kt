@@ -1,0 +1,41 @@
+package com.keendult.pour.test.ui
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** 웹 앱의 선 아이콘(ICO)과 같은 그림 */
+object Ico {
+    private fun line(name: String, d: String, w: Float = 2.1f, fill: Boolean = false) =
+        ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
+            addPath(
+                PathParser().parsePathString(d).toNodes(),
+                fill = if (fill) SolidColor(Color.Black) else null,
+                stroke = if (fill) null else SolidColor(Color.Black),
+                strokeLineWidth = w, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            )
+        }.build()
+
+    val scale = line("scale", "M5 5.5h14M12 5.5v2.5M6.8 8h10.4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6.8a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM8 16.5a4 4 0 0 1 8 0M12 16.5l2-2.4")
+    val records = line("records", "M7.2 4.5h9.6a2.2 2.2 0 0 1 2.2 2.2v11.6a2.2 2.2 0 0 1-2.2 2.2H7.2A2.2 2.2 0 0 1 5 18.3V6.7a2.2 2.2 0 0 1 2.2-2.2zM9 3.5h6v2.4H9zM8.6 10.5h6.8M8.6 14h6.8M8.6 17.5h3.8")
+    val tare = line("tare", "M3 12h5M16 12h5M6 9l-3 3 3 3M18 9l3 3-3 3M9.8 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0", 2f)
+    val reset = line("reset", "M5 12a7 7 0 1 0 2.1-5M5 4.5V8h3.5", 2f)
+    val back = line("back", "M14.5 5.5 8 12l6.5 6.5")
+    val close = line("close", "M6.5 6.5l11 11M17.5 6.5l-11 11")
+    val play = line("play", "M8 5.5v13l10-6.5z", fill = true)
+    val stop = line("stop", "M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z", fill = true)
+}
+
+@Composable
+fun Glyph(v: ImageVector, label: String?, size: Dp = 24.dp, tint: Color = LocalContentColor.current) =
+    Icon(v, label, Modifier.size(size), tint)

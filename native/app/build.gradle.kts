@@ -1,0 +1,70 @@
+import java.util.Properties
+
+// 서명 키는 저장소 밖에: 환경변수 POUR_TEST_KEYSTORE_PROPS 또는 native/keystore.properties (git에 안 올라감)
+val keyProps = Properties().apply {
+    val f = file(System.getenv("POUR_TEST_KEYSTORE_PROPS") ?: rootProject.file("keystore.properties").path)
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("io.github.takahirom.roborazzi")
+}
+
+android {
+    namespace = "com.keendult.pour.test"
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        applicationId = "com.keendult.pour.test"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1"
+    }
+    buildFeatures { compose = true }
+    signingConfigs {
+        if (keyProps.getProperty("storeFile") != null) create("release") {
+            storeFile = file(keyProps.getProperty("storeFile"))
+            storePassword = keyProps.getProperty("storePassword")
+            keyAlias = keyProps.getProperty("keyAlias")
+            keyPassword = keyProps.getProperty("keyPassword")
+        }
+    }
+    buildTypes {
+        release {
+            // 코드 줄이기(R8)는 실제 폰에서 확인할 수 있을 때 켬
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 3 } } }
+}
+
+dependencies {
+    val bom = platform("androidx.compose:compose-bom:2026.12.00")
+    implementation(bom); testImplementation(bom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material3:material3-adaptive-navigation-suite")
+    implementation("androidx.compose.material3.adaptive:adaptive:1.3.0")
+    implementation("androidx.compose.material3.adaptive:adaptive-navigation3:1.3.0")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.glance:glance-appwidget:1.2.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.18")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation(bom)
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.82.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.82.0")
+}

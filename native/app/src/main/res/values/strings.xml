@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">POUR베타테스트</string>
+    <string name="widget_name">저울과 마지막 추출</string>
+    <string name="widget_desc">마지막 추출을 보고 저울을 바로 열어요</string>
+</resources>

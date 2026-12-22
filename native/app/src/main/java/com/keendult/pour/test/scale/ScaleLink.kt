@@ -1,0 +1,381 @@
+package com.keendult.pour.test.scale
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
+
+data class Found(val address: String, val name: String, val rssi: Int, val known: Boolean)
+
+enum class Link { OFF, CONNECTING, ON }
+
+data class ScaleState(
+    val link: Link = Link.OFF,
+    val label: String = "",
+    val battery: Int? = null,
+    val demo: Boolean = false,
+    val searching: Boolean = false,
+    val found: List<Found> = emptyList(),
+    val message: String? = null,
+)
+
+/** 저울 찾기 · 연결 · 무게 받기. 화면과 따로 살아 있어서 접고 펴도 연결이 그대로 */
+@SuppressLint("MissingPermission")   // 부르는 쪽(화면)이 권한을 먼저 확인
+class ScaleLink(private val ctx: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val prefs = ctx.getSharedPreferences("scale", Context.MODE_PRIVATE)
+    private val adapter get() = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    private val _state = MutableStateFlow(ScaleState())
+    val state = _state.asStateFlow()
+
+    /** 가장 최근 무게(g). 화면은 [state] 대신 이걸 자주 읽음 */
+    var raw = 0.0; private set
+    private var gotAt = 0L
+    private var gotCount = 0
+
+    private var gatt: BluetoothGatt? = null
+    private var kind: Kind? = null
+    private var cmd: BluetoothGattCharacteristic? = null
+    private var session: Job? = null
+    private var scanStop: Job? = null
+    private var picking = false
+    private var byUser = false
+    private var target = ""
+    private val seen = LinkedHashMap<String, Found>()
+    private val io = Mutex()
+
+    val isConnected get() = _state.value.link == Link.ON
+    val bluetoothOn get() = adapter?.isEnabled == true
+
+    /** 계속 무게를 보내 주는 저울이 2.5초 넘게 조용하면 신호가 끊긴 것으로 봄 */
+    val live: Boolean
+        get() = isConnected && gotCount > 0 && (kind !in STREAMING || SystemClock.elapsedRealtime() - gotAt < 2500)
+
+    fun say(m: String) = _state.update { it.copy(message = m) }
+    fun messageShown() = _state.update { it.copy(message = null) }
+
+    // ---------- 기억한 저울 ----------
+    fun known(): Map<String, String> =
+        prefs.all.filterKeys { it.startsWith("dev:") }.map { it.key.substring(4) to (it.value as? String).orEmpty() }.toMap()
+
+    fun forget(address: String) {
+        prefs.edit { remove("dev:$address") }
+        if (target == address) disconnect()
+        seen[address]?.let { seen[address] = it.copy(known = false) }
+        publish()
+    }
+
+    // ---------- 찾기 ----------
+    private val scanCb = object : ScanCallback() {
+        override fun onScanResult(type: Int, r: ScanResult) { scope.launch { onFound(r) } }
+        override fun onScanFailed(errorCode: Int) { scope.launch { stopScan(); say("블루투스 찾기를 시작하지 못했어요 (오류 $errorCode)") } }
+    }
+
+    private fun onFound(r: ScanResult) {
+        val addr = r.device.address
+        val known = known()
+        val name = r.scanRecord?.deviceName ?: r.device.name ?: known[addr]
+        val isKnown = addr in known
+        if (!isKnown && !looksLikeScale(name, r.scanRecord?.serviceUuids?.map { it.uuid }.orEmpty())) return
+        if (!picking) { if (isKnown && _state.value.link == Link.OFF) connect(addr, name.orEmpty(), quiet = true); return }
+        seen[addr] = Found(addr, name?.ifEmpty { null } ?: addr, r.rssi, isKnown)
+        publish()
+    }
+
+    private fun publish() = _state.update { it.copy(found = seen.values.toList()) }
+
+    /** 저울 고르기: 주변 저울을 목록으로 */
+    fun startPicking() {
+        picking = true; seen.clear()
+        _state.update { it.copy(found = emptyList()) }
+        startScan(60_000)
+    }
+
+    fun stopPicking() { picking = false; stopScan() }
+
+    /** 기억한 저울이 켜져 있으면 저절로 연결 */
+    fun autoConnect() {
+        if (picking || _state.value.demo || _state.value.link != Link.OFF || known().isEmpty() || !bluetoothOn) return
+        startScan(60_000)
+    }
+
+    private fun startScan(ms: Long) {
+        val s = adapter?.bluetoothLeScanner ?: return
+        if (scanStop == null) {
+            val set = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            try { s.startScan(null, set, scanCb) } catch (_: Exception) { say("블루투스를 켜 주세요"); return }
+        }
+        scanStop?.cancel()
+        _state.update { it.copy(searching = true) }
+        scanStop = scope.launch { delay(ms); scanStop = null; stopScan() }
+    }
+
+    fun stopScan() {
+        scanStop?.cancel(); scanStop = null
+        try { adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}
+        _state.update { it.copy(searching = false) }
+    }
+
+    // ---------- 연결 ----------
+    private var opened: CompletableDeferred<Boolean>? = null
+    private var mtu: CompletableDeferred<Unit>? = null
+    private var services: CompletableDeferred<Boolean>? = null
+    private var pending: CompletableDeferred<Boolean>? = null
+
+    fun connect(address: String, name: String, quiet: Boolean = false) {
+        if (_state.value.demo) stopDemo()
+        stopPicking()
+        session?.cancel(); closeGatt()
+        byUser = false; target = address
+        _state.update { it.copy(link = Link.CONNECTING, label = name.ifEmpty { "저울" }, battery = null) }
+        session = scope.launch {
+            var ok = false
+            for (i in 0 until 3) {
+                if (i > 0) delay(600)
+                if (open(address)) { ok = true; break }
+                closeGatt()
+            }
+            if (!ok) { fail(if (quiet) null else "연결하지 못했어요 · 저울이 켜져 있는지 봐 주세요"); return@launch }
+            val err = setup(name)
+            if (err != null) { fail(err); return@launch }
+            prefs.edit { putString("dev:$address", name) }
+            _state.update { it.copy(link = Link.ON, label = scaleLabel(name, kind!!)) }
+            keepTalking()
+        }
+    }
+
+    private fun fail(m: String?) {
+        closeGatt()
+        _state.update { it.copy(link = Link.OFF, label = "", message = m ?: it.message) }
+    }
+
+    private suspend fun open(address: String): Boolean {
+        val dev = try { adapter?.getRemoteDevice(address) } catch (_: Exception) { null } ?: return false
+        val wait = CompletableDeferred<Boolean>().also { opened = it }
+        gatt = dev.connectGatt(ctx, false, callback, BluetoothDevice.TRANSPORT_LE)
+        if (withTimeoutOrNull(12_000) { wait.await() } != true) return false
+        val g = gatt ?: return false
+        delay(300)
+        // 신호 크기를 키운 뒤 서비스 찾기 (기본 23이면 타임모어 닷 무게가 밀렸음 · 지금 앱 0.10과 같음)
+        val m = CompletableDeferred<Unit>().also { mtu = it }
+        if (g.requestMtu(247)) withTimeoutOrNull(1200) { m.await() }
+        val s = CompletableDeferred<Boolean>().also { services = it }
+        if (!g.discoverServices()) return false
+        return withTimeoutOrNull(10_000) { s.await() } == true
+    }
+
+    /** 저울 종류 확인 → 무게 알림 켜기 → 시작 명령. 문제가 있으면 안내 글 */
+    private suspend fun setup(name: String): String? {
+        val g = gatt ?: return "연결이 끊겼어요"
+        fun ch(s: UUID, c: UUID) = g.getService(s)?.getCharacteristic(c)
+        fun has(s: UUID) = g.getService(s) != null
+        val (k, notify, write) = when {
+            has(Gatt.BOOKOO) -> Triple(Kind.BOOKOO, ch(Gatt.BOOKOO, uuid16(0xff11)), ch(Gatt.BOOKOO, uuid16(0xff12)))
+            has(Gatt.DIFLUID) || has(Gatt.DIFLUID_TI) -> {
+                val s = if (has(Gatt.DIFLUID)) Gatt.DIFLUID else Gatt.DIFLUID_TI
+                ch(s, uuid16(0xaa01)).let { Triple(Kind.DIFLUID, it, it) }
+            }
+            has(Gatt.ACAIA) -> Triple(Kind.ACAIA, ch(Gatt.ACAIA, Gatt.ACAIA_N), ch(Gatt.ACAIA, Gatt.ACAIA_W))
+            has(Gatt.ACAIA_OLD) -> ch(Gatt.ACAIA_OLD, Gatt.ACAIA_OLD_C).let { Triple(Kind.ACAIA, it, it) }
+            has(Gatt.FELICITA) -> ch(Gatt.FELICITA, uuid16(0xffe1)).let { Triple(Kind.FELICITA, it, it) }
+            has(Gatt.JIMMY) -> Triple(Kind.JIMMY, ch(Gatt.JIMMY, Gatt.JIMMY_N), ch(Gatt.JIMMY, Gatt.JIMMY_W))
+            ch(Gatt.FFF0, uuid16(0xfff4)) != null -> Triple(Kind.DECENT, ch(Gatt.FFF0, uuid16(0xfff4)), ch(Gatt.FFF0, uuid16(0x36f5)))
+            has(Gatt.FFF0) -> Triple(Kind.TIMEMORE, ch(Gatt.FFF0, uuid16(0xfff1)), ch(Gatt.FFF0, uuid16(0xfff2)))
+            else -> return "지원하지 않는 저울이에요"
+        }
+        if (notify == null) return "지원하지 않는 저울이에요"
+        kind = k; cmd = write; gotCount = 0; raw = 0.0
+        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+        if (!enableNotify(g, notify)) return "무게 신호를 켜지 못했어요 · 다시 연결해 주세요"
+        val label = scaleLabel(name, k)
+        when (k) {
+            Kind.TIMEMORE -> if (label != "Eureka" && label != "Varia") {
+                delay(400); send(Protocol.timemore(3, 6, 0))
+                delay(200); send(Protocol.timemore(3, 8, 1, 0))
+                delay(100); send(Protocol.timemore(2, 5))
+            }
+            Kind.DIFLUID -> { delay(300); send(Protocol.difluidCmd(3, 5)) }
+            Kind.ACAIA -> { delay(300); send(Protocol.acaiaIdent); delay(300); send(Protocol.acaiaNotify) }
+            Kind.DECENT -> { delay(300); send(Protocol.decentStart) }
+            else -> {}
+        }
+        return null
+    }
+
+    /** 무게를 달라고 해야 주는 저울 · 살아 있다고 알려야 하는 저울 */
+    private suspend fun keepTalking() {
+        scope.launch {
+            val g = gatt
+            delay(5000)
+            if (g != null && g === gatt && isConnected && gotCount == 0) say("${_state.value.label}에 연결됐지만 무게를 못 읽었어요")
+        }
+        var n = 0
+        while (scope.isActive) {
+            when (kind) {
+                Kind.DIFLUID -> { n++; send(if (n % 50 == 0) Protocol.difluidCmd(3, 5) else Protocol.difluidCmd(3, 0)); delay(200) }
+                Kind.ACAIA -> { delay(3000); send(Protocol.acaiaBeat) }
+                else -> return
+            }
+        }
+    }
+
+    private suspend fun enableNotify(g: BluetoothGatt, c: BluetoothGattCharacteristic): Boolean = io.withLock {
+        if (!g.setCharacteristicNotification(c, true)) return@withLock false
+        val d = c.getDescriptor(CCCD) ?: return@withLock true
+        val v = if (c.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        else BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+        await(3000) {
+            if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(d, v) == BluetoothStatusCodes.SUCCESS
+            else @Suppress("DEPRECATION") run { d.value = v; g.writeDescriptor(d) }
+        }
+    }
+
+    /** 블루투스는 한 번에 하나씩만 쓸 수 있음. 저울이 답을 안 해도 1.5초 뒤엔 다음으로 */
+    private suspend fun send(b: ByteArray): Boolean = io.withLock {
+        val g = gatt ?: return@withLock false
+        val c = cmd ?: return@withLock false
+        val canResp = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+        val canNo = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+        val t = if (kind == Kind.BOOKOO && canResp || !canNo) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        await(1500) {
+            if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, b, t) == BluetoothStatusCodes.SUCCESS
+            else @Suppress("DEPRECATION") run { c.writeType = t; c.value = b; g.writeCharacteristic(c) }
+        }
+    }
+
+    private suspend fun await(ms: Long, start: () -> Boolean): Boolean {
+        val p = CompletableDeferred<Boolean>().also { pending = it }
+        val ok = try { start() } catch (_: Exception) { false }
+        val r = ok && withTimeoutOrNull(ms) { p.await() } == true
+        if (pending === p) pending = null
+        return r
+    }
+
+    /** 저울이 영점 명령을 받을 수 있으면 보내고 true */
+    fun tare(): Boolean {
+        if (_state.value.demo) { demoZero(); return true }
+        val k = kind ?: return false
+        val cs = Protocol.tare(k, _state.value.label)
+        if (cs.isEmpty() || cmd == null) return false
+        scope.launch { cs.forEachIndexed { i, c -> if (i > 0) delay(200); send(c) } }
+        return true
+    }
+
+    fun disconnect() {
+        byUser = true
+        if (_state.value.demo) { stopDemo(); return }
+        session?.cancel()
+        try { gatt?.disconnect() } catch (_: Exception) {}
+        closeGatt()
+        _state.update { it.copy(link = Link.OFF, label = "", battery = null) }
+    }
+
+    private fun closeGatt() {
+        val g = gatt; gatt = null; cmd = null; kind = null; pending?.complete(false); pending = null
+        try { g?.close() } catch (_: Exception) {}
+    }
+
+    private fun onLost() {
+        val label = _state.value.label
+        session?.cancel(); closeGatt()
+        _state.update { it.copy(link = Link.OFF, label = "", battery = null, message = if (byUser) it.message else "$label 연결이 끊겼어요 · 다시 찾는 중") }
+        if (!byUser) autoConnect()
+    }
+
+    private fun onBytes(g: BluetoothGatt, v: ByteArray) {
+        val copy = v.copyOf()
+        scope.launch {
+            val k = kind
+            if (g !== gatt || k == null) return@launch
+            val r = Protocol.parse(k, copy)
+            r.weight?.let { raw = it; gotCount++; gotAt = SystemClock.elapsedRealtime() }
+            r.battery?.let { b -> if (_state.value.battery != b) _state.update { it.copy(battery = b) } }
+        }
+    }
+
+    private val callback = object : BluetoothGattCallback() {
+        private fun on(g: BluetoothGatt, f: () -> Unit) { scope.launch { if (g === gatt) f() } }
+
+        override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) = on(g) {
+            if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) opened?.complete(true)
+            else if (_state.value.link == Link.ON) onLost()
+            else { opened?.complete(false); services?.complete(false); pending?.complete(false) }
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, m: Int, status: Int) = on(g) { mtu?.complete(Unit) }
+        override fun onServicesDiscovered(g: BluetoothGatt, status: Int) = on(g) { services?.complete(status == BluetoothGatt.GATT_SUCCESS) }
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = on(g) { pending?.complete(status == BluetoothGatt.GATT_SUCCESS) }
+        override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) = on(g) { pending?.complete(status == BluetoothGatt.GATT_SUCCESS) }
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, v: ByteArray) = onBytes(g, v)
+
+        @Deprecated("API 32 이하")
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT < 33) @Suppress("DEPRECATION") c.value?.let { onBytes(g, it) }
+        }
+    }
+
+    // ---------- 저울 없이 체험 ----------
+    private var demo: Job? = null
+    private var demoBase = 0.0
+
+    fun startDemo() {
+        disconnect(); byUser = false
+        raw = 0.0; demoBase = 0.0; gotCount = 1; kind = null
+        _state.update { it.copy(link = Link.ON, label = "체험 저울", demo = true, battery = null) }
+        demo = scope.launch {
+            val t0 = SystemClock.elapsedRealtime()
+            while (isActive) { gotAt = SystemClock.elapsedRealtime(); raw = demoWeight((gotAt - t0) / 1000.0) - demoBase; delay(100) }
+        }
+    }
+
+    private fun demoZero() { demoBase += raw; raw = 0.0 }
+
+    private fun stopDemo() {
+        demo?.cancel(); demo = null; raw = 0.0; gotCount = 0
+        _state.update { it.copy(link = Link.OFF, label = "", demo = false) }
+    }
+
+    companion object {
+        private val CCCD: UUID = uuid16(0x2902)
+        private val STREAMING = setOf(Kind.BOOKOO, Kind.DIFLUID, Kind.TIMEMORE)
+
+        /** 체험용 무게: 4초 뒤부터 다섯 번 나눠 250g을 붓고, 다 빠지면 드리퍼를 듦. 그다음 처음부터 */
+        fun demoWeight(time: Double): Double {
+            val t = time % 175.0 - 4
+            if (t < 0) return 0.0
+            val pours = listOf(0.0 to 45.0, 40.0 to 50.0, 65.0 to 55.0, 90.0 to 50.0, 112.0 to 50.0)
+            var w = 0.0
+            for ((at, g) in pours) w += (g * ((t - at) / 10.0)).coerceIn(0.0, g)
+            return if (t > 158) 0.0 else w + if (w > 0) 0.05 * kotlin.math.sin(t * 7) else 0.0
+        }
+    }
+}
