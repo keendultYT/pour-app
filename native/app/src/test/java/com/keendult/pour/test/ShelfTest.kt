@@ -1,0 +1,227 @@
+package com.keendult.pour.test
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.Filter
+import com.keendult.pour.test.data.LabelPrinter
+import com.keendult.pour.test.data.LabelSpec
+import com.keendult.pour.test.data.Mix
+import com.keendult.pour.test.data.QrHit
+import com.keendult.pour.test.data.Shelf
+import com.keendult.pour.test.data.St
+import com.keendult.pour.test.data.Use
+import com.keendult.pour.test.data.Water
+import com.keendult.pour.test.data.beanFrom
+import com.keendult.pour.test.data.findPack
+import com.keendult.pour.test.data.info
+import com.keendult.pour.test.data.packQr
+import com.keendult.pour.test.data.parseTitle
+import com.keendult.pour.test.data.toJson
+import com.keendult.pour.test.data.today0
+import com.keendult.pour.test.data.waterFrom
+import com.keendult.pour.test.scale.Portioner
+import com.keendult.pour.test.scale.ScaleLink
+import com.keendult.pour.test.scale.ScaleState
+import com.keendult.pour.test.scale.Link
+import com.keendult.pour.test.ui.PortionActions
+import com.keendult.pour.test.ui.PortionScreen
+import com.keendult.pour.test.ui.PourTheme
+import com.keendult.pour.test.ui.pour
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+
+private const val D = 86_400_000L
+private val LONG = "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간"
+private fun beans(t: Long = today0()) = listOf(
+    Bean("b1", "콜롬비아 핑크 버번", "프릳츠", "자스민 · 복숭아 · 홍차", "콜롬비아", level = "약", roast = t - 20 * D, total = 200.0, left = 146.0, created = 5),
+    Bean("b2", LONG, "아주 긴 이름의 로스터리 커피 컴퍼니", "블루베리 · 딸기잼 · 밀크초콜릿 · 라벤더", "에티오피아", level = "약", roast = t - 9 * D, total = 500.0, left = 320.5, created = 4)
+        .addPack(18.1, 18.0, "f").addPack(17.9, 18.0, "f").addPack(18.0, 18.0, "f").addPack(30.0, 30.0, "g"),
+    Bean("b3", "케냐 AA", "", "", "케냐", level = "중", roast = t - 48 * D, total = 200.0, left = 40.0, created = 3),
+    Bean("b4", "과테말라", "로스터리", "", "과테말라", level = "중강", roast = t - 30 * D, total = 200.0, left = 18.0, created = 2).addPack(18.0, 18.0, "f"),
+    Bean("b5", "브라질", "", "", "브라질", level = "강", roast = t - 60 * D, total = 200.0, left = 0.0, created = 1),
+)
+private fun waters(t: Long = today0()) = listOf(
+    Water("w1", "제주삼다수", parts = listOf("sd" to 100.0)),
+    Water("w2", "아침 물", parts = listOf("sd" to 60.0, "ev" to 40.0), cz = listOf(Mix("tonik", .65, "d"))),
+    Water("w3", "브리타 (우리 집)", true, gh = 71.4, kh = 53.5, filter = Filter(t - 40 * D, 28)),
+)
+
+/** 계산과 저장 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = PourApp::class)
+class ShelfTest {
+    @Test fun beanStates() {
+        val b = beans()
+        assertEquals(listOf(St.READY, St.RESTING, St.OLD, St.FROZEN, St.DONE), b.map { it.status() })
+
+        assertEquals(236.5, b[1].left, 1e-9)
+        assertEquals(b[1], beanFrom(JSONObject(b[1].toJson().toString()))); waters().forEach { assertEquals(it, waterFrom(JSONObject(it.toJson().toString()))) }
+        val f = b[0].freeze(true, today0() - 5 * D); assertEquals(15, f.age()); assertEquals(15, f.freeze(false).age())
+        val t = parseTitle("[프릳츠] 에티오피아 예가체프 게뎁 G1 내추럴 약배전 200g")
+        assertEquals(listOf("프릳츠", "에티오피아", "내추럴", "약", 200), listOf(t.roaster, t.origin, t.process, t.level, t.weight))
+    }
+
+    @Test fun stockComesAndGoes() = runBlocking {
+        val f = File.createTempFile("shelf", ".json").also { it.delete() }; val s = Shelf(f).also { it.load() }
+        beans().reversed().forEach { s.put(it) }
+        assertEquals(listOf(Use("b1", 15.2)), s.take("b1", 0, 15.2)); assertEquals(130.8, s.bean("b1")!!.left, 1e-9)
+        s.giveBack(listOf(Use("b1", 15.2))); assertEquals(146.0, s.bean("b1")!!.left, 1e-9)
+        assertEquals(listOf(Use("b3", 40.0)), s.take("b3", 0, 55.0))                  // 모자라면 있는 만큼
+        val u = s.take("b2", 2, 25.0); assertEquals(listOf(Use("b2", 17.9, 2)), u); assertEquals(236.5, s.bean("b2")!!.left, 1e-9)  // 얼린 봉지는 남은 양을 안 건드림
+        assertTrue(findPack(packQr(s.bean("b2")!!, s.bean("b2")!!.packs[1]), s.beans.value, false) is QrHit.No)
+        s.giveBack(u); assertTrue(findPack("POUR1:b2:2:17.9", s.beans.value, false) is QrHit.Ok)
+        assertTrue(findPack("https://pour.keendult.com", s.beans.value, false) is QrHit.No)
+        s.flush(); val r = Shelf(f).also { it.load() }; assertEquals(s.beans.value, r.beans.value)
+    }
+
+    /** 백업과 겹칠 때: 이 앱 것 두기 / 백업 것으로 */
+    @Test fun clash() = runBlocking {
+        val web = JSONObject().put("beans", org.json.JSONArray().put(beans()[0].toJson()).put(beans()[2].toJson()))
+        for (keep in listOf(true, false)) {
+            val s = Shelf(File.createTempFile("shelf", ".json").also { it.delete() }).also { it.load() }
+            s.merge(web, true, true); assertTrue(s.clashes(web).isEmpty())
+            s.edit("b1") { it.copy(left = 100.0) }; assertEquals(listOf("콜롬비아 핑크 버번"), s.clashes(web))
+            s.merge(web, true, keep); assertEquals(if (keep) 100.0 else 146.0, s.bean("b1")!!.left, 1e-9)
+        }
+    }
+
+    private fun run(p: Portioner, w: (Double) -> Double, sec: Double) { var t = 0.0; while (t < sec) { p.tick(t, w(t)); t += .1 } }
+    @Test fun portionByScale() {
+        var no = 0; val saved = linkedMapOf<Int, Double>()
+        val p = Portioner(18.0, 3, { no++; saved[no] = it; no }, { n, g -> saved[n] = g }, { saved.remove(it) })
+        run(p, { ScaleLink.demoPortion(it, 18.0) }, 27.0)
+        assertEquals(Portioner.Phase.END, p.phase); assertEquals(listOf(18.1, 17.9, 18.2), saved.values.toList())
+        // 목표보다 모자라면 저절로 기록하지 않음
+        val q = Portioner(18.0, 1, { 1 }, { _, _ -> }, {}); run(q, { if (it < 1) 0.0 else if (it < 3) 120.0 else 135.0 }, 12.0)
+        assertEquals(Portioner.Phase.FILL, q.phase); assertTrue(q.canRecord()); q.record(); assertEquals(15.0, q.bags[0].g, 1e-9)
+    }
+
+    @Test fun labels() {
+        val l = LabelPrinter(ApplicationProvider.getApplicationContext()); val b = beans()[1]
+        val rec = Backed.records.first { it.samples.size > 2 }
+        for ((n, s) in listOf(
+            "label_ice" to LabelSpec(b, b.packs[0], "18.1", false, true), "label_gift" to LabelSpec(b, b.packs[3], "30", true, true, rec, "맛있게 드세요"),
+            "label_plain" to LabelSpec(beans()[2].addPack(18.0, 18.0, "f"), beans()[2].addPack(18.0, 18.0, "f").packs[0], "18", false, false), "label_icetall" to LabelSpec(b, b.packs[1], "18", true, true),
+        )) {
+            val bmp = l.draw(s); bmp.captureRoboImage("build/shots/$n.png")
+            if (s.pack.k == "f" && s.qr) assertEquals(packQr(s.bean, s.pack), read(bmp))
+        }
+    }
+    private fun read(b: Bitmap): String {
+        val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(b.width, b.height, px))), mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true)).text
+    }
+    private object Backed {
+        val records by lazy {
+            val dir = java.nio.file.Files.createTempDirectory("l").toFile()
+            val b = com.keendult.pour.test.data.Backup(File(dir, "w"), com.keendult.pour.test.data.Records(File(dir, "r")), Shelf(File(dir, "s")))
+            runBlocking { b.read(ShelfTest::class.java.getResource("/web-backup.json")!!.readText()) }.records
+        }
+    }
+}
+
+/** 화면 사진과 처음부터 끝까지 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
+class ShelfScreenTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun vm() = ViewModelProvider(rule.activity)[ShelfViewModel::class.java]
+    private fun wait(what: String, ok: () -> Boolean) { for (i in 0..200) { if (ok()) return; Thread.sleep(10); pass(.1) }; error(what) }
+    private fun go(q: String? = null, part: Int = 0) {
+        rule.mainClock.autoAdvance = false
+        if (q != null) { RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate() }
+        wait("load") { vm().shelf.ready.value }
+        vm().shelf.run { beans.value.forEach { removeBean(it.id) }; waters.value.forEach { removeWater(it.id) } }
+        run { beans().reversed().forEach { vm().shelf.put(it) }; waters().forEach { vm().shelf.put(it) } }
+        vm().showPart(part); rule.onNodeWithText("원두/물").performClick(); pass(1.0)
+    }
+    private fun snap(n: String) { pass(1.0); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/s_$n.png") }
+    private fun tap(s: String) { rule.onAllNodesWithText(s).onLast().performClick(); pass(1.0) }
+
+    @Test fun phoneBeans() {
+        go(); snap("beans"); tap("콜롬비아 핑크 버번"); snap("bean")
+        vm().form("b2"); snap("form"); vm().sheet = null; pass(1.0)
+        vm().form(title = "[프릳츠] 에티오피아 예가체프 게뎁 G1 내추럴 약배전 200g"); snap("form_new"); vm().sheet = null; pass(1.0)
+        vm().choosePortion("b2"); snap("setup")
+        vm().sheet = null; vm().choosePortion(); snap("choose")
+    }
+    @Test fun small() { go("w345dp-h700dp"); snap("small_beans"); vm().showPart(1); snap("small_packs"); tap(LONG); snap("small_pack"); vm().showPart(2); snap("small_water") }
+    @Test fun bigFont() { RuntimeEnvironment.setFontScale(1.5f); go("w360dp-h740dp"); snap("big_beans"); vm().showPart(2); snap("big_water"); RuntimeEnvironment.setFontScale(1f) }
+    @Test fun wide() { go("w1280dp-h800dp-land"); tap("콜롬비아 핑크 버번"); snap("wide_bean"); vm().showPart(1); pass(1.0); tap(LONG); snap("wide_pack"); vm().showPart(2); pass(1.0); tap("아침 물"); snap("wide_water") }
+    @Test fun fold() { go("w841dp-h701dp-land"); tap(LONG); snap("fold_bean") }
+    @Test fun water() {
+        go(part = 2); snap("water"); tap("브리타 (우리 집)"); snap("water_tap"); vm().waterForm("w2"); snap("water_form"); vm().sheet = Sheet.AddWater; snap("water_add")
+    }
+    @Test fun labelPanel() {
+        go(part = 1); snap("packs"); vm().labels("b2", listOf(1, 2, 3)); repeat(8) { Thread.sleep(150); pass(.2) }; snap("label"); vm().labels("b2", listOf(4)); pass(.5); Thread.sleep(500); snap("label_gift")
+    }
+
+    /** 원두 등록 → 체험 저울로 3봉 소분 → 라벨 → 추출 저장에 얼린 봉지 고르기 → 기록 지우면 봉지가 돌아옴 */
+    @Test fun wholeWay() {
+        rule.mainClock.autoAdvance = false; wait("load") { vm().shelf.ready.value }
+        rule.onNodeWithText("원두/물").performClick(); vm().showPart(0); vm().shelf.run { beans.value.forEach { removeBean(it.id) }; waters.value.forEach { removeWater(it.id) } }; pass(1.0); tap("원두 등록")
+        val d = (vm().sheet as Sheet.BeanForm).draft; d.fill("[프릳츠] 케냐 AA 워시드 약배전 200g"); d.roast = today0() - 20 * D; pass(.5)
+        rule.onNodeWithText("등록").performScrollTo().performClick(); pass(1.0)
+        val id = vm().shelf.beans.value.single().id
+        val sc = ViewModelProvider(rule.activity)[ScaleViewModel::class.java]; sc.scale.startDemo(); pass(.3)
+        vm().choosePortion(id); vm().sheet = (vm().sheet as Sheet.Setup).copy(count = 3); pass(1.0)
+        rule.onNodeWithText("저울로 담기").performScrollTo().performClick(); pass(4.0); snap("portion_fill"); pass(9.0)
+        rule.activityRule.scenario.recreate(); pass(4.0)                                   // 담는 중에 접고 펴기
+        snap("portion_mid")
+        wait("end") { vm().portion?.phase == Portioner.Phase.END }; snap("portion_end")
+        assertTrue(sc.ui.idle)                                                            // 소분이 추출로 새지 않음
+        tap("닫기"); assertEquals(3, vm().shelf.bean(id)!!.live("f").size); assertTrue(vm().sheet is Sheet.Label)
+        assertEquals(200 - vm().shelf.bean(id)!!.packs.sumOf { it.g }, vm().shelf.bean(id)!!.left, .01)
+        vm().sheet = null; pass(1.0); rule.onNodeWithText("저울").performClick(); pass(1.0)
+        sc.scale.disconnect(); pass(.5); sc.toggleAuto(true); sc.scale.startDemo(); wait("brew") { pass(2.0); sc.ui.finished != null }
+        tap("원두 고르기"); snap("pick"); val x = vm().shelf.bean(id)!!.live("f").first()
+        rule.onNodeWithText("1번부터", substring = true).performClick(); pass(1.0); snap("result_pack")
+        tap("기록 저장"); pass(2.0)
+        val r = sc.records.list.value.first(); assertEquals(listOf(Use(id, x.g, 1)), r.uses); assertEquals(2, vm().shelf.bean(id)!!.live("f").size)
+        rule.onNodeWithText("기록").performClick(); pass(1.0); rule.onNodeWithText("250", substring = true).performClick(); pass(2.0); snap("record")
+        sc.delete(r.id); wait("back") { vm().shelf.bean(id)!!.live("f").size == 3 }
+    }
+
+    @Test fun portionSizes() {
+        val p = PortionUi("b", LONG, "f", 18.0, 12, true, true, Portioner.Phase.FILL, 15.2, 135.2, List(4) { Portioner.Bag(it + 1, 18.1) }, 100.0)
+        rule.mainClock.autoAdvance = false
+        for ((n, q) in listOf("small" to "w345dp-h640dp", "land" to "w892dp-h412dp-land", "fold" to "w701dp-h841dp", "tablet" to "w1280dp-h800dp-land")) {
+            RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate()
+            rule.activity.setContentNow { PourTheme(n != "fold") { Box(Modifier.fillMaxSize().background(pour.bg)) { PortionScreen(p, ScaleState(Link.ON, "TIMEMORE_Dot", 80), PortionActions()) } } }
+            snap("portion_$n")
+        }
+    }
+    private fun MainActivity.setContentNow(f: @Composable () -> Unit) = runOnUiThread { (this as androidx.activity.ComponentActivity).let { a -> a.setContentView(androidx.compose.ui.platform.ComposeView(a).apply { setContent(f) }) } }
+}

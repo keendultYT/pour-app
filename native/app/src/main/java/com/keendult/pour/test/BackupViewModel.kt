@@ -27,7 +27,10 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
     /** 읽은 파일. 확인을 누르면 합침 */
     var incoming by mutableStateOf<Incoming?>(null); private set
 
-    init { viewModelScope.launch { pour.backup.load() } }
+    /** 이 앱에서 고친 원두·물을 그대로 둘지 (겹칠 때만 물어봄) */
+    var keepMine by mutableStateOf(true)
+
+    init { viewModelScope.launch { pour.shelf.load(); pour.backup.load() } }
 
     fun fileName() = "pour-guide-backup-${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.json"
     fun close() { if (!busy) { open = false; incoming = null } }
@@ -36,12 +39,12 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         val text = withContext(Dispatchers.IO) {
             pour.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: throw BadBackup("파일을 열지 못했어요")
         }
-        incoming = pour.backup.read(text)
+        keepMine = true; incoming = pour.backup.read(text)
     }
 
     fun apply() = work("불러오지 못했어요") {
         val n = incoming ?: return@work
-        val fresh = pour.backup.apply(n)
+        val fresh = pour.backup.apply(n, keepMine)
         incoming = null; open = false
         pour.scale.say(if (fresh > 0) "기록 ${fresh}개를 새로 가져왔어요" else "모두 최신이에요 · 새 기록은 없어요")
         PourWidget().updateAll(pour)

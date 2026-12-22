@@ -1,0 +1,184 @@
+package com.keendult.pour.test.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.util.Calendar
+import java.util.TimeZone
+
+@Composable
+fun Note(s: String, modifier: Modifier = Modifier, warn: Boolean = false) =
+    Text(s, modifier.padding(top = 8.dp), color = if (warn) pour.red else pour.sub, style = MaterialTheme.typography.bodyMedium)
+
+@Composable
+fun Label(s: String, modifier: Modifier = Modifier) = Text(s, modifier.padding(top = 16.dp, bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+
+@Composable
+fun PanelTitle(s: String) = Text(s, color = pour.txt, style = MaterialTheme.typography.titleMedium)
+
+@Composable
+fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(
+    onClick, modifier.heightIn(min = 40.dp), shape = CircleShape, color = if (on) pour.acc.copy(alpha = .1f) else pour.card,
+    contentColor = if (on) pour.acc else pour.t2, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
+) { Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Alignment.Center) { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1) } }
+
+/** 하나 고르기. 자리가 모자라면 다음 줄로 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> Chips(items: List<Pair<T, String>>, on: T?, onPick: (T) -> Unit, modifier: Modifier = Modifier) =
+    FlowRow(modifier, Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { items.forEach { (k, l) -> Chip(l, k == on, { onPick(k) }) } }
+
+/** 한 줄로 옆으로 미는 거르기 칩 */
+@Composable
+fun <T> ChipRow(items: List<Pair<T, String>>, on: T, onPick: (T) -> Unit, modifier: Modifier = Modifier) =
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { items.forEach { (k, l) -> Chip(l, k == on, { onPick(k) }) } }
+
+@Composable
+fun Field(
+    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", unit: String = "", number: Boolean = false, max: Int = 80,
+) = Column(modifier) {
+    if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value, { v -> val x = if (number) v.filter { it.isDigit() || it == '.' || it == ',' }.take(7) else v.take(max); onChange(x) },
+                Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true, cursorBrush = SolidColor(pour.acc),
+                keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
+            )
+        }
+        if (unit.isNotEmpty()) Text(unit, color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+fun String.num() = replace(',', '.').toDoubleOrNull()
+
+/** 눌러서 고르는 칸 */
+@Composable
+fun PickRow(title: String, sub: String, none: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(
+    onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = pour.well, contentColor = pour.txt,
+) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 36.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (none) pour.t2 else pour.txt, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Glyph(Ico.next, null, tint = pour.sub)
+    }
+}
+
+@Composable
+fun Stepper(value: String, name: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) = Row(
+    modifier.background(pour.well, RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically,
+) {
+    IconButton(onMinus) { Glyph(Ico.minus, "$name 줄이기", tint = pour.t2) }
+    Box(Modifier.weight(1f), Alignment.Center) {
+        val t = @Composable { Text(value, Modifier.padding(vertical = 12.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false) }
+        if (onTap != null) Surface(onTap, color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.semantics { contentDescription = "$name $value, 눌러서 적기" }) { Box(Modifier.fillMaxWidth(), Alignment.Center) { t() } } else t()
+    }
+    IconButton(onPlus) { Glyph(Ico.plus, "$name 늘리기", tint = pour.t2) }
+}
+
+/** 사실 줄: 이름 · 값 */
+@Composable
+fun Facts(l: List<Pair<String, String>>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().background(pour.card, RoundedCornerShape(14.dp)).border(1.dp, pour.line, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    l.forEach { (k, v) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(16.dp)) {
+            Text(k, Modifier.width(88.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+            Text(v, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+fun Section(title: String, side: String = "", modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
+    modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
+) {
+    Column(Modifier.padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (side.isNotEmpty()) Text(side, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+        }
+        content()
+    }
+}
+
+@Composable
+fun NumberDialog(title: String, first: String, unit: String, note: String = "", onDone: (Double?) -> Unit, onClose: () -> Unit) {
+    var v by rememberSaveable { mutableStateOf(first) }
+    AlertDialog(
+        onClose, containerColor = pour.card, title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = { Column { Field("", v, { v = it }, unit = unit, number = true); if (note.isNotEmpty()) Note(note) } },
+        confirmButton = { TextButton({ onDone(v.num()); onClose() }) { Text("확인", color = pour.acc) } }, dismissButton = { TextButton(onClose) { Text("취소", color = pour.t2) } },
+    )
+}
+
+@Composable
+fun AskDialog(title: String, text: String, yes: String, onYes: () -> Unit, onClose: () -> Unit) = AlertDialog(
+    onClose, containerColor = pour.card, title = { Text(title, style = MaterialTheme.typography.titleMedium) }, text = { Text(text) },
+    confirmButton = { TextButton({ onClose(); onYes() }) { Text(yes, color = pour.red) } }, dismissButton = { TextButton(onClose) { Text("취소", color = pour.t2) } },
+)
+
+/** 날짜 고르기 (오늘까지). 고르기 창은 세계 표준시 자정으로 주고받아서 폰 시간대로 바꿈 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateDialog(first: Long?, onDone: (Long) -> Unit, onClose: () -> Unit) {
+    val utc = TimeZone.getTimeZone("UTC")
+    fun move(t: Long, from: TimeZone, to: TimeZone): Long {
+        val a = Calendar.getInstance(from).apply { timeInMillis = t }
+        return Calendar.getInstance(to).apply { clear(); set(a[Calendar.YEAR], a[Calendar.MONTH], a[Calendar.DAY_OF_MONTH]) }.timeInMillis
+    }
+    val today = move(System.currentTimeMillis(), TimeZone.getDefault(), utc)
+    val st = rememberDatePickerState(
+        first?.let { move(it, TimeZone.getDefault(), utc) },
+        selectableDates = object : SelectableDates { override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today },
+    )
+    val col = DatePickerDefaults.colors(containerColor = pour.card, selectedDayContainerColor = pour.btn, selectedDayContentColor = pour.btnInk, todayDateBorderColor = pour.acc, todayContentColor = pour.acc)
+    DatePickerDialog(onClose, colors = col, confirmButton = { TextButton({ st.selectedDateMillis?.let { onDone(move(it, utc, TimeZone.getDefault())) }; onClose() }) { Text("확인", color = pour.acc) } }, dismissButton = { TextButton(onClose) { Text("취소", color = pour.t2) } }) {
+        DatePicker(st, colors = col, title = null)
+    }
+}

@@ -1,0 +1,180 @@
+package com.keendult.pour.test.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Calendar
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.util.Locale
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.round
+
+const val DAY = 86_400_000.0
+const val CUP_G = 15
+
+/** 로스팅 정도: 키는 웹 저장값 그대로 */
+val LEVELS = listOf("약" to "약배전", "약중" to "중약배전", "중" to "중배전", "중강" to "중강배전", "강" to "강배전")
+private val REST = mapOf("약" to 14, "약중" to 8, "중" to 7, "중강" to 5, "강" to 4)
+private val PEAK = mapOf("약" to 60, "약중" to 50, "중" to 40, "중강" to 30, "강" to 25)
+fun restOf(level: String?) = REST[level] ?: 7
+fun peakOf(level: String?) = PEAK[level] ?: 40
+
+fun r1(v: Double) = round(v * 10) / 10
+/** 18.0 → 18, 18.1 → 18.1 */
+fun Double.n(): String = r1(this).let { if (it == floor(it)) it.toLong().toString() else it.g() }
+fun today0(now: Long = System.currentTimeMillis()): Long = Calendar.getInstance().run {
+    timeInMillis = now; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0); timeInMillis
+}
+fun md(t: Long): String = SimpleDateFormat("M/d", Locale.US).format(Date(t))
+
+/** 소분한 봉지. k: f 냉동, g 선물. cut: 담을 때 남은 양에서 뺀 g */
+data class Pack(val no: Int, val g: Double, val t: Double, val k: String, val at: Long, val age: Int, val cut: Double, val used: Long? = null)
+
+enum class St { READY, RESTING, OLD, FROZEN, DONE }
+
+data class Bean(
+    val id: String, val name: String = "", val roaster: String = "", val notes: String = "", val origin: String = "", val region: String = "",
+    val variety: String = "", val process: String = "", val level: String? = null, val roast: Long? = null,
+    val total: Double = 0.0, val left: Double = 0.0, val frozenAt: Long? = null, val frozenDays: Double = 0.0,
+    val photo: String? = null, val created: Long = 0, val restSet: Int? = null, val peakSet: Int? = null,
+    val packs: List<Pack> = emptyList(), val more: String = "",
+) {
+    val label get() = name.ifEmpty { roast?.let { "${md(it)} 봉투" } ?: "이름 없는 원두" }
+    val sub get() = listOf(roaster, notes).filter { it.isNotEmpty() }.joinToString(" · ")
+    val rest get() = restSet ?: restOf(level)
+    val peak get() = peakSet ?: peakOf(level)
+    val levelName get() = LEVELS.find { it.first == level }?.second.orEmpty()
+    fun live(k: String? = null) = packs.filter { it.used == null && (k == null || it.k == k) }
+    fun pack(no: Int) = packs.find { it.no == no && it.used == null }
+
+    /** 로스팅 며칠째. 냉동해 둔 날은 세지 않음 */
+    fun age(now: Long = System.currentTimeMillis()): Int {
+        val t = today0(now).toDouble()
+        var a = (t - (roast ?: return 0)) / DAY - frozenDays
+        frozenAt?.let { a -= (t - it) / DAY }
+        return max(0.0, floor(a)).toInt()
+    }
+
+    fun status(now: Long = System.currentTimeMillis()): St = when {
+        left <= 0 -> if (live("f").isNotEmpty()) St.FROZEN else St.DONE
+        frozenAt != null -> St.FROZEN
+        roast == null -> St.READY
+        age(now) < rest -> St.RESTING
+        age(now) <= peak -> St.READY
+        else -> St.OLD
+    }
+
+    fun days(): String = when (status()) {
+        St.DONE -> "다 마심"
+        St.FROZEN -> if (left <= 0) "상온엔 없음" else "${age()}일째에 멈춤"
+        St.RESTING -> "디개싱 ${rest - age()}일 뒤"
+        St.OLD -> "${age()}일째 · 지남"
+        St.READY -> if (roast == null) "날짜 없음" else "${age()}일째"
+    }
+
+    fun hit(q: String) = q.isEmpty() || listOf(label, roaster, notes, origin, region, variety, process).any { it.contains(q, true) }
+
+    // ---- 바꾸기 ----
+    fun addPack(g: Double, t: Double, k: String, now: Long = System.currentTimeMillis()): Bean {
+        val cut = r1(min(left, g))
+        return copy(left = r1(left - cut), packs = packs + Pack((packs.maxOfOrNull { it.no } ?: 0) + 1, r1(g), t, k, now, age(now), cut))
+    }
+    fun fixPack(no: Int, g: Double): Bean {
+        val x = packs.find { it.no == no } ?: return this
+        val back = r1(left + x.cut); val cut = r1(min(back, g))
+        return copy(left = r1(back - cut), packs = packs.map { if (it.no == no) it.copy(g = r1(g), cut = cut) else it })
+    }
+    fun dropPack(no: Int): Bean {
+        val x = packs.find { it.no == no } ?: return this
+        return copy(left = r1(left + x.cut), packs = packs - x)
+    }
+    fun usePack(no: Int, at: Long?) = copy(packs = packs.map { if (it.no == no) it.copy(used = at) else it })
+    fun freeze(on: Boolean, t: Long = today0()) = when {
+        on && frozenAt == null -> copy(frozenAt = t)
+        !on && frozenAt != null -> copy(frozenDays = frozenDays + (t - frozenAt) / DAY, frozenAt = null)
+        else -> this
+    }
+}
+
+/** 마시기 좋은 순: 좋음 → 디개싱(곧 끝나는 것부터) → 지남 → 냉동 */
+fun List<Bean>.byReady() = sortedWith(compareBy<Bean> { rank(it) }.thenBy { if (rank(it) == 1) it.rest - it.age() else -it.age() })
+private fun rank(b: Bean) = when (b.status()) { St.READY -> 0; St.RESTING -> 1; St.OLD -> 2; else -> 3 }
+
+private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs")
+private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)
+private fun JSONObject.lng(k: String) = if (isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }?.toLong()
+private fun JSONObject.dbl(k: String) = if (isNull(k)) 0.0 else optDouble(k).let { if (it.isNaN()) 0.0 else it }
+
+fun beanFrom(o: JSONObject): Bean {
+    val more = JSONObject()
+    for (k in o.keys()) if (k !in OWN) more.put(k, o.get(k))
+    val p = o.optJSONArray("packs") ?: JSONArray()
+    return Bean(
+        o.getString("id"), o.str("name"), o.str("roaster"), o.str("rnotes"), o.str("origin"), o.str("region"), o.str("variety"), o.str("process"),
+        o.str("level").ifEmpty { null }, o.lng("roast"), o.dbl("total"), o.dbl("left"), o.lng("frozenAt")?.takeIf { it > 0 }, o.dbl("frozenDays"),
+        o.str("photo").ifEmpty { null }, o.lng("created") ?: 0, o.lng("rest")?.toInt()?.takeIf { it > 0 }, o.lng("peak")?.toInt()?.takeIf { it > 0 },
+        (0 until p.length()).mapNotNull { i ->
+            p.optJSONObject(i)?.let { x -> Pack(x.optInt("no"), x.dbl("g"), x.dbl("t"), x.optString("k", "f"), x.lng("at") ?: 0, x.optInt("age"), x.dbl("cut"), x.lng("used")?.takeIf { it > 0 }) }
+        },
+        if (more.length() == 0) "" else more.toString(),
+    )
+}
+
+fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObject(more)).apply {
+    put("id", id); put("name", name); put("roaster", roaster); put("origin", origin); put("region", region); put("variety", variety); put("process", process)
+    if (notes.isNotEmpty()) put("rnotes", notes)
+    level?.let { put("level", it) }; roast?.let { put("roast", it) }
+    put("total", total); put("left", left); put("frozenAt", frozenAt ?: JSONObject.NULL); put("frozenDays", frozenDays)
+    put("photo", photo ?: JSONObject.NULL); if (created > 0) put("created", created)
+    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }
+    if (packs.isNotEmpty()) put("packs", JSONArray().apply {
+        packs.forEach { x ->
+            put(JSONObject().put("no", x.no).put("g", x.g).put("t", x.t).put("k", x.k).put("at", x.at).put("age", x.age).put("cut", x.cut).apply { x.used?.let { put("used", it) } })
+        }
+    })
+}
+
+// ---------- 봉지 QR ----------
+fun packQr(b: Bean, x: Pack) = "POUR1:${b.id}:${x.no}:${x.g.n()}"
+sealed interface QrHit { data class Ok(val bean: Bean, val pack: Pack) : QrHit; data class No(val why: String) : QrHit }
+/** [used]: 이미 쓴 봉지도 돌려줌 (소분 탭에서 찾아볼 때) */
+fun findPack(text: String, beans: List<Bean>, used: Boolean): QrHit {
+    val m = Regex("^POUR1:([^:]+):(\\d+):").find(text) ?: return QrHit.No("Pour 봉지 QR이 아니에요")
+    val b = beans.find { it.id == m.groupValues[1] } ?: return QrHit.No("이 폰에 없는 원두예요 · 다른 기기에서 담았다면 백업을 먼저 불러와 주세요")
+    val no = m.groupValues[2].toIntOrNull() ?: return QrHit.No("Pour 봉지 QR이 아니에요")
+    val x = b.packs.find { it.no == no } ?: return QrHit.No("${no}번 봉지는 기록이 지워졌어요")
+    if (x.used != null && !used) return QrHit.No("이미 쓴 봉지예요 · ${x.no}번 · ${md(x.used)}")
+    return QrHit.Ok(b, x)
+}
+
+// ---------- 상품명 나누기 (웹 parseBeanTitle) ----------
+data class Title(val name: String, val roaster: String?, val origin: String?, val region: String?, val variety: String?, val process: String?, val level: String?, val weight: Int?)
+
+private val ORIGINS = listOf("에티오피아|ethiopia", "케냐|kenya", "콜롬비아|colombia", "파나마|panama", "과테말라|guatemala", "코스타\\s?리카|costa\\s?rica", "엘\\s?살바도르|el\\s?salvador", "온두라스|honduras", "브라질|brazil", "르완다|rwanda", "부룬디|burundi", "인도네시아|indonesia", "예멘|yemen", "페루|peru", "볼리비아|bolivia", "니카라과|nicaragua", "멕시코|mexico", "에콰도르|ecuador", "탄자니아|tanzania", "우간다|uganda", "중국|윈난|yunnan")
+private val ORIGIN_NAMES = listOf("에티오피아", "케냐", "콜롬비아", "파나마", "과테말라", "코스타리카", "엘살바도르", "온두라스", "브라질", "르완다", "부룬디", "인도네시아", "예멘", "페루", "볼리비아", "니카라과", "멕시코", "에콰도르", "탄자니아", "우간다", "중국")
+private val REGIONS = listOf("시다마 봄베", "예가체프", "예가체페", "구지", "시다마", "시다모", "함벨라", "봄베", "게뎁", "우라가", "벤사", "아리차", "첼벨레사", "반코", "하라르", "짐마", "리무", "후일라", "나리뇨", "카우카", "톨리마", "안티오키아", "보케테", "볼칸", "안티구아", "우에우에테낭고", "아카테낭고", "타라주", "웨스트 밸리", "니에리", "키리냐가", "엠부", "키암부", "무랑가", "세하도", "술라웨시", "토라자", "아체", "가요", "만델링", "카하마르카", "쿠스코", "치아파스", "나야리트")
+private val VARIETIES = listOf("핑크 버번", "레드 버번", "옐로 버번", "게이샤", "게샤", "geisha", "gesha", "시드라", "sidra", "74158", "74110", "74112", "74165", "버번", "티피카", "카투라", "카투아이", "SL28", "SL34", "파카마라", "루이루", "바티안", "에어룸", "히어룸", "수단 루메", "유제니오이데스", "마라고지페", "쿠르메", "월섬", "자바", "카스티요")
+private val PROCESSES = listOf("무산소|애너로빅|애나에로빅|anaerobic" to "무산소", "카보닉|carbonic" to "카보닉 마세레이션", "더블\\s?퍼먼|double\\s?ferm" to "더블 퍼먼테이션", "인퓨즈|infused" to "인퓨즈드", "써모\\s?쇼크|thermal\\s?shock" to "써모쇼크", "세미\\s?워시드|semi[-\\s]?washed" to "세미워시드", "워시드|washed|수세식" to "워시드", "내추럴|내츄럴|natural" to "내추럴", "허니|honey" to "허니", "웻\\s?헐|wet[-\\s]?hull" to "웻헐")
+private val ROASTS = listOf("중약배전|약중배전|미디엄\\s?라이트|medium\\s?light" to "약중", "중강배전|미디엄\\s?다크|medium\\s?dark" to "중강", "약배전|라이트\\s?로스트|light\\s?roast|필터\\s?(?:용|로스팅|로스트)" to "약", "중배전|미디엄|medium" to "중", "강배전|다크|dark|에스프레소\\s?(?:용|로스팅)" to "강")
+private fun String.rx() = Regex(this, RegexOption.IGNORE_CASE)
+
+fun parseTitle(s: String): Title {
+    val gram = "(\\d{2,4})\\s*(?:g|그램)(?![a-z])".rx()
+    var left = s
+    val regions = REGIONS.filter { r -> (r in left).also { if (it) left = left.replace(r, " ") } }
+    left = s
+    val vs = VARIETIES.filter { v -> val x = v.replace(" ", "\\s?").rx(); x.containsMatchIn(left).also { if (it) left = x.replaceFirst(left, " ") } }
+        .map { when (it) { "geisha", "gesha", "게샤" -> "게이샤"; "sidra" -> "시드라"; else -> it } }.distinct()
+    val ps = PROCESSES.filter { it.first.rx().containsMatchIn(s) }.map { it.second }.let { l -> if ("세미워시드" in l) l - "워시드" else l }
+    return Title(
+        s.replace(Regex("\\[[^\\]]*\\]"), "").replace(gram, "").replace(Regex("\\s{2,}"), " ").trim(),
+        Regex("^\\s*\\[([^\\]]{1,20})\\]").find(s)?.groupValues?.get(1)?.trim(),
+        ORIGINS.indexOfFirst { it.rx().containsMatchIn(s) }.takeIf { it >= 0 }?.let { ORIGIN_NAMES[it] },
+        regions.joinToString(" ").ifEmpty { null }, vs.joinToString(", ").ifEmpty { null }, ps.joinToString(" ").ifEmpty { null },
+        ROASTS.find { it.first.rx().containsMatchIn(s) }?.second, gram.find(s)?.groupValues?.get(1)?.toIntOrNull(),
+    )
+}
+/** 쉼표나 빗금으로 적은 노트를 ' · '로 */
+fun tidyNotes(s: String) = s.trim().split(Regex("\\s*[·,，、/|]\\s*")).filter { it.isNotEmpty() }.joinToString(" · ")

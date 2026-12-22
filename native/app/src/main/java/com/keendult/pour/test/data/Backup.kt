@@ -19,7 +19,7 @@ data class Counts(val records: Int = 0, val recipes: Int = 0, val beans: Int = 0
 class BadBackup(message: String) : Exception(message)
 
 /** 읽어 들였지만 아직 합치지 않은 백업 */
-class Incoming(internal val rest: JSONObject, val records: List<Record>, val skipped: Int) {
+data class Incoming(internal val rest: JSONObject, val records: List<Record>, val skipped: Int, val clashes: List<String> = emptyList()) {
     val saved = rest.optLong("saved")
     val counts = countsOf(rest, records.size)
 }
@@ -30,11 +30,11 @@ private fun countsOf(o: JSONObject, records: Int): Counts {
 }
 
 /**
- * 웹 앱 백업(v3)과 주고받기. 추출 기록은 [Records]로 가고, 아직 화면이 없는 나머지(레시피·원두·물·커핑·입자 분석·설정)는
+ * 웹 앱 백업(v3)과 주고받기. 추출 기록은 [Records], 원두·물은 [Shelf]로 가고, 아직 화면이 없는 나머지(레시피·커핑·입자 분석·설정)는
  * 받은 모양 그대로 보관했다가 내보낼 때 다시 넣음 → 새 앱을 거쳐도 잃는 게 없음.
  */
-class Backup(private val file: File, private val records: Records) {
-    constructor(ctx: Context, records: Records) : this(File(ctx.filesDir, "web.json"), records)
+class Backup(private val file: File, private val records: Records, private val shelf: Shelf) {
+    constructor(ctx: Context, records: Records, shelf: Shelf) : this(File(ctx.filesDir, "web.json"), records, shelf)
 
     private val lock = Mutex()
     private var rest: JSONObject? = null
@@ -42,22 +42,25 @@ class Backup(private val file: File, private val records: Records) {
     val kept = _kept.asStateFlow()
 
     suspend fun load() = lock.withLock { loadLocked(); Unit }
+    /** 보관한 레시피 (읽기만) */
+    suspend fun recipes(): JSONArray = lock.withLock { loadLocked().optJSONArray("recipes") ?: JSONArray() }
 
-    suspend fun read(text: String): Incoming = withContext(Dispatchers.Default) {
+    suspend fun read(text: String): Incoming = shelf.load().let { withContext(Dispatchers.Default) {
         val o = try { JSONObject(text.removePrefix("\uFEFF")) } catch (_: Exception) { throw BadBackup("백업 파일을 읽지 못했어요") }
         if (o.optString("app") != "pour-guide") throw BadBackup("Pour 백업 파일이 아니에요")
         val h = o.optJSONArray("history") ?: JSONArray()
         var bad = 0
         val list = (0 until h.length()).mapNotNull { i -> try { recordFrom(h.getJSONObject(i)) } catch (_: Exception) { bad++; null } }
         o.remove("history")
-        Incoming(o, list, bad)
-    }
+        Incoming(o, list, bad, shelf.clashes(o))
+    } }
 
     /** 합치기. 같은 것은 더 나중에 저장한 쪽이 남음. 이 앱에만 있는 것은 지우지 않음. 새로 들어온 기록 수를 돌려줌 */
-    suspend fun apply(n: Incoming): Int = lock.withLock {
+    suspend fun apply(n: Incoming, keepMine: Boolean = true): Int = lock.withLock {
         val old = loadLocked()
         val newer = n.saved >= old.optLong("saved")
         val out = withContext(Dispatchers.Default) { mergeRest(old, n.rest, newer) }
+        shelf.merge(n.rest, newer, keepMine); out.remove("beans"); out.remove("waters")
         withContext(Dispatchers.IO) { write(out) }
         rest = out; _kept.value = countsOf(out, 0)
         records.merge(n.records, newer)
@@ -65,10 +68,11 @@ class Backup(private val file: File, private val records: Records) {
 
     suspend fun export(now: Long): String = lock.withLock {
         val base = loadLocked()
-        records.load()
+        records.load(); shelf.load()
         withContext(Dispatchers.Default) {
             val o = JSONObject().put("app", "pour-guide").put("v", 3).put("saved", now)
             for (k in base.keys()) if (!o.has(k)) o.put(k, base.get(k))
+            shelf.into(o)
             o.put("history", JSONArray().apply { records.list.value.forEach { put(it.toJson()) } }).toString()
         }
     }
@@ -77,7 +81,11 @@ class Backup(private val file: File, private val records: Records) {
         if (!file.exists()) JSONObject() else try { JSONObject(file.readText()) } catch (_: Exception) {
             file.copyTo(File(file.path + ".broken"), overwrite = true); JSONObject()
         }
-    }.also { rest = it; _kept.value = countsOf(it, 0) }
+    }.also { o ->
+        // 0.4가 여기 보관하던 원두·물은 제자리로
+        if (o.has("beans") || o.has("waters")) { shelf.merge(o, replace = false, keepMine = true); o.remove("beans"); o.remove("waters"); withContext(Dispatchers.IO) { write(o) } }
+        rest = o; _kept.value = countsOf(o, 0)
+    }
 
     private fun write(o: JSONObject) {
         val tmp = File(file.path + ".tmp")

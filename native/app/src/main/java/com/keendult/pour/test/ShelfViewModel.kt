@@ -1,0 +1,312 @@
+package com.keendult.pour.test
+
+import android.app.Application
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.LabelPrinter
+import com.keendult.pour.test.data.LabelSpec
+import com.keendult.pour.test.data.Mix
+import com.keendult.pour.test.data.Pack
+import com.keendult.pour.test.data.QrHit
+import com.keendult.pour.test.data.Water
+import com.keendult.pour.test.data.findPack
+import com.keendult.pour.test.data.md
+import com.keendult.pour.test.data.n
+import com.keendult.pour.test.data.parseTitle
+import com.keendult.pour.test.data.r1
+import com.keendult.pour.test.data.tidyNotes
+import com.keendult.pour.test.data.today0
+import com.keendult.pour.test.scale.Portioner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** 원두 등록·수정 중인 값. 화면이 새로 만들어져도(접고 펴기) 남게 여기 둠 */
+class BeanDraft(val old: Bean?) {
+    var title by mutableStateOf("")
+    var name by mutableStateOf(old?.name.orEmpty())
+    var roaster by mutableStateOf(old?.roaster.orEmpty())
+    var notes by mutableStateOf(old?.notes.orEmpty())
+    var origin by mutableStateOf(old?.origin.orEmpty())
+    var region by mutableStateOf(old?.region.orEmpty())
+    var variety by mutableStateOf(old?.variety.orEmpty())
+    var process by mutableStateOf(old?.process.orEmpty())
+    var level by mutableStateOf(old?.level)
+    var roast by mutableStateOf(old?.roast)
+    var total by mutableStateOf((old?.total ?: 200.0).n())
+    var frozen by mutableStateOf(old?.frozenAt != null)
+    var rest by mutableStateOf(old?.restSet?.toString().orEmpty())
+    var photo by mutableStateOf(old?.photo)
+    val grams get() = total.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 20000 }
+    val missing get() = when { roast == null && level == null -> "로스팅 날짜와 정도를 골라 주세요"; roast == null -> "로스팅 날짜를 골라 주세요"; level == null -> "로스팅 정도를 골라 주세요"; grams == null -> "양을 적어 주세요"; else -> null }
+
+    /** 상품명에서 찾은 것만 채움 */
+    fun fill(s: String) {
+        title = s; if (s.isBlank()) return
+        val t = parseTitle(s); name = t.name
+        t.roaster?.let { roaster = it }; t.origin?.let { origin = it }; t.region?.let { region = it }; t.variety?.let { variety = it }
+        t.process?.let { process = it }; t.weight?.let { total = it.toString() }; if (level == null) level = t.level
+    }
+
+    fun build(now: Long = System.currentTimeMillis()): Bean? {
+        if (missing != null) return null
+        val g = r1(grams!!); val b = old ?: Bean("b" + now.toString(36), created = now, total = g, left = g)
+        return b.copy(
+            name = name.trim().ifEmpty { "${md(now)} 봉투" }, roaster = roaster.trim(), notes = tidyNotes(notes), origin = origin.trim(), region = region.trim(),
+            variety = variety.trim(), process = process.trim(), level = level, roast = roast, photo = photo, restSet = rest.toIntOrNull()?.takeIf { it in 1..90 },
+            total = g, left = if (g != b.total) max(0.0, r1(b.left + g - b.total)) else b.left,
+        ).freeze(frozen, today0(now))
+    }
+}
+
+/** 물 만들기·고치기 중인 값 */
+class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
+    var name by mutableStateOf(old?.name.orEmpty())
+    var parts by mutableStateOf(old?.parts?.takeIf { it.isNotEmpty() } ?: if (tap) emptyList() else listOf((first ?: "sd") to 100.0))
+    var cz by mutableStateOf(old?.cz.orEmpty())
+    var filterAt by mutableStateOf(old?.filter?.at ?: today0())
+    var filterDays by mutableStateOf((old?.filter?.days ?: 28).toString())
+    fun water() = Water(old?.id.orEmpty(), name, tap, parts, cz, tap = old?.tap)
+
+    /** 하나를 바꾸면 나머지가 줄어 늘 합 100% */
+    fun setPart(i: Int, v: Double) {
+        val rest = 100 - v; val so = parts.filterIndexed { j, _ -> j != i }.sumOf { it.second }
+        var left = rest; val others = parts.indices.filter { it != i }
+        val out = parts.map { it.second }.toMutableList(); out[i] = v
+        others.forEachIndexed { q, j -> val g = if (q == others.lastIndex) left else Math.round(if (so > 0) rest * parts[j].second / so else rest / others.size).toDouble(); out[j] = g; left -= g }
+        parts = parts.mapIndexed { j, p -> p.first to out[j] }
+    }
+    fun addPart(id: String) { parts = parts + (id to 0.0); setPart(parts.lastIndex, 20.0) }
+    fun dropPart(i: Int) { parts = parts.filterIndexed { j, _ -> j != i }; if (parts.isNotEmpty()) setPart(0, 100 - parts.drop(1).sumOf { it.second }) }
+}
+
+sealed interface Sheet {
+    data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet
+    data class Label(val bean: String, val nos: List<Int>, val at: Int = 0, val tall: Boolean, val real: Boolean = true, val qr: Boolean = true, val all: Boolean = true, val record: String? = null) : Sheet
+    data class BeanForm(val draft: BeanDraft) : Sheet
+    data object AddWater : Sheet
+    data class WaterForm(val draft: WaterDraft) : Sheet
+}
+
+/** 위에 겹쳐 뜨는 고르기 창 */
+class Picker(val water: Boolean, val title: String, val current: String?, val packs: Boolean = false, val none: String? = null, val forBean: String? = null, val onPick: (String?, Int) -> Unit)
+
+data class PortionUi(
+    val bean: String, val name: String, val kind: String, val target: Double, val count: Int,
+    val connected: Boolean = false, val alive: Boolean = false, val phase: Portioner.Phase = Portioner.Phase.ZERO, val value: Double = 0.0, val raw: Double = 0.0,
+    val bags: List<Portioner.Bag> = emptyList(), val left: Double = 0.0,
+)
+
+class ShelfViewModel(app: Application) : AndroidViewModel(app) {
+    private val pour = app as PourApp
+    val shelf = pour.shelf
+    private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+    private val printer by lazy { LabelPrinter(app) }
+
+    var part by mutableIntStateOf(prefs.getInt("shelfPart", 0)); private set
+    var filter by mutableStateOf<String?>(null)
+    var query by mutableStateOf("")
+    var byAdded by mutableStateOf(prefs.getBoolean("byAdded", false)); private set
+    var sheet by mutableStateOf<Sheet?>(null)
+    var picker by mutableStateOf<Picker?>(null)
+    var portion by mutableStateOf<PortionUi?>(null); private set
+    /** 목록 옆(또는 위)에 열 것 */
+    var goTo by mutableStateOf<ShelfKey?>(null)
+    var message by mutableStateOf(prefs.getString("labelMsg", null) ?: "맛있게 드세요"); private set
+    var inMg by mutableStateOf(prefs.getBoolean("waterMg", false)); private set
+    private var engine: Portioner? = null
+
+    init { viewModelScope.launch { shelf.load() } }
+
+    fun say(s: String) = pour.scale.say(s)
+    fun showPart(i: Int) { part = i; prefs.edit { putInt("shelfPart", i) } }
+    fun sortBy(added: Boolean) { byAdded = added; prefs.edit { putBoolean("byAdded", added) } }
+    fun labelMessage(s: String) { message = s.take(20); prefs.edit { putString("labelMsg", message) } }
+    fun unit(mg: Boolean) { inMg = mg; prefs.edit { putBoolean("waterMg", mg) } }
+
+    // ---------- 원두 ----------
+    fun form(id: String? = null, title: String = "") { sheet = Sheet.BeanForm(BeanDraft(shelf.bean(id)).apply { if (title.isNotEmpty()) fill(title) }) }
+    fun saveBean(d: BeanDraft) {
+        val b = d.build() ?: return
+        shelf.put(b); sheet = null; say(if (d.old == null) "원두를 등록했어요" else "원두를 고쳤어요")
+        if (d.old == null) { filter = null; query = "" }
+    }
+    fun removeBean(id: String) { shelf.removeBean(id); say("원두를 지웠어요 · 추출 기록은 남아 있어요") }
+
+    fun photo(d: BeanDraft, uri: Uri) = viewModelScope.launch {
+        try {
+            d.photo = withContext(Dispatchers.IO) {
+                val b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(pour.contentResolver, uri)) { dec, info, _ ->
+                    val k = 320f / max(info.size.width, info.size.height)
+                    dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    if (k < 1) dec.setTargetSize(max(1, (info.size.width * k).toInt()), max(1, (info.size.height * k).toInt()))
+                }
+                val out = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 72, out)
+                "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            }
+        } catch (_: Exception) { say("사진을 읽지 못했어요") }
+    }
+    fun shotUri(): Uri = FileProvider.getUriForFile(pour, pour.packageName + ".files", File(outDir(), "bean.jpg"))
+    private fun outDir() = File(pour.cacheDir, "out").apply { mkdirs() }
+
+    // ---------- 소분 ----------
+    fun maxBags(b: Bean, each: Double) = max(1, min(40, floor((b.left + .05) / each).toInt()))
+    fun choosePortion(id: String? = null) {
+        val live = shelf.beans.value.filter { it.left > 0 }
+        if (live.isEmpty()) { say("먼저 원두를 등록해 주세요"); return }
+        if (id != null) setup(id)
+        else picker = Picker(false, "소분할 원두 고르기", null) { p, _ -> p?.let(::setup) }
+    }
+    private fun setup(id: String) {
+        val b = shelf.bean(id) ?: return
+        val each = prefs.getFloat("portionG", 18f).toDouble().let(::r1)
+        sheet = Sheet.Setup(id, prefs.getString("portionK", "f")!!, each, maxBags(b, each))
+    }
+    private fun keep(s: Sheet.Setup) = prefs.edit { putFloat("portionG", s.each.toFloat()); putString("portionK", s.kind) }
+
+    fun portionNoScale(s: Sheet.Setup) {
+        val b = shelf.bean(s.bean) ?: return
+        if (r1(s.each * s.count) > b.left + .05) { say("남은 양보다 많아요 · 개수를 줄여 주세요"); return }
+        keep(s)
+        val nos = List(s.count) { addPack(s.bean, s.each, s.each, s.kind) }
+        say("${nos.size}봉 기록했어요"); labels(s.bean, nos)
+    }
+    private fun addPack(id: String, g: Double, t: Double, k: String): Int { shelf.edit(id) { it.addPack(g, t, k) }; return shelf.bean(id)?.packs?.lastOrNull()?.no ?: 0 }
+
+    fun portionOnScale(s: Sheet.Setup, buzz: () -> Unit = {}) {
+        val b = shelf.bean(s.bean) ?: return
+        keep(s); sheet = null; pour.portioning = true; pour.scale.demoAs { com.keendult.pour.test.scale.ScaleLink.demoPortion(it, s.each) }
+        val e = Portioner(s.each, s.count, { addPack(b.id, it, s.each, s.kind) }, { no, g -> shelf.edit(b.id) { it.fixPack(no, g) } }, { no -> shelf.edit(b.id) { it.dropPack(no) } }, buzz)
+        engine = e; portion = PortionUi(b.id, b.label, s.kind, s.each, s.count, left = b.left); step(e)
+        viewModelScope.launch { while (engine === e) { step(e); delay(33) } }
+    }
+    private fun step(e: Portioner) {
+        val on = pour.scale.isConnected; val live = on && pour.scale.live
+        if (live) e.tick(SystemClock.elapsedRealtime() / 1000.0, pour.scale.raw) else e.lost()
+        publish(e, on, live)
+    }
+    private fun publish(e: Portioner, on: Boolean = pour.scale.isConnected, live: Boolean = on && pour.scale.live) {
+        portion = portion?.let { it.copy(connected = on, alive = live, phase = e.phase, value = e.value, raw = e.rawNow, bags = e.bags.toList(), left = shelf.bean(it.bean)?.left ?: 0.0) }
+    }
+    fun portionZero() { engine?.let { it.zero(); publish(it) } }
+    fun portionUndo() { engine?.let { it.undo(); publish(it) } }
+    fun portionRecord() { engine?.let { if (it.canRecord()) it.record(); publish(it) } }
+    fun portionClose() {
+        val e = engine ?: return; val p = portion
+        engine = null; portion = null; pour.portioning = false; pour.scale.demoAs(null); showPart(1)
+        if (p != null && e.bags.isNotEmpty()) { say("${e.bags.size}봉 기록했어요"); labels(p.bean, e.bags.map { it.no }) }
+    }
+    override fun onCleared() { if (engine != null) { pour.portioning = false; pour.scale.demoAs(null) } }
+
+    fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 봉지를 뺐어요" else "${no}번 봉지를 되살렸어요") }
+    fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }
+
+    // ---------- 라벨 ----------
+    fun labels(id: String, nos: List<Int>) {
+        val b = shelf.bean(id) ?: return; val x = b.packs.find { it.no == nos.firstOrNull() } ?: return
+        sheet = Sheet.Label(id, nos, tall = x.k != "f", record = bestFor(id).firstOrNull()?.id)
+    }
+    /** 이 원두로 내린 기록, 평가 좋은 것부터 */
+    fun bestFor(id: String) = pour.records.list.value.filter { it.beanId == id && !it.fromBook }.sortedWith(compareByDescending<com.keendult.pour.test.data.Record> { it.rating }.thenByDescending { it.date }).take(20)
+
+    fun spec(l: Sheet.Label, x: Pack): LabelSpec? {
+        val b = shelf.bean(l.bean) ?: return null
+        val g = if (l.real) x.g else x.t
+        return LabelSpec(b, x, if (l.real) "%.1f".format(java.util.Locale.US, g) else g.n(), l.tall, l.qr, if (l.tall) pour.records.list.value.find { it.id == l.record } else null, message)
+    }
+    suspend fun draw(l: Sheet.Label, x: Pack): Bitmap? = spec(l, x)?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it) } } }
+
+    private suspend fun each(l: Sheet.Label, f: suspend (String, Bitmap) -> Unit): Int {
+        val b = shelf.bean(l.bean) ?: return 0
+        val ps = l.nos.mapNotNull { n -> b.packs.find { it.no == n } }.let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
+        for (x in ps) draw(l, x)?.let { f("pour-label-${if (l.tall) "50x80" else "50x30"}-${md(x.at).replace("/", "-")}-${b.id}-${x.no}.png", it) }
+        return ps.size
+    }
+    fun saveLabels(l: Sheet.Label) = viewModelScope.launch {
+        try {
+            val n = each(l) { name, bmp ->
+                withContext(Dispatchers.IO) {
+                    val cv = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Pour"); put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val u = pour.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)!!
+                    pour.contentResolver.openOutputStream(u)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    pour.contentResolver.update(u, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+                }
+            }
+            say("라벨 ${n}장을 갤러리 Pour 폴더에 저장했어요")
+        } catch (_: Exception) { say("라벨을 저장하지 못했어요") }
+    }
+    fun shareLabels(ctx: Context, l: Sheet.Label) = viewModelScope.launch {
+        try {
+            val us = ArrayList<Uri>(); val dir = outDir()
+            withContext(Dispatchers.IO) { dir.listFiles()?.filter { it.name.startsWith("pour-label") }?.forEach { it.delete() } }
+            each(l) { name, bmp -> val f = File(dir, name); withContext(Dispatchers.IO) { f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) } }; us += FileProvider.getUriForFile(pour, pour.packageName + ".files", f) }
+            val i = (if (us.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, us[0]) else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, us))
+                .setType("image/png").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            i.clipData = android.content.ClipData.newRawUri(null, us[0]).apply { us.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+            ctx.startActivity(Intent.createChooser(i, "라벨 공유"))
+        } catch (_: Exception) { say("라벨을 공유하지 못했어요") }
+    }
+
+    // ---------- 봉지 QR ----------
+    fun scan(ctx: Context, used: Boolean, onHit: (Bean, Pack) -> Unit) {
+        val o = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
+        GmsBarcodeScanning.getClient(ctx, o).startScan()
+            .addOnSuccessListener { found(it.rawValue.orEmpty(), used, onHit) }
+            .addOnFailureListener { say("QR 읽기를 열지 못했어요 · 처음에는 구글 플레이 서비스가 받는 중일 수 있으니 잠시 뒤 다시 눌러 주세요") }
+    }
+    fun found(text: String, used: Boolean, onHit: (Bean, Pack) -> Unit) = when (val h = findPack(text, shelf.beans.value, used)) {
+        is QrHit.Ok -> onHit(h.bean, h.pack)
+        is QrHit.No -> say(h.why)
+    }
+
+    // ---------- 물 ----------
+    fun addBottled(id: String, name: String) {
+        if (shelf.waters.value.any { !it.isTap && it.cz.isEmpty() && it.parts.singleOrNull()?.first == id }) { say("이미 내 물에 있어요"); return }
+        val now = System.currentTimeMillis()
+        shelf.put(Water("w$now", name, parts = listOf(id to 100.0), created = now)); sheet = null; say("'$name'을 내 물에 넣었어요")
+    }
+    fun waterForm(id: String?, tap: Boolean = false) {
+        val w = shelf.water(id)
+        sheet = Sheet.WaterForm(WaterDraft(w, w?.isTap ?: tap, shelf.waters.value.find { !it.isTap && it.parts.size == 1 }?.parts?.first()?.first))
+    }
+    fun saveWater(d: WaterDraft, auto: String) {
+        val now = System.currentTimeMillis(); val o = d.old
+        val parts = d.parts.filter { it.second > 0 }; val cz = d.cz.filter { it.gl > 0 }
+        val same = o != null && o.parts == parts && o.cz == cz
+        var w = (o ?: Water("w$now", "", d.tap, created = now)).copy(name = d.name.trim().ifEmpty { if (d.tap) "정수기·수돗물" else auto }, parts = parts, cz = cz)
+        if (d.tap) w = w.copy(filter = com.keendult.pour.test.data.Filter(d.filterAt, d.filterDays.toIntOrNull()?.coerceIn(1, 730) ?: 28))
+        // 섞는 비율이 바뀌면 재 둔 값은 맞지 않음
+        if (o != null && !same) w = w.copy(gh = null, kh = null, tds = null)
+        shelf.put(w); sheet = null; say(if (o != null && !same && o.gh != null) "저장했어요 · 섞는 비율이 바뀌어 측정값은 지웠어요" else "'${w.name}'을 저장했어요")
+    }
+    fun removeWater(id: String) { shelf.removeWater(id); say("물을 지웠어요 · 기록에는 그대로 남아요") }
+}

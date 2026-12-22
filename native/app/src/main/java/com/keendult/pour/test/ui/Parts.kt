@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,13 +45,13 @@ import androidx.compose.ui.unit.dp
 
 /** 아래에서 올라오는 창. 넓은 화면에서는 가운데에 뜸. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
 @Composable
-fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
+fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(open) { onDismiss?.invoke() }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f))
-                    .clickable(remember0(), indication = null) { onDismiss?.invoke() },
+                    .clickable(remember0(), indication = null) { if (outside) onDismiss?.invoke() },
             )
         }
         AnimatedVisibility(
@@ -71,16 +72,16 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, content: @Composable Co
 private fun remember0() = androidx.compose.runtime.remember { MutableInteractionSource() }
 
 @Composable
-fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Button(
-    onClick, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
-    colors = ButtonDefaults.buttonColors(pour.btn, pour.btnInk),
-) { Text(label, style = MaterialTheme.typography.labelLarge) }
+fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = Button(
+    onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(12.dp),
+    colors = ButtonDefaults.buttonColors(pour.btn, pour.btnInk, pour.line, pour.sub),
+) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
 
 @Composable
-fun LineButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = pour.txt) = OutlinedButton(
-    onClick, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, pour.line),
-    colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
-) { Text(label, style = MaterialTheme.typography.labelLarge) }
+fun LineButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = pour.txt, enabled: Boolean = true) = OutlinedButton(
+    onClick, modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, pour.line),
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = color, disabledContentColor = pour.sub),
+) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
 
 /** 누르면 살짝 눌리는 느낌 */
 @Composable

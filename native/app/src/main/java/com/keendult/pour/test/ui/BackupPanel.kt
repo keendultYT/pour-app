@@ -21,7 +21,7 @@ import com.keendult.pour.test.data.Incoming
 @Composable
 fun BackupPanel(
     open: Boolean, busy: Boolean, records: Int, kept: Counts, incoming: Incoming?,
-    onPick: () -> Unit, onApply: () -> Unit, onSave: () -> Unit, onClose: () -> Unit,
+    keepMine: Boolean, onKeep: (Boolean) -> Unit, onPick: () -> Unit, onApply: () -> Unit, onSave: () -> Unit, onClose: () -> Unit,
 ) = BottomPanel(open, onClose) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text(if (incoming != null) "이 백업을 불러올까요?" else "백업", style = MaterialTheme.typography.titleMedium)
@@ -32,7 +32,11 @@ fun BackupPanel(
         if (incoming.saved > 0) Note("${day(incoming.saved)}에 저장한 파일이에요.")
         Lines(listOf("기록" to n.records) + n.kept)
         if (incoming.skipped > 0) Note("모양이 다른 기록 ${incoming.skipped}개는 건너뛰어요.")
-        Note("이 앱에 있는 기록은 지워지지 않아요. 레시피와 원두, 커핑은 보관해 두고 화면이 생기면 나와요.")
+        if (incoming.clashes.isNotEmpty()) {
+            Note("이 앱에서 고친 원두·물 ${incoming.clashes.size}개가 백업의 내용과 달라요: ${incoming.clashes.take(3).joinToString(", ")}${if (incoming.clashes.size > 3) " 외" else ""}")
+            Chips(listOf(true to "이 앱 것 두기", false to "백업 것으로"), keepMine, onKeep, Modifier.padding(top = 8.dp))
+        }
+        Note("이 앱에만 있는 것은 지워지지 않아요. 레시피와 커핑, 입자 분석은 보관해 두고 화면이 생기면 나와요.")
         Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
             LineButton("취소", onClose, Modifier.weight(1f)); MainButton("불러오기", onApply, Modifier.weight(1.6f))
         }
@@ -44,9 +48,6 @@ fun BackupPanel(
     LineButton("백업 파일 저장", onSave, Modifier.fillMaxWidth().padding(top = 8.dp))
     Note("기록은 이 폰에만 있어요. 저장한 파일은 지금 쓰는 Pour에서도 불러올 수 있어요.")
 }
-
-@Composable
-private fun Note(s: String) = Text(s, Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
 private fun Lines(l: List<Pair<String, Int>>) = Column(

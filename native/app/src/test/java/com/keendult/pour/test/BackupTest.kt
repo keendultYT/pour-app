@@ -4,6 +4,7 @@ import com.keendult.pour.test.data.BadBackup
 import com.keendult.pour.test.data.Backup
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.Records
+import com.keendult.pour.test.data.Shelf
 import com.keendult.pour.test.scale.Sample
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -23,7 +24,8 @@ import java.nio.file.Files
 class BackupTest {
     private val dir: File = Files.createTempDirectory("bk").toFile()
     private fun recs() = Records(File(dir, "r.json"))
-    private fun bk(r: Records) = Backup(File(dir, "w.json"), r)
+    private val shelf get() = Shelf(File(dir, "s.json"))
+    private fun bk(r: Records) = Backup(File(dir, "w.json"), r, shelf)
     private val web = javaClass.getResource("/web-backup.json")!!.readText()
     private val mine = Record("h9", 1_766_390_000_000, "저울 추출", 120.0, 200.0, 15.0, "dripper", listOf(Sample(0.0, 0.0), Sample(1.0, 5.0), Sample(2.0, 9.5)))
 

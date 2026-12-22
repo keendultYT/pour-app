@@ -42,6 +42,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -58,6 +60,8 @@ import com.keendult.pour.test.ui.Empty
 import com.keendult.pour.test.ui.Glyph
 import com.keendult.pour.test.ui.Hinge
 import com.keendult.pour.test.ui.Ico
+import com.keendult.pour.test.ui.PortionActions
+import com.keendult.pour.test.ui.PortionScreen
 import com.keendult.pour.test.ui.PourTheme
 import com.keendult.pour.test.ui.RecordDetail
 import com.keendult.pour.test.ui.RecordList
@@ -75,12 +79,13 @@ val BLE_PERMS: Array<String> =
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<ScaleViewModel>()
     private val bk by viewModels<BackupViewModel>()
+    private val sh by viewModels<ShelfViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, opened) } }
+        setContent { PourTheme { App(vm, bk, sh, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -88,8 +93,9 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var record by rememberSaveable { mutableStateOf<String?>(null) }   // 원두에서 눌러 열 기록
     var picking by rememberSaveable { mutableStateOf(false) }
     val scale by vm.scale.state.collectAsStateWithLifecycle()
     val records by vm.records.list.collectAsStateWithLifecycle()
@@ -109,6 +115,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, opened: Int) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (allowed()) search() else vm.scale.say("저울을 찾으려면 근처 기기 권한이 필요해요 · 폰 설정에서 켤 수 있어요")
     }
+    fun openScale() { picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } }
     LifecycleStartEffect(Unit) {
         vm.visible = true
         if (allowed()) vm.scale.autoConnect()
@@ -120,14 +127,18 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, opened: Int) {
     val c = pour
     Box(Modifier.fillMaxSize().background(c.bg)) {
         Shell(tab, { tab = it }) {
-            if (tab == 0) ScaleScreen(
+            when (tab) { 0 -> ScaleScreen(
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = { picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } },
+                    openScale = ::openScale,
                 ), hinge,
-            ) else RecordsTab(records, { bk.open = true }) { vm.delete(it) }
+            )
+            1 -> ShelfTab(sh, records) { record = it; tab = 2 }
+            else -> RecordsTab(records, { bk.open = true }, record, { record = null }, { r -> pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) } }, { r -> pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) } }) { vm.delete(it) }
+            }
         }
+        sh.portion?.let { PortionScreen(it, scale, PortionActions(sh::portionRecord, sh::portionZero, sh::portionUndo, sh::portionClose, ::openScale)) }
         ScalePanel(
             picking, scale, vm.scale.known(), { picking = false; vm.scale.stopPicking() },
             { a, n -> picking = false; vm.scale.connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
@@ -135,11 +146,22 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, opened: Int) {
         val kept by bk.kept.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
         val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
-        BackupPanel(bk.open, bk.busy, records.size, kept, bk.incoming, { pick.launch(arrayOf("*/*")) }, bk::apply, { save.launch(bk.fileName()) }, bk::close)
-        ResultPanel(vm.ui.finished, vm::save, vm::discard)
+        val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()
+        BackupPanel(bk.open, bk.busy, records.size, kept.copy(beans = beans.size, waters = waters.size), bk.incoming, bk.keepMine, { bk.keepMine = it }, { pick.launch(arrayOf("*/*")) }, bk::apply, { save.launch(bk.fileName()) }, bk::close)
+        val b = vm.useBean?.let { u -> beans.find { it.id == u.first } }
+        ResultPanel(
+            vm.ui.finished, b, vm.useBean?.second ?: 0, waters.find { it.id == vm.useWater }, waters.isNotEmpty(),
+            { pickBean(sh, vm.useBean?.let { (i, no) -> if (no > 0) "$i#$no" else i }) { i, no -> vm.useBean = i?.let { it to no } } },
+            { pickWater(sh, vm.useWater, b?.id) { vm.useWater = it } }, vm::save, vm::discard,
+        )
+        val hap = LocalHapticFeedback.current
+        ShelfPanels(sh, { !vm.ui.idle }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     }
 }
+
+private fun pickBean(sh: ShelfViewModel, now: String?, f: (String?, Int) -> Unit) { sh.picker = Picker(false, "원두 고르기", now, packs = true, none = "원두 고르지 않기", onPick = f) }
+private fun pickWater(sh: ShelfViewModel, now: String?, bean: String?, f: (String?) -> Unit) { sh.picker = Picker(true, "물 고르기", now, none = "물 고르지 않기", forBean = bean) { i, _ -> f(i) } }
 
 /** 메뉴: 폰은 아래, 넓은 화면은 옆 (창 크기에 따라 저절로) */
 @Composable
@@ -147,7 +169,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val c = pour
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            listOf("저울" to Ico.scale, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
+            listOf("저울" to Ico.scale, "원두/물" to Ico.beans, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Text(l) })
             }
         },
@@ -164,8 +186,11 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
 /** 좁으면 목록 → 상세로 넘어가고, 넓으면 나란히 (구글 android/skills 적응형 안내의 목록-상세) */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun RecordsTab(records: List<Record>, onBackup: () -> Unit, onDelete: (String) -> Unit) {
+fun RecordsTab(
+    records: List<Record>, onBackup: () -> Unit, first: String? = null, onOpened: () -> Unit = {}, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, onDelete: (String) -> Unit,
+) {
     val stack = rememberNavBackStack(ListKey)
+    LaunchedEffect(first) { if (first != null) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(DetailKey(first)); onOpened() } }
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
     val two = directive.maxHorizontalPartitions > 1
     val open = (stack.lastOrNull() as? DetailKey)?.id
@@ -177,7 +202,7 @@ fun RecordsTab(records: List<Record>, onBackup: () -> Unit, onDelete: (String) -
                 RecordList(records, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup)
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
-                RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) })
+                RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) }, onBean, onWater)
             }
         },
     )

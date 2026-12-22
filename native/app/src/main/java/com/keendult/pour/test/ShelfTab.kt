@@ -1,0 +1,123 @@
+package com.keendult.pour.test
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
+import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.keendult.pour.test.data.Record
+import com.keendult.pour.test.ui.AddWaterPanel
+import com.keendult.pour.test.ui.BeanDetail
+import com.keendult.pour.test.ui.BeanFormPanel
+import com.keendult.pour.test.ui.BeanList
+import com.keendult.pour.test.ui.BeanPickPanel
+import com.keendult.pour.test.ui.BottomPanel
+import com.keendult.pour.test.ui.ChipRow
+import com.keendult.pour.test.ui.Empty
+import com.keendult.pour.test.ui.LabelPanel
+import com.keendult.pour.test.ui.PackDetail
+import com.keendult.pour.test.ui.PackList
+import com.keendult.pour.test.ui.SetupPanel
+import com.keendult.pour.test.ui.WaterDetail
+import com.keendult.pour.test.ui.WaterFormPanel
+import com.keendult.pour.test.ui.WaterList
+import com.keendult.pour.test.ui.WaterPickPanel
+import com.keendult.pour.test.ui.pour
+import kotlinx.serialization.Serializable
+
+sealed interface ShelfKey : NavKey
+@Serializable internal data object ShelfList : ShelfKey
+@Serializable data class BeanKey(val id: String) : ShelfKey
+@Serializable data class PackKey(val bean: String, val k: String, val no: Int = 0) : ShelfKey
+@Serializable data class WaterKey(val id: String) : ShelfKey
+
+/** 원두/물: 안에서 원두 · 소분 · 물. 넓으면 목록과 상세가 나란히 */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Unit) {
+    val beans by vm.shelf.beans.collectAsStateWithLifecycle()
+    val waters by vm.shelf.waters.collectAsStateWithLifecycle()
+    val ready by vm.shelf.ready.collectAsStateWithLifecycle()
+    val stack = rememberNavBackStack(ShelfList)
+    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
+    val two = directive.maxHorizontalPartitions > 1
+    fun open(k: NavKey) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(k) }
+    fun back() { if (stack.size > 1) stack.removeLastOrNull() }
+    LaunchedEffect(vm.goTo) { vm.goTo?.let { if (it is PackKey) vm.showPart(1); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
+    val at = stack.lastOrNull()
+    NavDisplay(
+        backStack = stack, onBack = { back() },
+        sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
+        entryProvider = entryProvider {
+            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("고르면 여기에 자세히 나와요") })) {
+                Column(Modifier.fillMaxSize().background(pour.bg)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                        Text("원두/물", color = pour.txt, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                        ChipRow(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part, { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) }, Modifier.weight(1f))
+                    }
+                    if (ready) when (vm.part) {
+                        0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
+                        1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }
+                        else -> WaterList(vm, waters, records, (at as? WaterKey)?.id.takeIf { two }) { open(WaterKey(it)) }
+                    }
+                }
+            }
+            entry<BeanKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
+                BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, !two, ::back, onRecord)
+            }
+            entry<PackKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> PackDetail(vm, beans.find { it.id == k.bean }, k, records, !two, ::back) }
+            entry<WaterKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> WaterDetail(vm, waters.find { it.id == k.id }, waters, records, !two, ::back) }
+        },
+    )
+}
+
+/** 원두/물의 창들 (어느 탭에서든 뜸) */
+@Composable
+fun ShelfPanels(vm: ShelfViewModel, brewing: () -> Boolean, buzz: () -> Unit) {
+    val beans by vm.shelf.beans.collectAsStateWithLifecycle()
+    val waters by vm.shelf.waters.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    val s = vm.sheet
+    val kept = androidx.compose.runtime.remember { arrayOfNulls<Any>(2) }   // 닫히는 동안 내용이 먼저 사라지지 않게
+    if (s != null) kept[0] = s
+    val form = s is Sheet.BeanForm || s is Sheet.WaterForm
+    BottomPanel(s != null, { vm.sheet = null }, outside = !form) {
+        when (val x = kept[0] as? Sheet) {
+            is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
+            is Sheet.Label -> beans.find { it.id == x.bean }?.let { LabelPanel(vm, x, it) }
+            is Sheet.BeanForm -> BeanFormPanel(vm, x.draft)
+            Sheet.AddWater -> AddWaterPanel(vm)
+            is Sheet.WaterForm -> WaterFormPanel(vm, x.draft, waters)
+            null -> {}
+        }
+    }
+    val p = vm.picker; if (p != null) kept[1] = p
+    BottomPanel(p != null, { vm.picker = null }) {
+        (kept[1] as? Picker)?.let { x ->
+            if (x.water) WaterPickPanel(vm, x, waters)
+            else BeanPickPanel(vm, x, beans) { vm.scan(ctx, false) { b, q -> vm.picker = null; x.onPick(b.id, q.no); vm.say("${q.no}번 봉지 · ${b.label}") } }
+        }
+    }
+}

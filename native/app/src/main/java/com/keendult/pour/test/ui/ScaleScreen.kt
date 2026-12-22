@@ -64,7 +64,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import com.keendult.pour.test.ScaleUi
+import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.Water
 import com.keendult.pour.test.data.clock
+import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.g
 import com.keendult.pour.test.scale.Finished
 import com.keendult.pour.test.scale.Link
@@ -256,7 +259,10 @@ private fun AutoRow(ui: ScaleUi, act: ScaleActions) = Row(
 
 // ---------- 결과 ----------
 @Composable
-fun ResultPanel(f: Finished?, onSave: (Double?) -> Unit, onDiscard: () -> Unit) {
+fun ResultPanel(
+    f: Finished?, bean: Bean? = null, pack: Int = 0, water: Water? = null, hasWater: Boolean = false, onBean: () -> Unit = {}, onWater: () -> Unit = {},
+    onSave: (Double?) -> Unit, onDiscard: () -> Unit,
+) {
     var kept by remember { mutableStateOf(f) }
     if (f != null) kept = f
     BottomPanel(f != null, onDismiss = null) {
@@ -282,6 +288,13 @@ fun ResultPanel(f: Finished?, onSave: (Double?) -> Unit, onDiscard: () -> Unit) 
             if (r.dose != null) "영점을 누르기 전 가루 무게로 채웠어요. 다르면 고쳐 주세요." else "적으면 비율이 나와요.",
             Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall,
         )
+        val x = bean?.pack(pack)
+        PickRow(
+            bean?.label ?: "원두 고르기", when { bean == null -> "고르면 쓴 만큼 남은 양에서 빠져요"; x != null -> "얼린 봉지 ${x.no}번 · ${x.g.n()}g · 저장하면 이 봉지가 빠져요"
+                d == null -> "원두 양을 적으면 남은 ${bean.left.n()}g에서 빠져요"; d > bean.left -> "${bean.left.n()}g 남아서 ${(d - bean.left).n()}g 모자라요 · 있는 만큼만 빠져요"; else -> "저장하면 ${bean.left.n()}g에서 ${d.n()}g 빠져요" },
+            bean == null, onBean, Modifier.padding(top = 10.dp),
+        )
+        if (hasWater) PickRow(water?.name ?: "물 고르기", "", water == null, onWater, Modifier.padding(top = 8.dp))
         Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
             LineButton("버리기", onDiscard, Modifier.weight(1f)); MainButton("기록 저장", { onSave(d) }, Modifier.weight(1.6f))
         }

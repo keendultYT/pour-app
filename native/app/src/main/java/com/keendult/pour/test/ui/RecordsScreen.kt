@@ -70,7 +70,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         if (r.more.isNotEmpty()) Text(r.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(amount(r), style = if (r.more.isNotEmpty()) MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM) else MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
-                        Text(day(r.date) + (r.dose?.let { " · 원두 ${it.g()}g" } ?: ""), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(day(r.date) + (r.bean?.let { " · $it" } ?: r.dose?.let { " · 원두 ${it.g()}g" } ?: ""), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (r.samples.size > 2) Spark(r.samples, Modifier.size(72.dp, 36.dp))
                 }
@@ -80,7 +80,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
 }
 
 @Composable
-fun RecordDetail(r: Record?, showBack: Boolean, onBack: () -> Unit, onDelete: (String) -> Unit, modifier: Modifier = Modifier) {
+fun RecordDetail(r: Record?, showBack: Boolean, onBack: () -> Unit, onDelete: (String) -> Unit, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, modifier: Modifier = Modifier) {
     if (r == null) { Empty("지운 기록이에요"); return }
     var ask by rememberSaveable(r.id) { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(pour.bg).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
@@ -101,10 +101,13 @@ fun RecordDetail(r: Record?, showBack: Boolean, onBack: () -> Unit, onDelete: (S
             }
         }
         if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 420.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LineButton(if (r.bean == null) "원두 고르기" else "원두 바꾸기", { onBean(r) }, Modifier.weight(1f)); LineButton(if (r.waterName == null) "물 고르기" else "물 바꾸기", { onWater(r) }, Modifier.weight(1f))
+        }
         LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth(), pour.red)
     }
     if (ask) AlertDialog(
-        { ask = false }, containerColor = pour.card, title = { Text("이 기록을 지울까요?") }, text = { Text("지우면 되돌릴 수 없어요.") },
+        { ask = false }, containerColor = pour.card, title = { Text("이 기록을 지울까요?") }, text = { Text("지우면 되돌릴 수 없어요." + if (r.uses.isNotEmpty()) " 이 추출에 쓴 원두는 남은 양에 다시 더해요." else "") },
         confirmButton = { TextButton({ ask = false; onDelete(r.id) }) { Text("지우기", color = pour.red) } },
         dismissButton = { TextButton({ ask = false }) { Text("취소", color = pour.t2) } },
     )

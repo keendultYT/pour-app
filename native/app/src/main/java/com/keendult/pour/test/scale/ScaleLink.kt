@@ -348,6 +348,10 @@ class ScaleLink(private val ctx: Context) {
     // ---------- 저울 없이 체험 ----------
     private var demo: Job? = null
     private var demoBase = 0.0
+    private var demoFrom = 0.0
+    /** 체험 저울이 흉내 낼 무게. 없으면 추출 */
+    private var demoShape: ((Double) -> Double)? = null
+    fun demoAs(f: ((Double) -> Double)?) { demoShape = f; demoFrom = SystemClock.elapsedRealtime() / 1000.0; demoBase = 0.0 }
 
     fun startDemo() {
         disconnect(); byUser = false
@@ -355,7 +359,7 @@ class ScaleLink(private val ctx: Context) {
         _state.update { it.copy(link = Link.ON, label = "체험 저울", demo = true, battery = null) }
         demo = scope.launch {
             val t0 = SystemClock.elapsedRealtime()
-            while (isActive) { gotAt = SystemClock.elapsedRealtime(); raw = demoWeight((gotAt - t0) / 1000.0) - demoBase; delay(100) }
+            while (isActive) { gotAt = SystemClock.elapsedRealtime(); val x = gotAt / 1000.0 - maxOf(t0 / 1000.0, demoFrom); raw = (demoShape?.invoke(x) ?: demoWeight(x)) - demoBase; delay(100) }
         }
     }
 
@@ -371,6 +375,11 @@ class ScaleLink(private val ctx: Context) {
         private val STREAMING = setOf(Kind.BOOKOO, Kind.DIFLUID, Kind.TIMEMORE)
 
         /** 체험용 무게: 4초 뒤부터 다섯 번 나눠 250g을 붓고, 다 빠지면 드리퍼를 듦. 그다음 처음부터 */
+        /** 소분 흉내: 트레이(120g)를 올리고, 담고, 들었다 다시 올리기를 9초마다 */
+        fun demoPortion(time: Double, target: Double): Double {
+            val x = time % 9; val g = target + listOf(.1, -.1, .2, 0.0)[(time / 9).toInt() % 4]
+            return when { x < 1 -> 0.0; x < 2.2 -> 120.0; x < 5 -> 120 + g * (x - 2.2) / 2.8; x < 7.6 -> 120 + g; else -> 0.0 }
+        }
         fun demoWeight(time: Double): Double {
             val t = time % 175.0 - 4
             if (t < 0) return 0.0

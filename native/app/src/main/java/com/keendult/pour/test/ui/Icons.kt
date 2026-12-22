@@ -32,6 +32,20 @@ object Ico {
     val reset = line("reset", "M5 12a7 7 0 1 0 2.1-5M5 4.5V8h3.5", 2f)
     val back = line("back", "M14.5 5.5 8 12l6.5 6.5")
     val close = line("close", "M6.5 6.5l11 11M17.5 6.5l-11 11")
+    val beans = ImageVector.Builder("beans", 24.dp, 24.dp, 24f, 24f).apply {
+        addGroup(rotate = 38f, pivotX = 12f, pivotY = 12f)
+        listOf("M5.8 12a6.2 9 0 1 0 12.4 0a6.2 9 0 1 0-12.4 0", "M12 3.4c-2.3 2.6-2.3 5.8 0 8.6s2.3 6 0 8.6").forEach {
+            addPath(PathParser().parsePathString(it).toNodes(), stroke = SolidColor(Color.Black), strokeLineWidth = 2.1f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }
+        clearGroup()
+    }.build()
+    val cam = line("cam", "M4 8.6A1.6 1.6 0 0 1 5.6 7H8l1.5-2.2h5L16 7h2.4A1.6 1.6 0 0 1 20 8.6v9a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.6zM8.6 13a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0-6.8 0")
+    val cal = line("cal", "M6 5.5h12a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4")
+    val snow = line("snow", "M12 3.5v17M4.6 7.75l14.8 8.5M4.6 16.25l14.8-8.5")
+    val search = line("search", "M4.5 10.5a6 6 0 1 0 12 0a6 6 0 1 0-12 0M15 15l5 5")
+    val next = line("next", "M9.5 5.5 16 12l-6.5 6.5")
+    val plus = line("plus", "M12 5v14M5 12h14")
+    val minus = line("minus", "M5 12h14")
     val play = line("play", "M8 5.5v13l10-6.5z", fill = true)
     val stop = line("stop", "M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z", fill = true)
 }

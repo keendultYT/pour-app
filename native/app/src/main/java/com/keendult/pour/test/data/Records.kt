@@ -14,6 +14,8 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
+data class Use(val id: String, val g: Double, val pack: Int = 0)
+
 data class Record(
     val id: String, val date: Long, val name: String, val seconds: Double, val water: Double,
     val dose: Double?, val endKind: String, val samples: List<Sample>,
@@ -26,6 +28,24 @@ data class Record(
     val poured get() = (water - x.optDouble("beansIn", 0.0).let { if (it.isNaN()) 0.0 else it }).coerceAtLeast(0.0)
     val fromBook get() = x.optString("src") == "book"
     val bean get() = s("beanName")
+    val beanId get() = s("beanId")
+    val waterId get() = x.optJSONObject("water")?.optString("id")?.ifEmpty { null }
+    val waterName get() = x.optJSONObject("water")?.optString("name")?.ifEmpty { null }
+    /** 이 기록이 원두에서 뺀 것 */
+    val uses: List<Use> get() = x.optJSONArray("beanUse")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Use(it.optString("id"), it.optDouble("g", 0.0), it.optInt("pack")) } }.orEmpty()
+    val temp get() = if (x.isNull("tempC")) null else x.optDouble("tempC").takeIf { !it.isNaN() }
+    /** 푸어 (시각 초 또는 null, 누적 g) */
+    val pours: List<Pair<Double?, Double>> get() = x.optJSONArray("steps")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+        .filter { it.optDouble("target", 0.0) > 0 }.map { (if (it.isNull("at") || it.optBoolean("free")) null else it.optDouble("at")) to it.optDouble("target") }
+    /** 커뮤니티에 공유한 기록의 주소 */
+    val url get() = x.optJSONObject("shared")?.let { if (it.optString("id").isEmpty() || it.optString("week").isEmpty()) null else "https://pour.keendult.com/r/${it.optString("id")}" }
+    private fun with(f: JSONObject.() -> Unit) = copy(more = base().apply(f).toString())
+    fun withBean(b: Bean?, use: List<Use>) = with {
+        listOf("beanId", "beanName", "beanUse").forEach(::remove)
+        if (b != null) { put("beanId", b.id); put("beanName", b.label); put("beanUse", JSONArray().apply { use.forEach { u -> put(JSONObject().put("id", u.id).put("g", u.g).apply { if (u.pack > 0) put("pack", u.pack) }) } }) }
+    }
+    fun withWater(w: Water?, all: List<Water>) = with { if (w == null) remove("water") else put("water", w.snap(all)) }
+    internal fun base() = if (more.isEmpty()) JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()) else JSONObject(more)
     val memo get() = s("memo")
     val rating get() = x.optJSONObject("taste")?.optInt("rating") ?: 0
     /** 상세에 보여 줄 줄들 */
@@ -44,7 +64,7 @@ fun Double.g(): String = String.format(Locale.US, "%.1f", this)
 fun clock(t: Double): String = t.toInt().coerceAtLeast(0).let { "%d:%02d".format(Locale.US, it / 60, it % 60) }
 
 /** 웹 앱 기록(DB.history)과 같은 이름을 써서 나중에 백업 파일로 서로 옮길 수 있게 함 */
-fun Record.toJson(): JSONObject = (if (more.isEmpty()) JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()) else JSONObject(more))
+fun Record.toJson(): JSONObject = base()
     .put("id", id).put("date", date).put("name", name).put("t", if (seconds > 0) seconds else JSONObject.NULL).put("w", water)
     .put("dose", dose ?: JSONObject.NULL).put("endKind", endKind)
     .put("samples", JSONArray().apply { samples.forEach { put(JSONArray().put(it.t).put(it.w)) } })
@@ -84,6 +104,7 @@ class Records(private val file: File) {
     suspend fun load() = lock.withLock { loadLocked() }
 
     suspend fun add(r: Record) = lock.withLock { loadLocked(); save(listOf(r) + _list.value) }
+    suspend fun edit(id: String, f: (Record) -> Record) = lock.withLock { loadLocked(); save(_list.value.map { if (it.id == id) f(it) else it }) }
     suspend fun remove(id: String) = lock.withLock { loadLocked(); save(_list.value.filter { it.id != id }) }
 
     /** 같은 id는 [replace]면 새 것으로, 아니면 있던 것을 그대로. 새로 들어온 개수를 돌려줌 */

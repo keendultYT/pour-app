@@ -108,7 +108,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DialText(s: String, size: Dp, color: Color, w: FontWeight = FontWeight.Medium) {
+fun DialText(s: String, size: Dp, color: Color, w: FontWeight = FontWeight.Medium) {
     val sp = with(LocalDensity.current) { size.toSp() }
     Text(s, color = color, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Pretendard, fontSize = sp, lineHeight = sp * 1.15f, fontWeight = w, fontFeatureSettings = TNUM))
 }
