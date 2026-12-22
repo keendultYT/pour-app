@@ -20,7 +20,7 @@ import com.keendult.pour.test.ui.RecipeList
 /** 레시피북: 넓으면 목록과 레시피가 나란히 */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun RecipeTab(vm: RecipeViewModel, records: List<Record>, scaleOn: Boolean = true, onRead: (Recipe) -> Unit = {}, onBrew: (Recipe) -> Unit) {
+fun RecipeTab(vm: RecipeViewModel, records: List<Record>, scaleOn: Boolean = true, count: Int = 0, onHistory: () -> Unit = {}, onRead: (Recipe) -> Unit = {}, onBrew: (Recipe) -> Unit) {
     val stack = rememberNavBackStack(ListKey)
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
     val two = directive.maxHorizontalPartitions > 1
@@ -29,7 +29,7 @@ fun RecipeTab(vm: RecipeViewModel, records: List<Record>, scaleOn: Boolean = tru
         backStack = stack, onBack = { back() }, sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
             entry<ListKey>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("레시피를 고르면 여기에 자세히 나와요") })) {
-                RecipeList(vm, (stack.lastOrNull() as? DetailKey)?.id.takeIf { two }) { back(); stack.add(DetailKey(it.id)) }
+                RecipeList(vm, (stack.lastOrNull() as? DetailKey)?.id.takeIf { two }, count, onHistory) { back(); stack.add(DetailKey(it.id)) }
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> RecipeDetail(vm, vm.book.find(k.id), records, !two, ::back, scaleOn, onRead, onBrew) }
         },

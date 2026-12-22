@@ -44,9 +44,16 @@ import com.keendult.pour.test.data.n
 
 private val TAGS = listOf("" to "전체", "nocomp" to "대회 빼고", "공식" to "공식", "공유" to "공유", "대회" to "대회", "mine" to "내 것")
 
+/** 레시피북 제목 줄. 좁거나 글자를 크게 쓰면 개수와 제목부터 줄여 아이콘 자리를 지킴 */
 @Composable
-fun RecipeList(vm: RecipeViewModel, open: String?, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
-    TopBar("레시피북", endPad = 4.dp) {
+fun BookBar(history: Boolean, count: Int, onPick: (Boolean) -> Unit, end: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) {
+    val k = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    androidx.compose.foundation.layout.BoxWithConstraints { val w = maxWidth / k; TopBar(if (w >= 350.dp) "레시피북" else null, { SubTabs(listOf(false to "레시피", true to if (count > 0 && w >= 400.dp) "기록 $count" else "기록"), history, onPick) }, endPad = 4.dp, end = end) }
+}
+
+@Composable
+fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onHistory: () -> Unit = {}, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
+    BookBar(false, count, { if (it) onHistory() }) {
         Spacer(Modifier.weight(1f))
         IconButton(vm::spin) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
         IconButton({ vm.search = if (vm.search == null) "" else null }) { Glyph(if (vm.search == null) Ico.search else Ico.close, if (vm.search == null) "찾기" else "찾기 닫기", tint = pour.t2) }

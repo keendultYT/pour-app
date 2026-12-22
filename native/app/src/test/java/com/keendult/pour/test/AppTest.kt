@@ -49,7 +49,8 @@ class AppTest {
         rule.mainClock.autoAdvance = false; pass(2)
         fun at() = rule.onNodeWithTag("title").fetchSemanticsNode().boundsInWindow.let { listOf(it.left, it.top, it.bottom) }
         val a = at(); rule.onAllNodesWithText("기록").onFirst().performClick(); pass(1); assertEquals("저울 > 기록", a, at())
-        listOf("레시피북", "원두/물", "커핑", "기록").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
+        listOf("레시피북", "원두/물", "입자 분석", "커핑").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
+        menu("레시피북"); pass(1); rule.onNodeWithText("기록").performClick(); pass(1); assertEquals("레시피북 > 기록", a, at())
     }
 
     /** 원은 저울 탭·준비 여섯 단계·붓기에서 같은 자리, 같은 크기 (규칙 10). 창을 열어도 뒤에서 안 움직임 */
@@ -79,10 +80,11 @@ class AppTest {
         menu("레시피북"); pass(1); rc.search = "랜스 더블"; pass(1)
         rule.onNodeWithText("랜스 더블블룸 · 15g", substring = false, useUnmergedTree = true).performClick(); pass(1)
         rule.onNodeWithText("저울 연결하고 내리기").assertExists(); rule.onNodeWithText("저울 없이 책처럼 보기").performClick(); pass(1)
+        val old = vm().records.list.value.map { it.id }.toSet(); // 앞 시험이 가져온 기록이 남아 있을 수 있음
         repeat(rc.reading!!.pours.size + 1) { rule.onNodeWithText("다음").performClick(); pass(2) }
         rule.onNodeWithText("다 내렸어요").performClick(); pass(2); rule.onNodeWithText("좋다").performClick(); pass(1)
         rule.onNodeWithText("기록 남기기").performClick(); pass(2)
-        until("saved") { vm().records.list.value.any { it.fromBook } }; pass(1); val r = vm().records.list.value.first { it.fromBook }; assertEquals("bal", r.acid); assertEquals("랜스 더블블룸 · 15g", r.name); assertEquals(r, com.keendult.pour.test.data.recordFrom(r.toJson()))
+        until("saved") { vm().records.list.value.any { it.fromBook && it.id !in old } }; pass(1); val r = vm().records.list.value.first { it.fromBook && it.id !in old }; assertEquals("bal", r.acid); assertEquals("랜스 더블블룸 · 15g", r.name); assertEquals(r, com.keendult.pour.test.data.recordFrom(r.toJson()))
         rule.onNodeWithText("기록 지우기").assertExists(); vm().delete(r.id); pass(1)
         assertEquals(155.0, com.keendult.pour.test.ui.parseClock("235")!!, 0.0); assertEquals(155.0, com.keendult.pour.test.ui.parseClock("2:35")!!, 0.0); assertEquals(null, com.keendult.pour.test.ui.parseClock("2:75"))
     }
@@ -98,7 +100,7 @@ class AppTest {
         pass(140)
         rule.onNodeWithText("기록 저장").performClick(); pass(3)
         assertEquals(250.0, vm().records.list.value.first().water, 1.0)
-        menu("기록"); pass(1)
+        rule.onNodeWithText("기록 1").performClick(); pass(1)
         rule.onNodeWithText("250", substring = true).performClick(); pass(2)
         rule.onNodeWithText("기록 지우기").assertExists()
         rule.onNodeWithContentDescription("뒤로").performClick(); pass(1)
@@ -169,7 +171,7 @@ class AppTest {
         rule.mainClock.autoAdvance = false
         fun wait(what: String, ok: () -> Boolean) { for (i in 0..200) { if (ok()) return; Thread.sleep(20); pass(1) }; error(what) }
         val bk = ViewModelProvider(rule.activity)[BackupViewModel::class.java]
-        menu("기록"); pass(1)
+        rule.onNodeWithText("기록").performClick(); pass(1); rule.onNodeWithText("모두").performClick(); pass(1)
         rule.onNodeWithText("백업").performClick(); pass(1)
         rule.onNodeWithText("백업 불러오기").assertExists()
         val f = File.createTempFile("input", ".json").apply { writeText(AppTest::class.java.getResource("/web-backup.json")!!.readText()) }

@@ -14,19 +14,19 @@ val BODY = listOf("thin" to "묽음", "ok" to "적당", "heavy" to "무거움")
 const val BASE_UM = 1150
 
 private fun same(a: String?, b: String?) = !a.isNullOrBlank() && a.trim().equals(b?.trim(), true)
-private fun num(s: String?) = s?.trim()?.let { Regex("^-?\\d*\\.?\\d+").find(it)?.value?.toDoubleOrNull() }
+internal fun num(s: String?) = s?.trim()?.let { Regex("^-?\\d*\\.?\\d+").find(it)?.value?.toDoubleOrNull() }
 fun setText(v: Double): String = java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 /** 끝난 시간이 목표보다 이르면 −1, 늦으면 1, 맞거나 모르면 0 */
 val Record.early: Int get() { val (a, b) = span ?: return 0; return if (seconds <= 0 || atCup) 0 else if (seconds < a - 10) -1 else if (seconds > b + 10) 1 else 0 }
 
 /** 최근에 쓴 순서 */
-fun grinders(l: List<Record>) = l.sortedByDescending { it.date }.mapNotNull { it.grinder }.distinctBy { it.lowercase() }
+fun grinders(l: List<Record>) = (l.mapNotNull { r -> r.grinder?.let { r.date to it } } + Measured.all.filter { it.grinder.isNotEmpty() }.map { it.ts to it.grinder }).sortedByDescending { it.first }.map { it.second }.distinctBy { it.lowercase() }
 
-/** 그라인더 숫자 ↔ µm. 기록에 µm가 있을 때만(입자 분석으로 잰 것) */
-class Calib(l: List<Record>, val grinder: String) {
-    val pts = l.filter { same(it.grinder, grinder) && it.grindUm != null && num(it.setting) != null }.groupBy { num(it.setting)!! }
-        .map { (k, v) -> k to v.map { it.grindUm!! }.average() }.sortedBy { it.first }
+/** 그라인더 숫자 ↔ µm(부피 기준). 입자 분석 기록에서, 없으면 추출 기록에 적힌 µm에서 */
+class Calib(l: List<Record>, val grinder: String, measured: List<Grind> = Measured.shown) {
+    val pts = (measured.filter { same(it.grinder, grinder) && it.number != null }.map { it.number!! to it.stats.d50 }.ifEmpty { l.filter { same(it.grinder, grinder) && it.grindUm != null && num(it.setting) != null }.map { num(it.setting)!! to it.grindUm!! } })
+        .groupBy { it.first }.map { (k, v) -> k to v.map { it.second }.average() }.sortedBy { it.first }
     private val dec = min(2, pts.maxOfOrNull { setText(it.first).substringAfter('.', "").length } ?: 0)
     private fun rd(v: Double) = 10.0.pow(dec).let { Math.round(v * it) / it }
     /** 한 단계 곱게 갈 때 숫자가 느는지(1) 주는지(−1) */

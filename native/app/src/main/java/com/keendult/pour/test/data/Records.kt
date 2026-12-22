@@ -49,6 +49,7 @@ data class Record(
     fun with(f: JSONObject.() -> Unit) = copy(more = base().apply(f).toString())
     private fun d(k: String) = if (x.isNull(k)) null else x.optDouble(k).takeIf { !it.isNaN() }
     val grinder get() = s("grinder")
+    val grindId get() = s("grindId")
     val setting get() = s("setting")
     val grindUm get() = d("grindUm")?.takeIf { it > 0 }
     val tempC get() = d("tempC")

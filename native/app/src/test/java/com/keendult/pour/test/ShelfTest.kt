@@ -210,7 +210,7 @@ class ShelfScreenTest {
         rule.onNodeWithText("1번부터", substring = true).performClick(); pass(1.0); snap("result_pack")
         tap("기록 저장"); pass(2.0)
         val r = sc.records.list.value.first(); assertEquals(listOf(Use(id, x.g, 1)), r.uses); assertEquals(2, vm().shelf.bean(id)!!.live("f").size)
-        rule.onNodeWithText("기록").performClick(); pass(1.0); rule.onNodeWithText("250", substring = true).performClick(); pass(2.0); snap("record")
+        rule.onNodeWithText("기록 ", substring = true).performClick(); pass(1.0); rule.onNodeWithText("250", substring = true).performClick(); pass(2.0); snap("record")
         sc.delete(r.id); wait("back") { vm().shelf.bean(id)!!.live("f").size == 3 }
     }
 

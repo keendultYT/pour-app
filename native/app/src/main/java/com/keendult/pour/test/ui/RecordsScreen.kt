@@ -65,11 +65,14 @@ fun amount(r: Record) = "${r.poured.g()}g" + (if (r.seconds > 0) " · ${clock(r.
 fun day(ms: Long): String = SimpleDateFormat("M월 d일 (E) a h:mm", Locale.KOREAN).format(Date(ms))
 
 @Composable
-fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier, /** 저울 화면 안의 기록: 제목 대신 갈래가 위에 있음 */ inScale: Boolean = false) = Column(modifier.fillMaxSize().background(pour.bg)) {
-    if (!inScale) TopBar("기록") { Spacer(Modifier.weight(1f)); LineButton("백업", onBackup) }
+fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier, /** 어디서 내린 기록만 볼지: s 저울, b 레시피북, 빈 값 모두 */ kind: String = "", onKind: (String) -> Unit = {}) = Column(modifier.fillMaxSize().background(pour.bg)) {
+    Row(Modifier.fillMaxWidth().padding(start = EDGE, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        ChipRow(listOf("s" to "저울", "b" to "레시피북", "" to "모두"), kind, onKind, Modifier.weight(1f))
+        androidx.compose.material3.TextButton(onBackup) { Text("백업", color = pour.acc, style = MaterialTheme.typography.titleSmall) }
+    }
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-            Text(if (inScale) "아직 저울 화면에서 내린 기록이 없어요.\n재고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요." else "아직 기록이 없어요.\n저울 화면에서 내리고 저장하면 여기에 모여요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text(when (kind) { "s" -> "아직 저울 화면에서 내린 기록이 없어요.\n재고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요."; "b" -> "아직 레시피북에서 내린 기록이 없어요.\n레시피를 골라 내리면 여기에 모여요."; else -> "아직 기록이 없어요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요." }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         return@Column
     }
@@ -84,13 +87,12 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         if (r.more.isNotEmpty()) Text(r.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(amount(r), style = if (r.more.isNotEmpty()) MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM) else MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
-                        Text(day(r.date) + (r.bean?.let { " · $it" } ?: r.dose?.let { " · 원두 ${it.g()}g" } ?: ""), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text((if (kind.isEmpty()) (if (r.fromScale) "저울 · " else "레시피북 · ") else "") + day(r.date) + (r.bean?.let { " · $it" } ?: r.dose?.let { " · 원두 ${it.g()}g" } ?: ""), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (r.samples.size > 2) Spark(r.samples, Modifier.size(72.dp, 36.dp))
                 }
             }
         }
-        if (inScale) item { Text("아래 기록 탭에도 같이 있어요", Modifier.fillMaxWidth().padding(8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
 }
 

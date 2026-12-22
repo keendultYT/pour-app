@@ -57,7 +57,12 @@ import androidx.navigation3.ui.NavDisplay
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.scale.Link
 import com.keendult.pour.test.ui.BackupPanel
+import com.keendult.pour.test.ui.BookBar
 import com.keendult.pour.test.ui.BookScreen
+import com.keendult.pour.test.ui.GrindActs
+import com.keendult.pour.test.ui.GrindPanels
+import com.keendult.pour.test.ui.GrindScreen
+import com.keendult.pour.test.ui.GrindTab
 import com.keendult.pour.test.ui.BrewPicks
 import com.keendult.pour.test.ui.BottomPanel
 import com.keendult.pour.test.ui.BrewScreen
@@ -99,12 +104,13 @@ class MainActivity : ComponentActivity() {
     private val rc by viewModels<RecipeViewModel>()
     private val br by viewModels<BrewViewModel>()
     private val cv by viewModels<CuppingViewModel>()
+    private val gv by viewModels<GrindViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, sh, rc, br, cv, opened) } }
+        setContent { PourTheme { App(vm, bk, sh, rc, br, cv, gv, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -112,9 +118,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var history by rememberSaveable { mutableStateOf(false) }          // 저울 화면 안의 기록
+    var bookHistory by rememberSaveable { mutableStateOf(false) }      // 레시피북 안의 기록
     var forCup by rememberSaveable { mutableStateOf(false) }           // 컵 저울을 고르는 중
     var record by rememberSaveable { mutableStateOf<String?>(null) }   // 원두에서 눌러 열 기록
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -126,7 +133,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val snack = remember { SnackbarHostState() }
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
-    LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open) tab = 0 }
+    LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full) tab = 0 }
     SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open }
     LaunchedEffect(scale.message) { scale.message?.let { snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); snack.showSnackbar(it) } }
 
@@ -170,13 +177,27 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val hinge = info.windowPosture.takeIf { it.isTabletop }?.hingeList?.firstOrNull { !it.isVertical }?.bounds?.let { Hinge(it.top, it.bottom) }
     val c = pour
     val scaleOnes = remember(records) { records.filter { it.fromScale } }
+    val bookOnes = remember(records) { records.count { !it.fromScale } }
+    /** 다른 화면에서 누른 기록: 그 기록을 내린 메뉴에서 열기 */
+    fun openRecord(id: String) { record = id; if (vm.ui.idle && records.find { it.id == id }?.fromScale == true) { tab = 0; history = true } else { tab = 1; bookHistory = true } }
+    val grindShot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { gv.shot(it) }
+    val grindPick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(gv::open) }
+    val sheetSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { it?.let(gv::writeSheet) }
+    val grindActs = GrindActs(
+        { try { grindShot.launch(gv.shotUri()) } catch (_: Exception) { vm.scale.say("카메라 앱을 열지 못했어요 · 앨범에서 사진을 골라 주세요") } },
+        { grindPick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        { sheetSave.launch(GrindViewModel.SHEET_PDF) },
+        { try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, gv.shareSheet()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "시트 보내기")); gv.close() } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요 · 파일로 저장해 주세요") } },
+        { sh.picker = Picker(false, "원두 고르기", gv.meta.beanId, none = "원두 적지 않기") { id, _ -> gv.meta = gv.meta.copy(beanId = id, bean = id?.let { sh.shelf.bean(it)?.name }.orEmpty()) } },
+        { gv.leave(); openRecord(it.id) },
+    )
     val linkable = scale.link == Link.OFF && vm.scale.known().isEmpty()
     androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }) { Box(Modifier.fillMaxSize().background(c.bg)) {
         Shell(tab, { tab = it }) {
             when (tab) { 0 -> if (history && vm.ui.idle) Column(Modifier.fillMaxSize()) {
                 androidx.activity.compose.BackHandler { history = false }
                 ScaleBar(true, scaleOnes.size, { history = it })
-                RecordsTab(scaleOnes, {}, null, {}, ::bean, ::water, acts, true) { vm.delete(it) }
+                RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "s") { vm.delete(it) }
             } else ScaleScreen(
                 vm.ui, scale, vm::time,
                 ScaleActions(
@@ -185,13 +206,17 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울 화면은 아래 저울 칸에 있어요") }) else null,
                 ), hinge,
             )
-            1 -> RecipeTab(rc, records, scale.link == Link.ON, { rc.reading = it }) { val off = scale.link == Link.OFF; cook(it); if (off && br.open) openScale() }
-            2 -> ShelfTab(sh, records) { record = it; tab = 4 }
-            3 -> CuppingTab(cv, scale, cupActs)
-            else -> RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts) { vm.delete(it) }
+            1 -> if (bookHistory) Column(Modifier.fillMaxSize()) {
+                androidx.activity.compose.BackHandler { bookHistory = false }
+                BookBar(true, bookOnes, { bookHistory = it })
+                RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "b") { vm.delete(it) }
+            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookHistory = true }, { rc.reading = it }) { val off = scale.link == Link.OFF; cook(it); if (off && br.open) openScale() }
+            2 -> ShelfTab(sh, records) { openRecord(it) }
+            3 -> GrindTab(gv, records, grindActs)
+            else -> CuppingTab(cv, scale, cupActs)
             }
         }
-        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 4; vm.scale.say("책 기록을 남겼어요") } } }
+        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 1; bookHistory = true; vm.scale.say("책 기록을 남겼어요") } } }
         sh.portion?.let { PortionScreen(it, scale, PortionActions(sh::portionRecord, sh::portionZero, sh::portionUndo, sh::portionClose, ::openScale)) }
         if (br.open) {
             val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()
@@ -203,6 +228,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         }
         if (cv.open) CuppingScreen(cv, scale, cupActs)
         CuppingPanels(cv, records, cupActs)
+        GrindScreen(gv, records, grindActs)
+        GrindPanels(gv, grindActs)
         // 저울 화면에서 레시피로 내린 결과 (이미 저장됨)
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult() }
@@ -247,7 +274,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val c = pour
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "커핑" to Ico.cup, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
+            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "입자 분석" to Ico.grind, "커핑" to Ico.cup).forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Text(l) })
             }
         },
@@ -265,9 +292,10 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun RecordsTab(
-    records: List<Record>, onBackup: () -> Unit, first: String? = null, onOpened: () -> Unit = {}, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, acts: RecordActs = RecordActs(), inScale: Boolean = false, onDelete: (String) -> Unit,
+    records: List<Record>, onBackup: () -> Unit, first: String? = null, onOpened: () -> Unit = {}, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, acts: RecordActs = RecordActs(), /** 처음에 어디서 내린 기록만 볼지 */ kind: String = "", onDelete: (String) -> Unit,
 ) {
-    val stack = rememberNavBackStack(ListKey)
+    val stack = rememberNavBackStack(ListKey); var only by rememberSaveable(kind) { mutableStateOf(kind) }
+    val list = remember(records, only) { when (only) { "s" -> records.filter { it.fromScale }; "b" -> records.filter { !it.fromScale }; else -> records } }
     LaunchedEffect(first) { if (first != null) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(DetailKey(first)); onOpened() } }
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
     val two = directive.maxHorizontalPartitions > 1
@@ -277,7 +305,7 @@ fun RecordsTab(
         sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
             entry<ListKey>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("기록을 고르면 여기에 나와요") })) {
-                RecordList(records, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup, inScale = inScale)
+                RecordList(list, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup, kind = only, onKind = { only = it })
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
                 RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) }, onBean, onWater, acts = acts)

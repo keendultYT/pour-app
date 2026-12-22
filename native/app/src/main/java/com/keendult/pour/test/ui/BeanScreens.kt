@@ -142,7 +142,7 @@ fun Ice(s: String) = Row(horizontalArrangement = Arrangement.spacedBy(3.dp), ver
 fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (String) -> Unit) {
     if (beans.isEmpty()) {
         Column(Modifier.fillMaxSize().scrolls().padding(28.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Text("원두를 등록해 두면 디개싱 상태와 남은 양을 알려 주고, 추출할 때 넣은 만큼 저절로 빼요.\n지금 쓰던 Pour 원두는 기록 탭의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text("원두를 등록해 두면 디개싱 상태와 남은 양을 알려 주고, 추출할 때 넣은 만큼 저절로 빼요.\n지금 쓰던 Pour 원두는 저울 옆 기록의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             MainButton("원두 등록", { vm.form() })
         }
         return
