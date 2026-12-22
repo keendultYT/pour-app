@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.keendult.pour.test.data.Book
 import com.keendult.pour.test.data.Ratio
 import com.keendult.pour.test.data.Recipe
+import com.keendult.pour.test.data.bookRecord
 import com.keendult.pour.test.data.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,6 +37,13 @@ class RecipeViewModel(app: Application) : AndroidViewModel(app) {
     var book by mutableStateOf(Book()); private set
     var ready by mutableStateOf(false); private set
     var sheet by mutableStateOf<RecipeSheet?>(null)
+
+    /** 책처럼 보는 중인 레시피 */
+    var reading by mutableStateOf<Recipe?>(null)
+    fun keepBook(r: Recipe, acid: String?, seconds: Double?, grinder: String, setting: String, temp: Double?, done: (String) -> Unit) {
+        val x = bookRecord(r, System.currentTimeMillis(), seconds, acid).grind(grinder, setting, null).temp(temp); reading = null
+        viewModelScope.launch { pour.records.add(x); done(x.id) }
+    }
 
     // 거르기
     var search by mutableStateOf<String?>(null)

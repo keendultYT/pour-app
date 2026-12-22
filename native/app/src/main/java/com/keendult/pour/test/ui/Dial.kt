@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -67,7 +68,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     val ring by animateFloatAsState((guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
     BoxWithConstraints(
         modifier.aspectRatio(1f).clearAndSetSemantics {
-            contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "") + (ui.dual?.let { ", 커피액 ${shown(it.cup)}그램" } ?: "")
+            testTag = "dial"; contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "") + (ui.dual?.let { ", 커피액 ${shown(it.cup)}그램" } ?: "")
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -145,7 +146,7 @@ private fun Rule(d: Dp, x0: Float, y0: Float, x1: Float, y1: Float) { val col = 
 @Composable
 fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier) {
     val c = pour
-    BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = "$top, ${big}그램, $under" }, Alignment.Center) {
+    BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { testTag = "dial"; contentDescription = listOf(top, "${big}그램", under).filter { it.isNotEmpty() }.joinToString(", ") }, Alignment.Center) {
         val d = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val k = size.width / 300f; val lit = floor(turn * N).toInt()
@@ -156,7 +157,7 @@ fun NumberDial(top: String, big: String, unit: String, under: String, turn: Doub
             drawCircle(c.disc, 122 * k); drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(d * .012f)) {
-            DialText(top, d * .055f, c.dialText2)
+            if (top.isNotEmpty()) DialText(top, d * .055f, c.dialText2)
             DialText(big, d * .205f, c.dialText, FontWeight.SemiBold)
             DialText(unit, d * .044f, c.dialText2)
             DialText(under, d * .06f, c.acc, FontWeight.SemiBold)

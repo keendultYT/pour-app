@@ -57,6 +57,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.scale.Link
 import com.keendult.pour.test.ui.BackupPanel
+import com.keendult.pour.test.ui.BookScreen
 import com.keendult.pour.test.ui.BrewPicks
 import com.keendult.pour.test.ui.BottomPanel
 import com.keendult.pour.test.ui.BrewScreen
@@ -121,7 +122,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
     LaunchedEffect(opened) { if (opened > 0 && !br.open) tab = 0 }
-    SideEffect { view.keepScreenOn = scale.link == Link.ON }
+    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null }
     LaunchedEffect(scale.message) { scale.message?.let { snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); snack.showSnackbar(it) } }
 
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -176,11 +177,12 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울 화면은 아래 저울 칸에 있어요") }) else null,
                 ), hinge,
             )
-            1 -> RecipeTab(rc, records) { cook(it) }
+            1 -> RecipeTab(rc, records, scale.link == Link.ON, { rc.reading = it }) { val off = scale.link == Link.OFF; cook(it); if (off && br.open) openScale() }
             2 -> ShelfTab(sh, records) { record = it; tab = 3 }
             else -> RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts) { vm.delete(it) }
             }
         }
+        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 3; vm.scale.say("책 기록을 남겼어요") } } }
         sh.portion?.let { PortionScreen(it, scale, PortionActions(sh::portionRecord, sh::portionZero, sh::portionUndo, sh::portionClose, ::openScale)) }
         if (br.open) {
             val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()

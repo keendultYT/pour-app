@@ -44,7 +44,7 @@ data class Setup(
 
 data class PrepUi(
     val step: Int, val count: Int, val key: Prep.Key, val weight: Double, val dose: Double, val bean: Double?, val serverW: Double?, val dripperW: Double?, val grounds: Double?,
-    val connected: Boolean, val alive: Boolean, val manual: Boolean,
+    val connected: Boolean, val alive: Boolean, val keys: List<Prep.Key>,
 )
 
 /** 레시피북에서 내리기: 준비 → 붓기 → 결과. 저울 탭과 따로 움직임 */
@@ -70,6 +70,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     private var mug: com.keendult.pour.test.scale.CupNow? = null
     var noRinse by mutableStateOf(prefs.getBoolean("noRinse", false)); private set
 
+    private var origin: Recipe? = null
     private var prep: Prep? = null
     private var brew: Brew? = null
     private var session = Any()
@@ -82,7 +83,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     /** [from]이 있으면 그 기록의 원두·물·분쇄도(맛을 보고 고친 값)·온도를 넣어 둠 */
     fun start(r: Recipe, from: Record? = null, coffee: Pair<Double, Double>? = null) {
         val mine = Any(); session = mine; band = coffee; alarm = 0; pour.brewing = true; recipe = r; result = null; ui = null; brew = null; demoOf = null; buzz = 0
-        prep = Prep(r, !noRinse, pour.scale.raw) { pour.scale.tare() }.apply { if (r.scaled) manual = r.dose }
+        prep = Prep(r, !noRinse, pour.scale.raw) { pour.scale.tare() }; origin = r
         val last = records.filter { it.name == r.name && it.tempC != null }.maxByOrNull { it.date }?.tempC
         var s = Setup(temp = from?.tempC ?: last ?: tempOf(r.temp))
         if (from != null) s = s.copy(
@@ -127,10 +128,10 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 준비 버튼 ----------
-    fun dose(by: Double) { prep?.let { it.manual = r1((it.dose + by).coerceIn(1.0, 100.0)); publish() } }
-    fun doseSet(v: Double) { prep?.let { it.manual = r1(v.coerceIn(1.0, 100.0)); publish() } }
-    /** 저울에 올린 원두 무게를 다시 따르게 */
-    fun doseByScale() { prep?.let { it.manual = null; publish() } }
+    /** 내리려는 원두 양. 물도 비율대로 바뀜. 실제로 담은 양은 저울이 잼 */
+    fun goal(v: Double) { val r = (origin ?: return).of(r1(v.coerceIn(1.0, 100.0))); recipe = r; prep?.recipe = r; publish() }
+    /** 지금 담은 양으로 내릴 모양 (비율 맞추기를 켰으면 물까지) */
+    fun plan(dose: Double): Recipe? = recipe?.let { shaped(dose) }
     fun next() { prep?.let { it.next(); step() } }
     fun skipAll() { prep?.let { it.skipAll(); step() } }
     fun back() {
@@ -179,7 +180,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         val p = prep ?: return; val on = pour.scale.isConnected; val b = brew
         if (b == null) {
             val k = p.key ?: return
-            prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, on, live, p.manual != null); buzz = p.buzz
+            prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, on, live, p.steps); buzz = p.buzz
             return
         }
         prepUi = null; buzz = p.buzz + b.buzz; alarm = b.alarm

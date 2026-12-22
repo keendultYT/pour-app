@@ -130,9 +130,9 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
             }
             w > h && w >= 560.dp -> Column(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 12.dp)) {
                 Header(ui, scale, act)
-                Row(Modifier.weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
-                    Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                        Dial(ui, time, Modifier.size(min(w * .42f, h - 356.dp).coerceIn(200.dp, 460.dp)))
+                Row(Modifier.weight(1f).padding(top = STAGE_GAP), Arrangement.spacedBy(20.dp)) {
+                    Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+                        Dial(ui, time, Modifier.size(stageDial()))
                         Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
                     }
                     CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.weight(.54f).fillMaxHeight())
@@ -150,7 +150,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
             else -> {
                 // 작은 폰에서는 곡선 자리를 남기고 원을 줄임. 대기 중에는 자동 시작, 재는 중에는 그 자리까지 곡선이 씀
                 val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + (if (ui.guide != null) 64.dp else 16.dp) + if (ui.dual != null) 20.dp else 0.dp
-                val dial = min(min(w - pad * 2 - 24.dp, h * .35f), maxOf(180.dp, h - 400.dp - more)).coerceAtMost(460.dp)
+                val dial = stageDial()
                 val names = h >= 600.dp // 낮은 폰은 버튼 이름을 빼고 곡선 자리를 남김
                 val room = h - dial - more - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
                 val fits = room >= if (ui.idle) 0.dp else 95.dp * den.fontScale
@@ -180,7 +180,7 @@ fun ScaleBar(history: Boolean, count: Int, onPick: ((Boolean) -> Unit)?, start: 
 
 /** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기 */
 @Composable
-private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.fillMaxWidth().height(STAGE_LINE), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     Row(
         Modifier.weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 40.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,

@@ -78,7 +78,8 @@ class PrepTest {
         x.p.resume(x.b!!.offset, x.b!!.tared); x.b = null; assertEquals(Key.WDT, x.p.key); x.wait(1.0); x.p.next(); assertTrue(x.p.done)
     }
 
-    @Test fun manualDoseStays() { val x = Rig(); x.p.manual = 18.0; x.beans(15.0); assertEquals(18.0, x.p.dose, 0.0); assertEquals(Key.SERVER, x.p.key) }
+    /** 목표를 바꿔도 실제로 담은 양은 저울이 잰 값 */
+    @Test fun goalIsNotTheMeasure() { val x = Rig(); x.p.recipe = x.p.recipe.of(18.0); assertEquals(18.0, x.p.dose, 0.0); x.beans(17.6); assertEquals(17.6, x.p.dose, .05); assertEquals(Key.SERVER, x.p.key) }
     @Test fun pauseStopsClock() {
         val x = Rig(); x.p.skipAll(); x.go(); x.wait(1.0); x.ramp(40.0, 6.0); val b = x.b!!; b.pause(true); val t = b.time(); x.wait(5.0); assertEquals(t, b.time(), .01); assertTrue(b.paused)
         b.pause(false); x.wait(5.0); assertEquals(t + 5, b.time(), .2); assertEquals(Phase.WAIT, b.phase)

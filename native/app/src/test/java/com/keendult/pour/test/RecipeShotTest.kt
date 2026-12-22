@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keendult.pour.test.data.Book
@@ -102,8 +104,8 @@ class RecipeShotTest {
     @Test fun listDose() = vm { dose = 18.0; drip = "오리가미" }.let { shot("r_list_dose", "w360dp-h740dp-port", dark = false) { Shell(1, {}) { RecipeTab(it, emptyList()) {} } } }
     @Test fun listBig() = vm { search = "아이스" }.let { shot("r_list_bigfont", "w360dp-h740dp-port", 1.5f) { Shell(1, {}) { RecipeTab(it, emptyList()) {} } } }
     @Test fun listWide() = vm().let { shot("r_wide", "w841dp-h701dp-land") { Shell(1, {}) { RecipeTab(it, emptyList()) {} } } }
-    @Test fun detail() = vm { dose = 20.0 }.let { v -> shot("r_detail", "w412dp-h892dp-port") { RecipeDetail(v, lance, listOf(done(lance).toRecord(1, 15.0)), true, {}, {}) } }
-    @Test fun detailLight() = vm().let { v -> shot("r_detail_light", "w360dp-h740dp-port", dark = false) { RecipeDetail(v, sugar, emptyList(), true, {}, {}) } }
+    @Test fun detail() = vm { dose = 20.0 }.let { v -> shot("r_detail", "w412dp-h892dp-port") { RecipeDetail(v, lance, listOf(done(lance).toRecord(1, 15.0)), true, {}) {} } }
+    @Test fun detailLight() = vm().let { v -> shot("r_detail_light", "w360dp-h740dp-port", dark = false) { RecipeDetail(v, sugar, emptyList(), true, {}) {} } }
     private fun panel(n: String, s: RecipeSheet, dark: Boolean = true, font: Float = 1f) = vm { sheet = s }.let { v -> shot(n, "w412dp-h892dp-port", font, dark) { RecipePanels(v) {} } }
     @Test fun pick() = panel("r_pick", RecipeSheet.Pick)
     @Test fun drippers() = panel("r_drip", RecipeSheet.Drippers, false)
@@ -114,17 +116,49 @@ class RecipeShotTest {
     @Test fun spin() = panel("r_spin", RecipeSheet.Spin(lib))
 
     // ---------- 레시피북에서 내리기 ----------
-    private fun go(name: String, q: String, r: Recipe = lance, font: Float = 1f, dark: Boolean = true, demo: Boolean = true, h: Hinge? = null, fill: BrewViewModel.() -> Unit = {}, until: (BrewViewModel) -> Boolean) {
+    private fun go(name: String, q: String, r: Recipe = lance, font: Float = 1f, dark: Boolean = true, demo: Boolean = true, h: Hinge? = null, fill: BrewViewModel.() -> Unit = {}, bs: List<com.keendult.pour.test.data.Bean> = emptyList(), until: (BrewViewModel) -> Boolean) {
         val v = BrewViewModel(app); if (demo) app.scale.startDemo(); v.start(r); v.fill()
         for (i in 0..9000) { if (until(v)) break; ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }
         check(until(v)) { "$name ${v.prepUi} ${v.ui?.guide}" }
         val book = Book(lib); val recs = app.records.list.value
         val m = v.model(book)
         shot(name, q, font, dark) {
-            com.keendult.pour.test.ui.BrewScreen(v, book, app.scale.state.value, emptyList(), emptyList(), recs, com.keendult.pour.test.ui.BrewPicks(), h) { RecordDetail(it, false, {}, {}, acts = com.keendult.pour.test.ui.RecordActs(recs, { _, _ -> }, {}, { x -> m.est(m.of(x), x.id) }, app.flavors), fresh = true) }
+            com.keendult.pour.test.ui.BrewScreen(v, book, app.scale.state.value, bs, emptyList(), recs, com.keendult.pour.test.ui.BrewPicks(), h) { RecordDetail(it, false, {}, {}, acts = com.keendult.pour.test.ui.RecordActs(recs, { _, _ -> }, {}, { x -> m.est(m.of(x), x.id) }, app.flavors), fresh = true) }
         }
         v.close(); app.scale.disconnect()
     }
+    private val shelfBeans = listOf(com.keendult.pour.test.data.Bean("b1", "에티오피아 예가체프 첼베사 G1 내추럴", "로스터리", "자스민 · 복숭아 · 홍차", level = "약", roast = System.currentTimeMillis() - 12 * 86_400_000L, total = 200.0, left = 82.0), com.keendult.pour.test.data.Bean("b2", "콜롬비아 핑크버번", roast = System.currentTimeMillis() - 20 * 86_400_000L, total = 200.0, left = 140.0))
+    @Test fun n1() = go("n_none", P, dark = false, bs = shelfBeans, until = beans)
+    @Test fun n2() = go("n_none_rinse", "w360dp-h740dp-port", until = rinse)
+    @Test fun n3() = go("n_bean", "w360dp-h740dp-port", dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); grind("코만단테 C40", "24") }, until = beans)
+    @Test fun n4() = go("n_bean_dose", P, dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); grind("코만단테 C40", "24") }, until = dose)
+    @Test fun n5() = go("n_odd", "w360dp-h780dp-port", dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); temp(92.0) }) { v -> v.prepUi.let { it != null && it.bean != null && it.key == com.keendult.pour.test.scale.Prep.Key.BEANS }.also { if (it) v.goal(13.0) } }
+    private fun pop(name: String, q: String, none: Boolean, dark: Boolean, font: Float = 1f) {
+        val v = BrewViewModel(app); app.scale.startDemo(); v.start(lance); if (!none) { v.pickBean("b1", 0); v.grind("코만단테 C40", "24") }
+        for (i in 0..9000) { if (beans(v)) break; ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        RuntimeEnvironment.setQualifiers("$q-xhdpi"); RuntimeEnvironment.setFontScale(font); rule.mainClock.autoAdvance = false
+        rule.setContent { PourTheme(dark) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
+        rule.mainClock.advanceTimeBy(500); val t = if (none) "적기" else "코만단테 C40 24"
+        rule.onNodeWithText(t, useUnmergedTree = true).performClick()
+        rule.mainClock.advanceTimeBy(140); rule.onRoot().captureRoboImage("build/shots/${name}_a.png"); rule.mainClock.advanceTimeBy(1500); rule.onRoot().captureRoboImage("build/shots/${name}_b.png")
+        rule.onNodeWithText("확인").performClick(); rule.mainClock.advanceTimeBy(150); rule.onRoot().captureRoboImage("build/shots/${name}_c.png"); v.close(); app.scale.disconnect()
+    }
+    @Test fun p1() = pop("p_pop", P, false, false)
+    @Test fun p2() = pop("p_pop_none", "w360dp-h740dp-port", true, true)
+    @Test fun p3() = pop("p_pop_big", "w360dp-h740dp-port", false, false, 1.5f)
+    private fun page(name: String, r: Recipe, i: Int, q: String = P, dark: Boolean = false, font: Float = 1f) {
+        RuntimeEnvironment.setQualifiers("$q-xhdpi"); RuntimeEnvironment.setFontScale(font); rule.mainClock.autoAdvance = false
+        rule.setContent { PourTheme(dark) { com.keendult.pour.test.ui.BookScreen(r, emptyList(), {}) { _, _, _, _, _ -> } } }
+        rule.mainClock.advanceTimeBy(300); repeat(i) { rule.onNodeWithText("다음").performClick(); rule.mainClock.advanceTimeBy(1500) }
+        rule.onRoot().captureRoboImage("build/shots/$name.png")
+    }
+    @Test fun k1() = page("k_first", lance, 0)
+    @Test fun k2() = page("k_pour", lance, 2, "w360dp-h640dp-port", true)
+    @Test fun k3() = page("k_ten", lib.maxBy { it.pours.size }, 4, "w360dp-h740dp-port", font = 1.5f)
+    @Test fun k4() = page("k_wait", sugar, sugar.pours.size + 1)
+    @Test fun k5() = page("k_tablet", lance, 1, "w1280dp-h800dp-land")
+    @Test fun detailOff() = vm().let { v -> shot("r_detail_off", P, dark = false) { RecipeDetail(v, lance, emptyList(), true, {}, false) {} } }
+    @Test fun detailTen() = vm().let { v -> shot("r_detail_ten", "w360dp-h740dp-port", 1.5f) { RecipeDetail(v, lib.maxBy { it.pours.size }, emptyList(), true, {}) {} } }
     private val P = "w412dp-h892dp-port"
     private fun at(k: com.keendult.pour.test.scale.Prep.Key, w: Double = -1.0): (BrewViewModel) -> Boolean = { v -> v.prepUi.let { it != null && it.key == k && it.alive && it.weight > w } }
     private val setup: BrewViewModel.() -> Unit = { grind("코만단테 C40", "24"); temp(93.0) }

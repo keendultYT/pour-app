@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.keendult.pour.test.data.toJson
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -49,6 +50,41 @@ class AppTest {
         fun at() = rule.onNodeWithTag("title").fetchSemanticsNode().boundsInWindow.let { listOf(it.left, it.top, it.bottom) }
         val a = at(); rule.onAllNodesWithText("기록").onFirst().performClick(); pass(1); assertEquals("저울 > 기록", a, at())
         listOf("레시피북", "원두/물", "기록").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
+    }
+
+    /** 원은 저울 탭·준비 여섯 단계·붓기에서 같은 자리, 같은 크기 (규칙 10). 창을 열어도 뒤에서 안 움직임 */
+    @Test fun dialStaysPut() {
+        rule.mainClock.autoAdvance = false; pass(1)
+        val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]; val br = ViewModelProvider(rule.activity)[BrewViewModel::class.java]
+        until("recipes") { rc.ready }
+        fun at() = rule.onAllNodes(androidx.compose.ui.test.hasTestTag("dial")).fetchSemanticsNodes().last().boundsInWindow.let { listOf(it.left, it.top, it.right, it.bottom) }
+        val a = at(); assertEquals(.32f, (a[2] - a[0]) / 2 / 892, .01f)
+        val lance = rc.book.lib.first { it.name.startsWith("랜스 더블") }
+        vm().pick(lance); pass(1); assertEquals("저울 탭 레시피", a, at()); vm().pick(null)
+        br.start(lance); pass(1)
+        rule.onNodeWithText("안 골라도 돼요", substring = true).assertExists()
+        br.grind("코만단테", "24"); pass(1); assertEquals("고른 뒤", a, at())
+        rule.onNodeWithText("코만단테 24", useUnmergedTree = true).performClick(); pass(1); rule.onNodeWithText("이번 추출").assertExists(); assertEquals("창", a, at())
+        rule.onNodeWithText("확인").performClick(); pass(1); rule.onNodeWithText("이번 추출").assertDoesNotExist()
+        for (i in 0 until br.prepUi!!.count) { assertEquals("준비 $i", a, at()); br.next(); pass(1) }
+        assertTrue(br.ui != null); assertEquals("붓기 준비", a, at())
+        br.close(); vm().scale.startDemo(); br.start(lance); until("pour") { br.active }; pass(5); assertEquals("붓는 중", a, at())
+        br.close(); vm().scale.disconnect(); pass(1)
+    }
+
+    /** 저울 없이 책처럼 보기 → 기록 남기기 */
+    @Test fun bookToRecord() {
+        rule.mainClock.autoAdvance = false; pass(1)
+        val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]; until("recipes") { rc.ready }
+        menu("레시피북"); pass(1); rc.search = "랜스 더블"; pass(1)
+        rule.onNodeWithText("랜스 더블블룸 · 15g", substring = false, useUnmergedTree = true).performClick(); pass(1)
+        rule.onNodeWithText("저울 연결하고 내리기").assertExists(); rule.onNodeWithText("저울 없이 책처럼 보기").performClick(); pass(1)
+        repeat(rc.reading!!.pours.size + 1) { rule.onNodeWithText("다음").performClick(); pass(2) }
+        rule.onNodeWithText("다 내렸어요").performClick(); pass(2); rule.onNodeWithText("좋다").performClick(); pass(1)
+        rule.onNodeWithText("기록 남기기").performClick(); pass(2)
+        until("saved") { vm().records.list.value.any { it.fromBook } }; pass(1); val r = vm().records.list.value.first { it.fromBook }; assertEquals("bal", r.acid); assertEquals("랜스 더블블룸 · 15g", r.name); assertEquals(r, com.keendult.pour.test.data.recordFrom(r.toJson()))
+        rule.onNodeWithText("기록 지우기").assertExists(); vm().delete(r.id); pass(1)
+        assertEquals(155.0, com.keendult.pour.test.ui.parseClock("235")!!, 0.0); assertEquals(155.0, com.keendult.pour.test.ui.parseClock("2:35")!!, 0.0); assertEquals(null, com.keendult.pour.test.ui.parseClock("2:75"))
     }
 
     @Test fun brewSurvivesFoldAndIsSaved() {
@@ -102,8 +138,8 @@ class AppTest {
         rule.onNodeWithText("레시피북").performClick(); pass(1)
         rc.search = "랜스 더블"; pass(1)
         rule.onNodeWithText("랜스 더블블룸 · 15g", substring = false, useUnmergedTree = true).performClick(); pass(1)
-        rule.onNodeWithText("15g으로 내리기").performClick(); pass(1)
-        rule.onNodeWithText("원두 계량").assertExists(); assertEquals(null, vm().recipe)
+        rule.onNodeWithText("이렇게 진행돼요").assertExists(); rule.onNodeWithText("저울로 내리기").performClick(); pass(1)
+        rule.onNodeWithText("원두 양 15g").assertExists(); assertEquals(null, vm().recipe)
         br.grind("코만단테", "24"); br.temp(93.0)
         until("prep") { br.ui != null }; assertEquals(15.0, br.ui!!.recipe!!.dose, .06)
         until("pour") { br.active }; pass(3)

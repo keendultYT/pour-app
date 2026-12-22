@@ -439,7 +439,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     fun startDemo() {
         disconnect(); byUser = false; dripped = 0.0; dripTop = 0.0
-        raw = 0.0; demoBase = 0.0; gotCount = 1; kind = null
+        raw = 0.0; demoBase = 0.0; demoFrom = 0.0; gotCount = 1; kind = null
         _state.update { it.copy(link = Link.ON, label = if (cup) "체험 컵" else "체험 저울", demo = true, battery = null) }
         demo = scope.launch {
             val t0 = SystemClock.elapsedRealtime()

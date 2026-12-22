@@ -112,8 +112,8 @@ fun PickRow(title: String, sub: String, none: Boolean, onClick: () -> Unit, modi
 }
 
 @Composable
-fun Stepper(value: String, name: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, onTap: (() -> Unit)? = null) = Row(
-    modifier.background(pour.well, RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically,
+fun Stepper(value: String, name: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, /** 바탕 위에 바로 놓을 때 */ card: Boolean = false, onTap: (() -> Unit)? = null) = Row(
+    modifier.background(if (card) pour.card else pour.well, RoundedCornerShape(12.dp)).then(if (card) Modifier.border(1.dp, pour.line, RoundedCornerShape(12.dp)) else Modifier), verticalAlignment = Alignment.CenterVertically,
 ) {
     IconButton(onMinus) { Glyph(Ico.minus, "$name 줄이기", tint = pour.t2) }
     Box(Modifier.weight(1f), Alignment.Center) {

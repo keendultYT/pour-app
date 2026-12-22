@@ -149,6 +149,14 @@ fun recordFrom(o: JSONObject): Record {
 
 private val OWN = setOf("id", "date", "name", "t", "w", "dose", "endKind", "samples")
 
+/** 저울 없이 책처럼 보고 내린 기록 (웹 bkSave와 같은 모양) */
+fun bookRecord(r: Recipe, now: Long, seconds: Double?, acid: String?): Record = recordFrom(JSONObject().apply {
+    put("id", "h$now"); put("date", now); put("rid", r.id); put("name", r.name); put("dose", r.dose); put("total", r.total); put("endMin", r.endMin ?: JSONObject.NULL); put("endMax", r.endMax ?: JSONObject.NULL)
+    put("t", seconds ?: JSONObject.NULL); put("w", r.total); put("beansIn", r.beansIn); put("bypass", 0); put("bev", JSONObject.NULL); put("endKind", "book"); put("src", "book"); put("noScore", true); put("score", JSONObject.NULL)
+    put("steps", JSONArray(r.pours.map { p -> JSONObject().put("name", p.name).put("target", p.target).put("at", p.at ?: JSONObject.NULL).apply { p.targetMax?.let { put("targetMax", it) } } }))
+    if (acid != null) put("taste", JSONObject().put("acid", acid))
+})
+
 /** [book] = 레시피북에서 준비부터 내린 것 */
 fun Finished.toRecord(now: Long, dose: Double?, book: Boolean = false): Record {
     val step = (samples.size + 449) / 450
