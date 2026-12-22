@@ -63,6 +63,10 @@ import com.keendult.pour.test.ui.BottomPanel
 import com.keendult.pour.test.ui.BrewScreen
 import com.keendult.pour.test.ui.CupActs
 import com.keendult.pour.test.ui.CupCheck
+import com.keendult.pour.test.ui.CuppingPanels
+import com.keendult.pour.test.ui.CuppingScreen
+import com.keendult.pour.test.ui.CuppingTab
+import com.keendult.pour.test.ui.CuppingActs
 import com.keendult.pour.test.ui.LocalEst
 import com.keendult.pour.test.ui.PickMore
 import com.keendult.pour.test.ui.ScaleBar
@@ -94,12 +98,13 @@ class MainActivity : ComponentActivity() {
     private val sh by viewModels<ShelfViewModel>()
     private val rc by viewModels<RecipeViewModel>()
     private val br by viewModels<BrewViewModel>()
+    private val cv by viewModels<CuppingViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, sh, rc, br, opened) } }
+        setContent { PourTheme { App(vm, bk, sh, rc, br, cv, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -107,7 +112,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var history by rememberSaveable { mutableStateOf(false) }          // 저울 화면 안의 기록
     var forCup by rememberSaveable { mutableStateOf(false) }           // 컵 저울을 고르는 중
@@ -121,8 +126,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val snack = remember { SnackbarHostState() }
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
-    LaunchedEffect(opened) { if (opened > 0 && !br.open) tab = 0 }
-    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null }
+    LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open) tab = 0 }
+    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open }
     LaunchedEffect(scale.message) { scale.message?.let { snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); snack.showSnackbar(it) } }
 
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -158,6 +163,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     LaunchedEffect(br.alarm, vm.alarm) { if (br.alarm + vm.alarm > 0) repeat(6) { buzzer.performHapticFeedback(HapticFeedbackType.LongPress); kotlinx.coroutines.delay(90) } }
     LaunchedEffect(vm.buzz) { if (vm.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
 
+    LaunchedEffect(cv.buzz) { if (cv.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
+    val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else cv.start() }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
+
     val info = currentWindowAdaptiveInfoV2()
     val hinge = info.windowPosture.takeIf { it.isTabletop }?.hingeList?.firstOrNull { !it.isVertical }?.bounds?.let { Hinge(it.top, it.bottom) }
     val c = pour
@@ -178,11 +186,12 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 ), hinge,
             )
             1 -> RecipeTab(rc, records, scale.link == Link.ON, { rc.reading = it }) { val off = scale.link == Link.OFF; cook(it); if (off && br.open) openScale() }
-            2 -> ShelfTab(sh, records) { record = it; tab = 3 }
+            2 -> ShelfTab(sh, records) { record = it; tab = 4 }
+            3 -> CuppingTab(cv, scale, cupActs)
             else -> RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts) { vm.delete(it) }
             }
         }
-        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 3; vm.scale.say("책 기록을 남겼어요") } } }
+        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 4; vm.scale.say("책 기록을 남겼어요") } } }
         sh.portion?.let { PortionScreen(it, scale, PortionActions(sh::portionRecord, sh::portionZero, sh::portionUndo, sh::portionClose, ::openScale)) }
         if (br.open) {
             val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()
@@ -192,6 +201,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 { v -> br.recipe?.let { r -> rc.coffee(r, v); br.band = v?.let { it to it } ?: r.cupTarget } },
             ), hinge) { r -> RecordDetail(r, false, br::close, { br.close(); vm.delete(it) }, ::bean, ::water, acts = acts, fresh = true) }
         }
+        if (cv.open) CuppingScreen(cv, scale, cupActs)
+        CuppingPanels(cv, records, cupActs)
         // 저울 화면에서 레시피로 내린 결과 (이미 저장됨)
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult() }
@@ -222,7 +233,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         )
         RecipePanels(rc, PickMore(records, scale.link == Link.ON && mug.link == Link.ON, { if (vm.follow(it)) { rc.sheet = null; tab = 0 } }) { vm.useRecipe = it }, ::brew)
         val hap = LocalHapticFeedback.current
-        ShelfPanels(sh, { !vm.ui.idle || br.open }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
+        ShelfPanels(sh, { !vm.ui.idle || br.open || cv.open }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     } }
 }
@@ -236,7 +247,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val c = pour
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
+            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "커핑" to Ico.cup, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Text(l) })
             }
         },

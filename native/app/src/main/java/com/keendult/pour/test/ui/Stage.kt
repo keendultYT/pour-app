@@ -74,9 +74,10 @@ fun StageHead(title: String, sub: String, onClose: () -> Unit, back: Boolean = f
 
 /** 단계 줄: 지난 단계는 검정, 지금은 주황. 단계가 많거나 이름이 길면 지금 이름만 */
 @Composable
-fun StepBar(names: List<String>, now: Int, modifier: Modifier = Modifier) {
+fun StepBar(names: List<String>, now: Int, modifier: Modifier = Modifier, /** 눌러서 갈 수 있는 단계 */ onPick: ((Int) -> Unit)? = null, can: (Int) -> Boolean = { false }) {
     val i = now.coerceIn(names.indices)
-    BoxWithConstraints(modifier.fillMaxWidth().height(STAGE_LINE).clearAndSetSemantics { contentDescription = "${names.size}단계 중 ${i + 1}, ${names[i]}" }) {
+    val say = "${names.size}단계 중 ${i + 1}, ${names[i]}"
+    BoxWithConstraints(modifier.fillMaxWidth().height(STAGE_LINE).then(if (onPick == null) Modifier.clearAndSetSemantics { contentDescription = say } else Modifier.semantics { contentDescription = say })) {
         val size = 12.5.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.2f)
         val all = names.maxOf { it.length } * size.value * .95f <= (maxWidth.value - 4 * (names.size - 1)) / names.size
         Column(Modifier.fillMaxSize(), Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
@@ -84,6 +85,7 @@ fun StepBar(names: List<String>, now: Int, modifier: Modifier = Modifier) {
             if (all) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { names.forEachIndexed { k, n -> Box(Modifier.weight(1f), Alignment.Center) { StepName(n, size, k == i) } } }
             else StepName("${i + 1}/${names.size} · ${names[i]}", size, true)
         }
+        if (onPick != null) Row(Modifier.fillMaxSize()) { names.forEachIndexed { k, n -> Box(Modifier.weight(1f).fillMaxHeight().then(if (can(k)) Modifier.clickable(onClickLabel = "$n 보기") { onPick(k) } else Modifier)) } }
     }
 }
 @Composable
@@ -97,7 +99,7 @@ private fun StepName(s: String, size: Dp, on: Boolean) {
  * [from] = 누른 줄의 자리(창 기준). 폰에서 애니메이션을 끄면 바로 뜸 (Compose가 폰 설정을 따름)
  */
 @Composable
-fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: () -> Unit, /** 앱 맨 위에 바로 놓을 때: 상태 줄·내비게이션·자판을 피함 */ inset: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val p = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) { if (open) p.animateTo(1f, spring(dampingRatio = .82f, stiffness = 340f)) else p.animateTo(0f, tween(250, easing = FastOutLinearInEasing)) }
     BackHandler(open, onClose)
@@ -105,7 +107,7 @@ fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: (
     var box by remember { mutableStateOf<Rect?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f * p.value.coerceIn(0f, 1f))).clickable(remember { MutableInteractionSource() }, null, enabled = open, onClick = onClose))
-        Box(Modifier.padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = (maxHeight - 124.dp).coerceAtLeast(240.dp)).onGloballyPositioned { box = it.boundsInWindow() }) {
+        Box(Modifier.then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier).padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = (maxHeight - 124.dp).coerceAtLeast(240.dp)).onGloballyPositioned { box = it.boundsInWindow() }) {
             Surface(
                 Modifier.fillMaxWidth().semantics { paneTitle = title }.graphicsLayer {
                     val k = p.value; val b = box

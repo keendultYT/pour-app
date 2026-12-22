@@ -49,7 +49,7 @@ class AppTest {
         rule.mainClock.autoAdvance = false; pass(2)
         fun at() = rule.onNodeWithTag("title").fetchSemanticsNode().boundsInWindow.let { listOf(it.left, it.top, it.bottom) }
         val a = at(); rule.onAllNodesWithText("기록").onFirst().performClick(); pass(1); assertEquals("저울 > 기록", a, at())
-        listOf("레시피북", "원두/물", "기록").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
+        listOf("레시피북", "원두/물", "커핑", "기록").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
     }
 
     /** 원은 저울 탭·준비 여섯 단계·붓기에서 같은 자리, 같은 크기 (규칙 10). 창을 열어도 뒤에서 안 움직임 */

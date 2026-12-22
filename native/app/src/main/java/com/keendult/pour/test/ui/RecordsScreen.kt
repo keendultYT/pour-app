@@ -185,7 +185,7 @@ fun RecordDetail(
         "grind" -> GrindDialog(r.grinder.orEmpty(), r.setting.orEmpty(), grinders(acts.all), emptyList(), null, { g, s -> set { it.grind(g, s, Calib(acts.all.filter { x -> x.id != r.id }, g).um(s)) } }) { edit = "" }
         "temp" -> NumberDialog("물 온도", r.tempC?.n().orEmpty(), "℃", "60~100℃ 사이로 적어요. 비우면 지워요.", { v -> if (v == null || v in 60.0..100.0) set { it.temp(v) } }, { edit = "" })
         "tds" -> NumberDialog("측정 TDS", r.tds?.f2().orEmpty(), "%", "TDS 측정기로 잰 값. 비우면 지워요.", { v -> if (v == null || v in .1..5.0) set { it.tds(v) } }, { edit = "" })
-        "note" -> NoteDialog(r, acts.flavors, { f, m -> set { it.note(f, m) } }) { edit = "" }
+        "note" -> NoteDialog(r.flavors, r.memo.orEmpty(), acts.flavors, { f, m -> set { it.note(f, m) } }) { edit = "" }
     }
 }
 
@@ -204,8 +204,8 @@ private fun TdsBox(r: Record, e: Tds, onEdit: () -> Unit) = Section(if (r.tds !=
 /** 맛 노트: 6개까지 고르고 메모 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NoteDialog(r: Record, fl: Flavors?, onDone: (List<String>, String) -> Unit, onClose: () -> Unit) {
-    var sel by rememberSaveable { mutableStateOf(r.flavors) }; var memo by rememberSaveable { mutableStateOf(r.memo.orEmpty()) }
+fun NoteDialog(f0: List<String>, m0: String, fl: Flavors?, onDone: (List<String>, String) -> Unit, onClose: () -> Unit) {
+    var sel by rememberSaveable { mutableStateOf(f0) }; var memo by rememberSaveable { mutableStateOf(m0) }
     var tab by rememberSaveable { mutableStateOf(0) }; var q by rememberSaveable { mutableStateOf("") }
     fun tap(w: String) { if (w in sel) sel = sel - w else if (sel.size < 6) sel = sel + w }
     @Composable fun chips(l: List<String>) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {

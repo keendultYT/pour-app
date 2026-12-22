@@ -72,11 +72,11 @@ class ShotTest {
     @Test fun splitHalf() = shot("split_half", "w412dp-h420dp-port") { scale() }
     @Test fun phoneSmallRun() = shot("phone_small_run", "w360dp-h640dp-port") { scale() }
     @Test fun splitWide() = shot("split_wide", "w701dp-h400dp-land") { scale() }
-    @Test fun records() = shot("records", "w412dp-h892dp-port") { Shell(3, {}) { RecordsTab(recs, {}) {} } }
-    @Test fun recordsWide() = shot("records_wide", "w1280dp-h800dp-land") { Shell(3, {}) { RecordsTab(recs, {}) {} } }
+    @Test fun records() = shot("records", "w412dp-h892dp-port") { Shell(4, {}) { RecordsTab(recs, {}) {} } }
+    @Test fun recordsWide() = shot("records_wide", "w1280dp-h800dp-land") { Shell(4, {}) { RecordsTab(recs, {}) {} } }
     @Test fun recordsWideOpen() {
         RuntimeEnvironment.setQualifiers("w841dp-h701dp-land-xhdpi")
-        rule.setContent { PourTheme(true) { Shell(3, {}) { RecordsTab(recs, {}) {} } } }
+        rule.setContent { PourTheme(true) { Shell(4, {}) { RecordsTab(recs, {}) {} } } }
         rule.onNodeWithText("246", substring = true).performClick(); rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/shots/records_wide_open.png")
     }
@@ -85,7 +85,7 @@ class ShotTest {
         val b = Backup(java.io.File(dir, "w"), Records(java.io.File(dir, "r")), com.keendult.pour.test.data.Shelf(java.io.File(dir, "s")))
         kotlinx.coroutines.runBlocking { b.read(javaClass.getResource("/web-backup.json")!!.readText()) }
     }
-    @Test fun recordsWeb() = shot("records_web", "w360dp-h740dp-port") { Shell(3, {}) { RecordsTab(web.records + recs, {}) {} } }
+    @Test fun recordsWeb() = shot("records_web", "w360dp-h740dp-port") { Shell(4, {}) { RecordsTab(web.records + recs, {}) {} } }
     @Test fun detailWeb() = shot("detail_web", "w360dp-h740dp-port", dark = false) { RecordDetail(web.records[0], true, {}, {}) }
     @Test fun detailBook() = shot("detail_book", "w360dp-h740dp-port") { RecordDetail(web.records[2], true, {}, {}) }
     @Test fun backupPanel() = shot("backup", "w360dp-h740dp-port") { BackupPanel(true, false, 6, web.counts, null, true, {}, {}, {}, {}, {}) }

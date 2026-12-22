@@ -144,9 +144,9 @@ private fun Rule(d: Dp, x0: Float, y0: Float, x1: Float, y1: Float) { val col = 
 
 /** 숫자 하나만 크게 보여 주는 원 (준비·소분) */
 @Composable
-fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier) {
+fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier, /** 아래에 나란히 놓을 둘 (값, 이름) */ two: List<Pair<String, String>> = emptyList(), /** 읽어 줄 말 */ says: String? = null) {
     val c = pour
-    BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { testTag = "dial"; contentDescription = listOf(top, "${big}그램", under).filter { it.isNotEmpty() }.joinToString(", ") }, Alignment.Center) {
+    BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { testTag = "dial"; contentDescription = says ?: listOf(top, "${big}그램", under).filter { it.isNotEmpty() }.joinToString(", ") }, Alignment.Center) {
         val d = maxWidth
         Canvas(Modifier.fillMaxSize()) {
             val k = size.width / 300f; val lit = floor(turn * N).toInt()
@@ -156,10 +156,14 @@ fun NumberDial(top: String, big: String, unit: String, under: String, turn: Doub
             if (turn > .003) drawCircle(c.acc, 6.5f * k, at(turn * 2 * PI - PI / 2))
             drawCircle(c.disc, 122 * k); drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(d * .012f)) {
+        if (two.size == 2) {
+            Spot(big, d, .5f, .475f, .215f, c.dialText, FontWeight.SemiBold); Spot(unit, d, .5f, .545f, .052f, c.dialText2)
+            Rule(d, .5f, .61f, .5f, .755f)
+            two.forEachIndexed { i, (v, n) -> val x = if (i == 0) .315f else .68f; Spot(v, d, x, .69f, .105f, c.dialText, FontWeight.SemiBold); Spot(n, d, x, .755f, .05f, c.dialText2) }
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(d * .012f)) {
             if (top.isNotEmpty()) DialText(top, d * .055f, c.dialText2)
             DialText(big, d * .205f, c.dialText, FontWeight.SemiBold)
-            DialText(unit, d * .044f, c.dialText2)
+            if (unit.isNotEmpty()) DialText(unit, d * .044f, c.dialText2)
             DialText(under, d * .06f, c.acc, FontWeight.SemiBold)
         }
     }

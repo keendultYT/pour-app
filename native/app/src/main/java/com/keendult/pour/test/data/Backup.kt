@@ -48,8 +48,10 @@ class Backup(private val file: File, private val records: Records, private val s
     /** 보관한 레시피·순서·숨김·즐겨찾기 읽기 */
     suspend fun <T> book(f: (JSONObject) -> T): T = lock.withLock { f(loadLocked()) }
     /** 레시피북 고치기. 고친 때를 적어 두어 그 전에 저장한 백업이 덮지 못하게 함 */
-    suspend fun change(now: Long, f: (JSONObject) -> Unit) = lock.withLock {
-        val o = JSONObject(loadLocked().toString()); f(o); o.put(BOOK_AT, now)
+    suspend fun change(now: Long, f: (JSONObject) -> Unit) = edit { f(it); it.put(BOOK_AT, now) }
+    /** 레시피북이 아닌 것(커핑 기록) 고치기 */
+    suspend fun edit(f: (JSONObject) -> Unit) = lock.withLock {
+        val o = JSONObject(loadLocked().toString()); f(o)
         withContext(Dispatchers.IO) { write(o) }
         rest = o; _kept.value = countsOf(o, 0); _rev.value++
     }
@@ -76,10 +78,10 @@ class Backup(private val file: File, private val records: Records, private val s
                     for (k in listOf("recipes", "order", "hidden")) if (b.has(k)) m.put(k, b.get(k))
                     val f = b.optJSONObject("flags"); if (f != null) for (k in listOf("fav", "ratioR")) if (f.has(k)) m.getJSONObject("flags").put(k, f.get(k))
                 }
-                // 이 앱에서 지운 레시피도 백업을 일부러 불러오면 되살아남 (웹과 같음)
-                m.optJSONObject("gone")?.optJSONArray("r")?.let { g ->
-                    val back = m.optJSONArray("recipes"); val ids = (0 until (back?.length() ?: 0)).map { back!!.optJSONObject(it)?.optString("id") }.toSet()
-                    m.getJSONObject("gone").put("r", JSONArray((0 until g.length()).map { g.optString(it) }.filter { it !in ids }))
+                // 이 앱에서 지운 레시피·커핑도 백업을 일부러 불러오면 되살아남 (웹과 같음)
+                for ((q, list) in listOf("r" to "recipes", "c" to "cuppings")) m.optJSONObject("gone")?.optJSONArray(q)?.let { g ->
+                    val back = m.optJSONArray(list); val ids = (0 until (back?.length() ?: 0)).map { back!!.optJSONObject(it)?.optString("id") }.toSet()
+                    m.getJSONObject("gone").put(q, JSONArray((0 until g.length()).map { g.optString(it) }.filter { it !in ids }))
                 }
             }
         }

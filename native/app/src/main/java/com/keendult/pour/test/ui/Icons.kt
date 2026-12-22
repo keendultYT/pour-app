@@ -50,6 +50,8 @@ object Ico {
     val minus = line("minus", "M5 12h14")
     val recipes = line("recipes", "M12 6.6C10.4 5.3 8.2 4.8 4 5v13c4.2-.2 6.4.3 8 1.6 1.6-1.3 3.8-1.8 8-1.6V5c-4.2-.2-6.4.3-8 1.6zM12 6.6V19.6")
     val shuffle = line("shuffle", "M3 7h3.5c2.2 0 3.6 1 4.8 3l1.4 4c1.2 2 2.6 3 4.8 3H21M3 17h3.5c1.6 0 2.8-.5 3.8-1.6M13.7 8.6c1-1.1 2.2-1.6 3.8-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3")
+    val check = line("check", "M5.5 12.5l4.5 4.5 8.5-10")
+    val cup = line("cup", "M5 9.5h12v3.5a6 6 0 0 1-12 0zM17 10.5h1.6a2.4 2.4 0 0 1 0 4.8H16.4M8.5 3.8v2.6M11 3.2v3.2M13.5 3.8v2.6")
     val star = line("star", STAR, 1.8f)
     val starOn = line("starOn", STAR, fill = true)
     val down = line("down", "M6 9.5l6 6 6-6")
