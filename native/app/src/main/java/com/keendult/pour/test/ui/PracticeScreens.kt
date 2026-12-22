@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState, count: Int, onPart: (Int) -> Unit, onScale: () -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     ScaleBar(2, count, onPart) { ScaleChip(scale, onScale, Modifier.widthIn(max = 190.dp)) }
     val k = vm.skill(records); val last = remember(records) { vm.last(records) }
-    fun go(g: Game, from: androidx.compose.ui.geometry.Rect?) { if (scale.link != com.keendult.pour.test.scale.Link.ON) onScale() else if (g == Game.LINE) vm.show("line", from) else vm.start(g) }
+    fun go(g: Game, from: androidx.compose.ui.geometry.Rect?) { if (scale.link != com.keendult.pour.test.scale.Link.ON) onScale() else vm.start(g) }
     Sheet2(Modifier.weight(1f)) {
         Surface(Modifier.fillMaxWidth().padding(top = 4.dp), RoundedCornerShape(14.dp), pour.card, pour.txt, border = BorderStroke(1.dp, pour.line)) {
             Row(Modifier.padding(16.dp).semantics(true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -37,8 +37,10 @@ fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState,
                 }
             }
         }
-        Head(if (scale.link == com.keendult.pour.test.scale.Link.ON) "물만으로 · 빈 컵을 올리면 시작해요" else "물만으로 · 저울을 연결하면 할 수 있어요")
-        Game.entries.forEach { g -> val best = vm.scores[g].orEmpty().maxOrNull(); GameLine(g.title, g.sub, best?.toString() ?: "처음", if (best == null) "" else "점") { go(g, it) } }
+        Head(if (scale.link == com.keendult.pour.test.scale.Link.ON) "물만으로 · 빈 컵이나 서버를 올리면 시작해요" else "물만으로 · 저울을 연결하면 할 수 있어요")
+        val train = Game.entries.filter { it.train }.mapNotNull(vm::best).maxOrNull()
+        GameLine("유량 연습", "목표 유량에 맞춰 붓기 · 단계 변속, 펄스", train?.toString() ?: "처음", if (train == null) "" else "점") { vm.show("train", it) }
+        listOf(Game.BLIND, Game.FLOW).forEach { g -> val best = vm.best(g); GameLine(g.title, g.sub, best?.toString() ?: "처음", if (best == null) "" else "점") { go(g, it) } }
         Head("맛으로")
         val n = remember(records) { records.count { it.flavors.isNotEmpty() } }
         GameLine("노트 맞히기", last?.let { "${ago(it.date)} 내린 ${it.bean ?: it.name}" } ?: "한 잔 내린 뒤에 할 수 있어요", if (n == 0) "처음" else "$n", if (n == 0) "" else "잔") { if (last == null) vm.show("none", it) else vm.tasting(last) }
@@ -60,47 +62,49 @@ private fun GameLine(a: String, b: String, v: String, unit: String, f: (androidx
 fun PracticeScreens(vm: PracticeViewModel, records: List<Record>, onScale: () -> Unit) {
     if (!vm.open) return
     BackHandler { vm.close() }
-    Cover { vm.play?.let { if (it.step == Practice.Step.END) End(vm, it, records) else Play(vm, it, onScale) } ?: vm.taste?.let { Tasting(vm, it, records) } }
+    Cover { vm.play?.let { if (it.step == Practice.Step.END) End(vm, it, records) else Play(vm, it, onScale) } ?: vm.taste?.let { Tasting(vm, it, records) } ?: vm.past?.let { Past(vm, it) } }
 }
 
 private fun words(p: PlayUi): Pair<String, String> = when {
     !p.live -> "저울을 연결해 주세요" to "연결되면 이어서 해요"
-    p.step == Practice.Step.CUP -> p.why.ifEmpty { "빈 컵을 올려 주세요" } to if (p.why.isEmpty()) "올리면 저절로 0이 돼요" else "빈 컵을 올리면 저절로 0이 돼요"
+    p.step == Practice.Step.CUP -> p.why.ifEmpty { if (p.game.train) "빈 서버를 올려 주세요" else "빈 컵을 올려 주세요" } to if (p.why.isEmpty()) (if (p.game.train) "물 ${Train.water(p.game, 99.0).roundToInt()}g쯤 들어가요. 올리면 저절로 0이 돼요" else "올리면 저절로 0이 돼요") else "빈 컵을 올리면 저절로 0이 돼요"
     p.game == Game.BLIND -> if (p.hidden) "50g에서 멈춰요" to "느낌으로 세어 보세요" else (if (p.step == Practice.Step.RUN) "${(Practice.HIDE - p.weight).coerceAtLeast(0.0).roundToInt()}g 뒤에 숨어요" else "50g을 부어요") to "25g이 넘으면 숫자가 사라져요"
     p.game == Game.FLOW -> if (p.step == Practice.Step.READY) "5g/s를 지켜요" to "주황 칸 안에 머문 시간이 점수예요" else (if (p.time < Practice.WARM) "물줄기를 맞춰요" else if (kotlin.math.abs(p.flow - Practice.RATE) <= Practice.BAND) "좋아요, 그대로" else if (p.flow < Practice.RATE) "조금 더 세게" else "조금 더 가늘게") to "지킨 시간 ${p.kept.g()}초"
-    p.step == Practice.Step.READY -> "선을 따라 부어요" to "붓기 시작하면 시간이 가요"
-    else -> p.target!!.let { g -> val d = p.weight - g.at(p.time); (if (kotlin.math.abs(d) < 5) "좋아요, 그대로" else if (d < 0) "${-d.roundToInt()}g 모자라요" else "${d.roundToInt()}g 많아요") to "지금 목표 ${g.at(p.time).roundToInt()}g" }
+    p.step == Practice.Step.READY -> "부으면 바로 시작해요" to if (p.game == Game.STEP) "8초마다 물줄기가 바뀌어요" else "5초 붓고 5초 쉬기를 여섯 번 해요"
+    else -> { val now = Train.at(p.game, p.time); val next = Train.at(p.game, p.time + 3); val left = Train.long(p.game) - p.time
+        (if (left > 3 && next != now) (if (next == 0.0) "곧 멈춰요" else if (now == 0.0) "곧 부어요" else "곧 ${next.roundToInt()}g/s로 ${if (next > now) "올려요" else "줄여요"}")
+        else if (kotlin.math.abs(p.flow - now) <= Train.NEAR) (if (now == 0.0) "좋아요, 쉬어요" else "좋아요, 그대로") else if (p.flow < now) "조금 더 세게" else if (now == 0.0) "멈춰요" else "조금 더 가늘게") to "남은 시간 ${left.coerceAtLeast(0.0).roundToInt()}초" }
 }
 
 @Composable
 private fun ColumnScope.Play(vm: PracticeViewModel, p: PlayUi, onScale: () -> Unit) {
-    val (a, b) = words(p); val best = vm.scores[p.game].orEmpty().maxOrNull()
+    val (a, b) = words(p); val best = vm.best(p.game)
     Box(Modifier.padding(horizontal = EDGE)) { StageHead(p.game.title, if (best == null) "처음 해 봐요" else "내 최고 ${best}점", vm::close) }
-    val tip = @Composable { Box(Modifier.fillMaxWidth().height(STAGE_LINE), Alignment.Center) { Text(when (p.game) { Game.BLIND -> "천천히 부어도 괜찮아요"; Game.FLOW -> "처음 2초는 세지 않아요"; Game.LINE -> p.target!!.name }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+    val tip = @Composable { Box(Modifier.fillMaxWidth().height(STAGE_LINE), Alignment.Center) { Text(when (p.game) { Game.BLIND -> "천천히 부어도 괜찮아요"; Game.FLOW -> "처음 2초는 세지 않아요"; Game.STEP -> "단계 변속 · 2에서 10까지 갔다가 다시 2g/s"; Game.PULSE -> "펄스 · 6g/s로 붓고 쉬기" }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     val d = stageDial()
     val dial = @Composable {
         when (p.game) {
             Game.BLIND -> NumberDial("부은 물(g)", if (p.hidden) "?" else shown(p.weight), "", "", if (p.hidden) .5 else (p.weight / 50).coerceIn(0.0, 1.0), p.live, Modifier.size(d), says = if (p.hidden) "숫자를 가렸어요" else null)
             Game.FLOW -> NumberDial("유량(g/s)", p.flow.g(), "", "남은 시간 ${(Practice.LONG - p.time).coerceAtLeast(0.0).roundToInt()}초", (p.flow / 10).coerceIn(0.0, 1.0), p.live, Modifier.size(d), band = .445..(.555), says = "유량 초당 ${p.flow.g()}그램")
-            Game.LINE -> NumberDial("", shown(p.weight), "부은 물(g)", "", (p.time / p.target!!.t).coerceIn(0.0, 1.0), p.live, Modifier.size(d), two = listOf(clock2(p.time) to "시간", p.flow.g() to "유량(g/s)"))
+            Game.STEP, Game.PULSE -> { val on = p.step == Practice.Step.RUN; val goal = Train.at(p.game, if (on) p.time else 0.0)
+                NumberDial("유량(g/s)", p.flow.g(), "", "목표 ${goal.roundToInt()}g/s", (p.flow / 12).coerceIn(0.0, 1.0), p.live, Modifier.size(d), band = (goal - Train.NEAR - .05) / 12..(goal + Train.NEAR + .05) / 12, says = "유량 초당 ${p.flow.g()}그램, 목표 ${goal.roundToInt()}그램") }
         }
     }
     val say = @Composable { Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Text(a, color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center); Text(b, color = pour.sub, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center) } }
-    val line = @Composable { m: Modifier -> if (p.game == Game.LINE) Curve(p.samples, m.fillMaxWidth(), ghost = p.target) }
+    val line = @Composable { m: Modifier -> if (p.game.train) FlowCurve(p.game, p.samples, m.fillMaxWidth(), if (p.step == Practice.Step.RUN) p.time else null) }
     val foot = @Composable { Foot {
         if (!p.live) MainButton("저울 연결", onScale, Modifier.weight(1f))
         else if (p.step == Practice.Step.CUP) LineButton("이미 올렸어요 · 0으로", vm::zero, Modifier.weight(1f))
         else if (p.step == Practice.Step.READY) LineButton("다시 0으로", vm::zero, Modifier.weight(1f))
-        else if (p.game == Game.LINE) LineButton("여기서 끝내기", vm::finish, Modifier.weight(1f))
         else LineButton("그만하기", vm::close, Modifier.weight(1f))
     } }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
             Box(Modifier.weight(1f), Alignment.Center) { dial() }
-            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { tip(); say(); line(Modifier.weight(1f, fill = false).heightIn(max = 200.dp)); foot() }
+            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { tip(); say(); if (p.game.train) line(Modifier.weight(1f, fill = false).height(200.dp)); foot() }
         } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             tip(); Spacer(Modifier.height(STAGE_GAP)); dial()
-            if (p.game == Game.LINE) { Spacer(Modifier.height(12.dp)); say(); line(Modifier.weight(1f).padding(horizontal = EDGE, vertical = 8.dp)) } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EDGE).padding(top = 36.dp), Alignment.TopCenter) { say() }
+            if (p.game.train) { Spacer(Modifier.height(12.dp)); say(); line(Modifier.weight(1f).padding(horizontal = EDGE, vertical = 8.dp)) } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EDGE).padding(top = 36.dp), Alignment.TopCenter) { say() }
             foot()
         }
     }
@@ -109,14 +113,14 @@ private fun ColumnScope.Play(vm: PracticeViewModel, p: PlayUi, onScale: () -> Un
 @Composable
 private fun ColumnScope.End(vm: PracticeViewModel, p: PlayUi, records: List<Record>) {
     val all = vm.scores[p.game].orEmpty(); val a = all.takeLast(6)
-    Box(Modifier.padding(horizontal = EDGE)) { StageHead(p.game.title, "방금 결과", vm::close) }
+    Box(Modifier.padding(horizontal = EDGE)) { StageHead(p.game.title, if (p.game.train) "${p.game.sub} · 방금 결과" else "방금 결과", vm::close) }
     Sheet2(Modifier.weight(1f)) {
         Column(Modifier.fillMaxWidth().padding(top = 28.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
             Row { Text("${p.score}", Modifier.alignByBaseline(), color = pour.txt, style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = TNUM)); Text("점", Modifier.alignByBaseline(), color = pour.sub, style = MaterialTheme.typography.titleMedium) }
-            Text(if (p.saved && all.size > 1 && p.score >= all.max()) "내 최고 점수예요" else if (p.score >= 80) "손이 아주 정확해요" else if (p.score >= 50) "감이 잡히고 있어요" else "한 번 더 해 볼까요?", color = pour.acc, style = MaterialTheme.typography.titleMedium)
+            Text(if (p.saved && all.size > 1 && p.score >= (vm.best(p.game) ?: 0)) "내 최고 점수예요" else if (p.score >= 80) "손이 아주 정확해요" else if (p.score >= 50) "감이 잡히고 있어요" else "한 번 더 해 볼까요?", color = pour.acc, style = MaterialTheme.typography.titleMedium)
             Text(p.said, Modifier.padding(top = 8.dp), color = pour.t2, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         }
-        if (p.game == Game.LINE) Curve(p.samples, Modifier.fillMaxWidth().padding(top = 14.dp).height(180.dp), ghost = p.target)
+        if (p.game.train) { FlowCurve(p.game, p.samples, Modifier.fillMaxWidth().padding(top = 14.dp).height(200.dp)); Key() ; Words("다시 하기 전에 서버를 비워 주세요.", Modifier.padding(top = 10.dp)) }
         if (!p.saved) Words("체험 저울로 해 본 점수는 남기지 않아요.", Modifier.padding(top = 16.dp)) else if (a.isNotEmpty()) {
             Head("최근 점수")
             Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(96.dp).semantics { contentDescription = "최근 점수 ${a.joinToString(", ")}" }, Arrangement.spacedBy(8.dp), Alignment.Bottom) {
@@ -129,6 +133,28 @@ private fun ColumnScope.End(vm: PracticeViewModel, p: PlayUi, records: List<Reco
         }
     }
     Foot { LineButton("그만하기", vm::close, Modifier.weight(1f)); MainButton("다시 하기", vm::again, Modifier.weight(1f)) }
+}
+
+@Composable
+private fun Key() = Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    listOf("내 유량" to pour.flow, "목표" to pour.sub).forEachIndexed { i, (t, c) -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { if (i == 0) Box(Modifier.size(16.dp, 3.dp).background(c, CircleShape)) else Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { repeat(2) { Box(Modifier.size(6.dp, 2.dp).background(c)) } }; Text(t, color = pour.sub, style = MaterialTheme.typography.bodySmall) } }
+}
+
+/** 지난 유량 연습 */
+@Composable
+private fun ColumnScope.Past(vm: PracticeViewModel, g: Game) {
+    Box(Modifier.padding(horizontal = EDGE)) { StageHead("유량 연습", "지난 기록", vm::close) }
+    val l = vm.trains[g].orEmpty()
+    Sheet2(Modifier.weight(1f)) {
+        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp)) { Game.entries.filter { it.train }.forEach { Chip(it.sub, it == g, { vm.past = it }) } }
+        if (l.isEmpty()) Words("아직 ${g.sub} 기록이 없어요. 한 번 끝까지 하면 여기에 쌓여요.", Modifier.padding(top = 24.dp))
+        else { Head("최근 ${l.size}번 · 평균 ${l.map { it.score }.average().roundToInt()}점 · 최고 ${vm.best(g)}점")
+            l.forEach { r -> Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).background(pour.card, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Row(Modifier.fillMaxWidth()) { Text("${r.score}", Modifier.alignByBaseline(), color = pour.txt, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TNUM)); Text("점", Modifier.alignByBaseline(), color = pour.sub, style = MaterialTheme.typography.bodySmall); Spacer(Modifier.weight(1f)); Text(java.text.SimpleDateFormat("M월 d일 HH:mm", java.util.Locale.KOREAN).format(java.util.Date(r.at)), Modifier.alignByBaseline(), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+                if (r.s.size > 1) FlowCurve(g, r.s, Modifier.fillMaxWidth().padding(top = 6.dp).height(100.dp), marks = false)
+            } }
+        }
+    }
 }
 
 // ---------- 노트 맞히기 ----------
@@ -165,21 +191,15 @@ private fun ColumnScope.Tasting(vm: PracticeViewModel, x: TasteUi, records: List
 
 // ---------- 떠오르는 창 ----------
 @Composable
-fun PracticePanels(vm: PracticeViewModel, records: List<Record>, top: Entry?) {
+fun PracticePanels(vm: PracticeViewModel, on: Boolean, onScale: () -> Unit) {
     PopPanel(vm.sheet == "none", vm.from, "노트 맞히기", "", { vm.show("") }, true) { PanelBody { Words("저울이나 레시피북에서 한 잔 내리고 오면, 그 커피로 바로 할 수 있어요.") }; PanelFoot { MainButton("확인", { vm.show("") }, Modifier.weight(1f)) } }
-    PopPanel(vm.sheet == "line", vm.from, "그래프 따라 그리기", "", { vm.show("") }, true) {
-        val l = remember(records) { records.filter { !it.demo && it.samples.size > 9 }.sortedByDescending { it.score ?: 0 }.take(20) }; val lead = remember(top) { top?.takeIf { it.samples.size > 9 }?.record() }
+    PopPanel(vm.sheet == "train", vm.from, "유량 연습", "", { vm.show("") }, true) {
         PanelBody {
-            Words("고른 그래프가 원 아래에 먼저 그려져요. 물만 부어 그 선을 따라가고, 벌어진 만큼 점수가 깎여요."); Spacer(Modifier.height(6.dp))
-            if (lead != null) Choice(lead, "챌린지 1위 · ${top!!.who}", l.isEmpty()) { lead.ghost()?.let { vm.start(Game.LINE, it) } }
-            l.forEachIndexed { i, r -> Choice(r, listOfNotNull(day(r.date), r.score?.let { "${it}점" }).joinToString(" · "), i == l.lastIndex) { r.ghost()?.let { vm.start(Game.LINE, it) } } }
-            if (l.isEmpty() && lead == null) Words("아직 따라 그릴 그래프가 없어요. 저울로 한 잔 내리면 그 그래프로 연습할 수 있어요.", Modifier.padding(top = 6.dp))
+            Words("목표 유량에 맞춰 물을 부어요. 벌어진 만큼 점수가 깎여요."); Spacer(Modifier.height(6.dp))
+            listOf(Game.STEP to "8초마다 2, 4, 6, 8, 10g/s로 올렸다가 내려와요", Game.PULSE to "6g/s로 5초 붓고 5초 쉬기를 여섯 번").forEach { (g, t) -> val b = vm.best(g)
+                GameLine(g.sub, "$t · ${Train.long(g).roundToInt()}초", b?.toString() ?: "처음", if (b == null) "" else "점") { if (on) vm.start(g) else { vm.show(""); onScale() } } }
+            if (vm.trains.values.any { it.isNotEmpty() }) PopLine({ val g = vm.trains.filterValues { it.isNotEmpty() }.maxBy { it.value[0].at }.key; vm.show(""); vm.past = g }, true) { Text("지난 기록 보기", Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleMedium); Glyph(Ico.next, null, 18.dp, pour.sub) }
         }
         PanelFoot { LineButton("닫기", { vm.show("") }, Modifier.weight(1f)) }
     }
-}
-@Composable
-private fun Choice(r: Record, sub: String, last: Boolean, f: () -> Unit) = PopLine({ f() }, last) {
-    Column(Modifier.weight(1f)) { Text(r.name, color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    Spark(r.samples, Modifier.size(56.dp, 30.dp))
 }

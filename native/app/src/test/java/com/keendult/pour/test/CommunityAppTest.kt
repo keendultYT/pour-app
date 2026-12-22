@@ -10,6 +10,7 @@ import com.keendult.pour.test.scale.Game
 import com.keendult.pour.test.scale.Practice
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
+import com.keendult.pour.test.scale.Train
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -61,7 +62,7 @@ class CommunityAppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val net = FakeNet()
     private fun pass(sec: Double) = repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
-    private fun until(what: String, ok: () -> Boolean) { for (i in 0..500) { if (ok()) return; Thread.sleep(10); pass(.1) }; error(what) }
+    private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(10); pass(.1) }; error(what) }
     private val cm get() = ViewModelProvider(rule.activity)[CommunityViewModel::class.java]
     private val pr get() = ViewModelProvider(rule.activity)[PracticeViewModel::class.java]
     private val app get() = cm.getApplication<PourApp>()
@@ -142,17 +143,27 @@ class CommunityAppTest {
     }
 
     @Test fun practice() {
-        begin(); tap("연습"); see("씨앗", "눈 감고 50g", "저울을 연결하면"); snap("pr_first"); app.scale.startDemo(); pass(1.0); brewed(); see("빈 컵을 올리면"); snap("pr_home")
+        begin(); tap("연습"); see("씨앗", "눈 감고 50g", "저울을 연결하면"); snap("pr_first"); app.scale.startDemo(); pass(1.0); brewed(); see("서버를 올리면"); snap("pr_home")
         tap("눈 감고 50g"); see("빈 컵을 올려 주세요"); snap("pr_cup"); until("run") { pr.play!!.step == Practice.Step.RUN }; pass(2.0); see("뒤에 숨어요"); snap("pr_blind"); until("hide") { pr.play!!.hidden }; pass(.3); see("50g에서 멈춰요"); snap("pr_hidden"); until("end") { pr.play!!.step == Practice.Step.END }; pass(1.0); see("체험 저울로", "g에서 멈췄어요"); snap("pr_end_demo"); assertTrue(pr.scores.values.all { it.isEmpty() }); tap("그만하기"); assertFalse(app.brewing)
         tap("물줄기 지키기"); until("flow") { (pr.play?.time ?: 0.0) > 5 }; see("지킨 시간"); snap("pr_flow"); pr.close(); pass(1.0)
-        tap("그래프 따라 그리기"); see("챌린지 1위 · 뜸들이는케틀#4821"); snap("pr_pick"); tap("챌린지 1위 · 뜸들이는케틀#4821"); until("line") { (pr.play?.time ?: 0.0) > 40 }; see("지금 목표"); snap("pr_line"); tap("여기서 끝내기"); pass(1.0); see("고른 그래프와"); snap("pr_line_end"); pr.close(); pass(1.0)
-        runBlocking { app.backup.edit { it.put("practice", JSONObject().put("blind", JSONArray(listOf(62, 74, 70, 81, 78).map { v -> JSONArray(listOf(1, v)) })).put("flow", JSONArray(listOf(JSONArray(listOf(1, 61))))).put("top", 1)) } }; until("sc") { pr.scores[Game.BLIND]?.size == 5 }; pass(1.0); see("81", "평균"); snap("pr_scores")
+        tap("유량 연습"); see("단계 변속", "펄스", "여섯 번"); gone("지난 기록 보기"); snap("pr_pick"); tap("단계 변속"); see("빈 서버를 올려 주세요", "400g쯤"); until("line") { (pr.play?.time ?: 0.0) > 30.5 }; see("목표 8g/s", "10g/s로 올려요", "남은 시간"); snap("pr_line"); until("tend") { pr.play!!.step == Practice.Step.END }; pass(1.0); see("차이였어요", "비워 주세요"); snap("pr_line_end"); pr.close(); pass(1.0)
+        fun run(d: Long, v: Int) = JSONObject().put("d", d).put("score", v).put("s", JSONArray((0..143).map { i -> JSONArray(listOf(i / 2.0, Train.at(Game.STEP, i / 2.0 - .5) + kotlin.math.sin(i * .7) * (100 - v) / 20)) }))
+        val web = JSONObject().put("step", JSONObject().put("best", 88).put("list", JSONArray(listOf(run(1797900000000, 83), run(1797800000000, 71)))))
+        runBlocking { app.backup.edit { it.put("practice", JSONObject().put("blind", JSONArray(listOf(62, 74, 70, 81, 78).map { v -> JSONArray(listOf(1, v)) })).put("flow", JSONArray(listOf(JSONArray(listOf(1, 61))))).put("top", 1)).put("train", web) } }; until("sc") { pr.scores[Game.BLIND]?.size == 5 }; pass(1.0); see("81", "88", "평균"); snap("pr_scores"); tap("유량 연습"); snap("pr_pick2"); tap("지난 기록 보기"); see("최근 2번 · 평균 77점 · 최고 88점"); snap("pr_past"); tap("펄스"); see("아직 펄스 기록이 없어요"); pr.close(); pass(1.0)
         tap("노트 맞히기"); see("어떤 맛이 나요?", "느낀 맛을 골라 주세요"); val w = pr.flavors.groups[0].second.map { it.first }; w.take(4).forEach { pr.pick(it) }; pass(.5); assertEquals(3, pr.taste!!.picks.size); snap("pr_taste"); tap("기록에 남기기"); pass(1.0); see("느낀 맛을 남겼어요", "내가 자주 느낀 맛"); snap("pr_taste_end"); until("kept") { app.records.list.value.first { it.id == "me1" }.flavors.containsAll(w.take(3)) }
+    }
+
+    private fun kept(): String? = runBlocking { app.backup.book { it.optJSONObject("train")?.toString() } }
+    /** 진짜 저울 점수는 웹과 같은 모양으로 남음 */
+    @Test fun trainKept() {
+        begin(); app.scale.startDemo(); pass(1.0); pr.start(Game.PULSE); until("end") { pr.play!!.step == Practice.Step.END }; pass(1.0); assertNull(kept()); pr.close()
+        val e = Practice(Game.PULSE); var t = 0.0; while (e.step != Practice.Step.END && t < 90) { t += .033; val a = Math.floor(t * 10) / 10; e.tick(t, Practice.demo(Game.PULSE, a), true, a) }; app.scale.disconnect(); pass(1.0); pr.keep(e)
+        repeat(60) { Thread.sleep(10); pass(.1) }; val o = JSONObject(kept()!!).getJSONObject("pulse"); assertEquals(e.score, o.getInt("best")); val l = o.getJSONArray("list"); assertEquals(1, l.length()); assertTrue(l.getJSONObject(0).getJSONArray("s").length() in 100..121); assertEquals(e.score, pr.best(Game.PULSE))
     }
 
     private fun look(size: String, n: String, font: Float = 1f) {
         begin(size, font); val r = brewed(); menu("레시피북"); snap("${n}_book"); tap("커뮤니티"); snap("${n}_rank"); cm.open(cm.week!!.ranks[0]); pass(1.0); snap("${n}_one"); cm.close(); cm.register(r); pass(1.0); snap("${n}_name"); cm.named(); pass(1.0); snap("${n}_up"); cm.close(); pass(.5)
-        menu("저울"); tap("연습"); app.scale.startDemo(); pass(1.0); snap("${n}_pr"); pr.start(Game.BLIND); pass(5.0); snap("${n}_play"); pr.start(Game.LINE, r.ghost()); pass(8.0); snap("${n}_line"); pr.close(); pr.tasting(r); pass(1.0); snap("${n}_taste"); pr.close()
+        menu("저울"); tap("연습"); app.scale.startDemo(); pass(1.0); snap("${n}_pr"); pr.start(Game.BLIND); pass(5.0); snap("${n}_play"); pr.start(Game.STEP); pass(16.0); snap("${n}_line"); pr.close(); pr.tasting(r); pass(1.0); snap("${n}_taste"); pr.close()
     }
     @Test fun small() = look("w360dp-h740dp-port-notnight", "360")
     @Test fun bigText() = look("w360dp-h740dp-port-night", "big", 1.3f)

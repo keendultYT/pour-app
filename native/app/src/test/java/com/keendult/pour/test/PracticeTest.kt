@@ -32,11 +32,15 @@ class PracticeTest {
         val a = Rig(Practice(Game.FLOW)); a.cup(); a.go(20.0) { 120 + it * 5 }; assertEquals(Practice.Step.END, a.p.step); assertTrue("${a.p.score}", a.p.score >= 95)
         val b = Rig(Practice(Game.FLOW)); b.cup(); b.go(20.0) { 120 + it * 8 }; assertTrue("${b.p.score}", b.p.score <= 5)
     }
-    @Test fun lineFollowsTheGraph() {
-        val s = (0..300).map { val t = it / 5.0; Sample(t, min(300.0, if (t < 10) t * 5 else if (t < 30) 50.0 else 50 + (t - 30) * 10)) } + Sample(120.0, 300.0)
-        val g = Ghost("g", "보기", null, 120.0, 300.0, s); assertTrue("${g.poured().t}", g.poured().t in 54.0..56.0)   // 다 부은 뒤 빠지는 시간은 뺌
-        val a = Rig(Practice(Game.LINE, g)); a.cup(); a.go(70.0) { 120 + g.at(it + .2) }; assertEquals(Practice.Step.END, a.p.step); assertTrue("${a.p.score}", a.p.score >= 90)
-        val b = Rig(Practice(Game.LINE, g)); b.cup(); b.go(70.0) { 120 + min(60.0, it) }; assertTrue("${b.p.score} ${a.p.score}", b.p.score < a.p.score - 30)
+    @Test fun trainFollowsTheWebTargets() {
+        assertEquals(400.0, Train.water(Game.STEP, 99.0), .01); assertEquals(180.0, Train.water(Game.PULSE, 99.0), .01); assertEquals(72.0, Train.long(Game.STEP), 0.0); assertEquals(60.0, Train.long(Game.PULSE), 0.0)
+        assertEquals(10.0, Train.at(Game.STEP, 33.0), 0.0); assertEquals(0.0, Train.at(Game.PULSE, 17.0), 0.0); assertEquals(listOf(0.0, 6.0), Train.levels(Game.PULSE))
+        for (g in listOf(Game.STEP, Game.PULSE)) {
+            val a = Rig(Practice(g)); a.cup(); a.go(90.0) { 120 + Train.water(g, it) }; assertEquals(Practice.Step.END, a.p.step); assertTrue("$g ${a.p.score}", a.p.score >= 90)
+            val b = Rig(Practice(g)); b.cup(); b.go(90.0) { 120 + it * 5 }; assertTrue("$g ${b.p.score} ${a.p.score}", b.p.score < a.p.score - 20); assertTrue(b.p.said, "차이였어요" in b.p.said)
+        }
+        // 웹 식 그대로: 0.8 안은 만점, 2.8 벗어나면 절반
+        assertEquals(100, Train.score(Game.PULSE, listOf(Sample(1.0, 99.0), Sample(3.0, 6.7)))); assertEquals(50, Train.score(Game.PULSE, listOf(Sample(3.0, 8.8)))); assertEquals(0, Train.score(Game.PULSE, listOf(Sample(3.0, 11.0))))
     }
     @Test fun liftingTheCupStartsOver() {
         val r = Rig(Practice(Game.BLIND)); r.cup(); r.go(3.0) { 120 + it * 6 }; assertEquals(Practice.Step.RUN, r.p.step); r.go(1.0) { 0.0 }; assertEquals(Practice.Step.CUP, r.p.step); assertTrue("들어서" in r.p.why)
@@ -45,7 +49,7 @@ class PracticeTest {
     @Test fun cupAlreadyOnTheScale() { val r = Rig(Practice(Game.BLIND)); r.go(1.0) { 120.0 }; assertEquals(Practice.Step.READY, r.p.step); assertEquals(0.0, r.p.weight, .1)
         // 영점을 이미 잡아 둔 컵은 버튼으로
         val z = Rig(Practice(Game.BLIND)); z.go(1.5) { 0.0 }; assertEquals(Practice.Step.CUP, z.p.step); z.p.zero(); z.go(1.0) { 0.0 }; assertEquals(Practice.Step.READY, z.p.step); z.go(9.0) { min(50.0, it * 8) }; z.go(3.0) { 50.0 }; assertEquals(100, z.p.score) }
-    @Test fun demoPlaysAllThree() { for (g in listOf(Game.BLIND, Game.FLOW)) { val r = Rig(Practice(g)); r.go(40.0) { Practice.demo(g, it, null) }; assertEquals("$g", Practice.Step.END, r.p.step); assertTrue("$g ${r.p.score}", r.p.score > 60) } }
+    @Test fun demoPlaysAll() { for (g in Game.entries) { val r = Rig(Practice(g)); r.go(90.0) { Practice.demo(g, it) }; assertEquals("$g", Practice.Step.END, r.p.step); assertTrue("$g ${r.p.score}", r.p.score > 60) } }
 
     @Test fun skillLevels() {
         assertEquals("씨앗", Skill(emptyMap(), emptyList()).name); assertNull(Skill(emptyMap(), emptyList()).score)

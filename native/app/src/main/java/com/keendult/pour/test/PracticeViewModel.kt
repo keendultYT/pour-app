@@ -18,8 +18,10 @@ import org.json.JSONObject
 
 data class PlayUi(
     val game: Game, val step: Practice.Step, val weight: Double, val flow: Double, val time: Double, val kept: Double, val hidden: Boolean, val why: String,
-    val live: Boolean, val samples: List<Sample> = emptyList(), val target: Ghost? = null, val score: Int = 0, val said: String = "", val saved: Boolean = true,
+    val live: Boolean, val samples: List<Sample> = emptyList(), val score: Int = 0, val said: String = "", val saved: Boolean = true,
 )
+/** 지난 유량 연습 한 번. [s] = 0.5초마다의 유량 */
+data class Trained(val at: Long, val score: Int, val s: List<Sample>)
 /** 맛 맞히기. [open] = 로스터리 노트를 연 뒤 */
 data class TasteUi(val record: Record, val bean: Bean?, val picks: List<String> = emptyList(), val open: NoteMatch? = null)
 
@@ -30,24 +32,35 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     var top by mutableStateOf(0); private set
     var play by mutableStateOf<PlayUi?>(null); private set
     var taste by mutableStateOf<TasteUi?>(null); private set
-    /** 따라 그릴 그래프를 고르는 창 · 아직 내린 커피가 없다는 창 */
+    /** 웹은 30번까지만 남기고 최고 점수는 따로 둠 */
+    var bests by mutableStateOf<Map<Game, Int>>(emptyMap()); private set
+    /** 새것부터 */
+    var trains by mutableStateOf<Map<Game, List<Trained>>>(emptyMap()); private set
+    /** 지난 유량 연습을 보는 중이면 그 방식 */
+    var past by mutableStateOf<Game?>(null)
+    /** 유량 연습 방식을 고르는 창 · 아직 내린 커피가 없다는 창 */
     var sheet by mutableStateOf(""); private set
     var from by mutableStateOf<Rect?>(null); private set
     var buzz by mutableStateOf(0); private set
-    val open get() = play != null || taste != null
-    private var engine: Practice? = null; private var ghost: Ghost? = null
+    val open get() = play != null || taste != null || past != null
+    private var engine: Practice? = null
 
-    init { viewModelScope.launch { pour.backup.rev.collect { pour.backup.book { it.optJSONObject("practice")?.toString() }?.let(::JSONObject)?.let { o ->
-        scores = Game.entries.associateWith { g -> o.optJSONArray(g.key)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONArray(it)?.optInt(1) } }.orEmpty() }; top = o.optInt("top")
+    init { viewModelScope.launch { pour.backup.rev.collect { pour.backup.book { JSONObject().put("p", it.optJSONObject("practice")).put("t", it.optJSONObject("train")).toString() }?.let(::JSONObject)?.let { all ->
+        val o = all.optJSONObject("p"); val tr = all.optJSONObject("t")
+        bests = Game.entries.filter { it.train }.mapNotNull { g -> tr?.optJSONObject(g.key)?.takeIf { !it.isNull("best") }?.let { g to it.optInt("best") } }.toMap()
+        trains = Game.entries.filter { it.train }.associateWith { g -> trained(tr?.optJSONObject(g.key)) }
+        scores = Game.entries.associateWith { g -> if (g.train) trains[g].orEmpty().map { it.score }.reversed() else o?.optJSONArray(g.key)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONArray(it)?.optInt(1) } }.orEmpty() }; top = o?.optInt("top") ?: 0
     } } } }
+    private fun trained(o: JSONObject?): List<Trained> { val l = o?.optJSONArray("list") ?: return emptyList(); return (0 until l.length()).mapNotNull { l.optJSONObject(it) }.map { x -> val s = x.optJSONArray("s"); Trained(x.optLong("d"), x.optInt("score"), if (s == null) emptyList() else (0 until s.length()).mapNotNull { s.optJSONArray(it) }.map { p -> Sample(p.optDouble(0, 0.0), p.optDouble(1, 0.0)) }) } }
+    fun best(g: Game) = listOfNotNull(scores[g].orEmpty().maxOrNull(), bests[g]).maxOrNull()
     /** 레시피로 내린 최근 점수 (오래된 것부터) */
     private fun brews(l: List<Record>) = l.asSequence().filter { !it.demo && it.score != null }.take(5).map { it.score!! }.toList().reversed()
     fun skill(l: List<Record>) = Skill(scores, brews(l), top)
 
     fun show(s: String, r: Rect? = null) { from = r; sheet = s }
-    fun start(g: Game, target: Ghost? = null) {
-        sheet = ""; ghost = target; val e = Practice(g, target); engine = e; pour.brewing = true
-        pour.scale.demoAs { Practice.demo(g, it, target) }; put(e)
+    fun start(g: Game) {
+        sheet = ""; past = null; val e = Practice(g); engine = e; pour.brewing = true
+        pour.scale.demoAs { Practice.demo(g, it) }; put(e)
         viewModelScope.launch {
             var was = e.step
             while (engine === e && e.step != Practice.Step.END) {
@@ -59,21 +72,31 @@ class PracticeViewModel(app: Application) : AndroidViewModel(app) {
     }
     private fun put(e: Practice) {
         if (engine !== e) return; val s = pour.scale
-        play = PlayUi(e.game, e.step, e.weight, e.flowShown, e.time, e.kept, e.hidden, e.why, s.live && s.isConnected, if (e.game != Game.LINE) emptyList() else if (play?.samples?.size == e.samples.size) play!!.samples else e.samples.toList(), e.target, e.score, if (e.step == Practice.Step.END) e.said else "", !s.state.value.demo)
+        play = PlayUi(e.game, e.step, e.weight, e.flowShown, e.time, e.kept, e.hidden, e.why, s.live && s.isConnected, if (!e.game.train) emptyList() else if (play?.game == e.game && play?.samples?.size == e.flows.size) play!!.samples else e.flows.toList(), e.score, if (e.step == Practice.Step.END) e.said else "", !s.state.value.demo)
     }
     /** 체험 저울 점수는 남기지 않음 */
-    private fun keep(e: Practice) {
+    internal fun keep(e: Practice) {
         if (pour.scale.state.value.demo) return
         scores = scores + (e.game to scores[e.game].orEmpty() + e.score); val lv = skill(pour.records.list.value).level; val t = System.currentTimeMillis()
+        if (e.game.train) {
+            var nx = 0.0; val s = e.flows.filter { p -> (p.t >= nx).also { if (it) nx = p.t + .5 } }.map { Sample(Math.round(it.t * 10) / 10.0, Math.round(it.w * 10) / 10.0) }
+            trains = trains + (e.game to (listOf(Trained(t, e.score, s)) + trains[e.game].orEmpty()).take(30)); bests = bests + (e.game to maxOf(best(e.game) ?: 0, e.score))
+            viewModelScope.launch { pour.backup.edit { o ->
+                val tr = o.optJSONObject("train") ?: JSONObject().also { o.put("train", it) }; val m = tr.optJSONObject(e.game.key) ?: JSONObject(); val a = m.optJSONArray("list") ?: JSONArray()
+                val one = JSONObject().put("d", t).put("score", e.score).put("s", JSONArray(s.map { JSONArray(listOf(it.t, it.w)) }))
+                tr.put(e.game.key, m.put("best", maxOf(e.score, if (m.isNull("best")) 0 else m.optInt("best"))).put("list", JSONArray((listOf(one) + (0 until a.length()).map { a.get(it) }).take(30))))
+                val p = o.optJSONObject("practice") ?: JSONObject().also { o.put("practice", it) }; p.put("top", maxOf(lv, p.optInt("top")))
+            } }
+            return
+        }
         viewModelScope.launch { pour.backup.edit { o ->
             val p = o.optJSONObject("practice") ?: JSONObject().also { o.put("practice", it) }; val a = p.optJSONArray(e.game.key) ?: JSONArray()
             p.put(e.game.key, JSONArray((0 until a.length()).map { a.get(it) }.takeLast(99) + JSONArray(listOf(t, e.score)))).put("top", maxOf(lv, p.optInt("top")))
         } }
     }
     fun zero() { engine?.zero() }
-    fun finish() { engine?.finish() }
-    fun again() { play?.let { start(it.game, ghost) } }
-    fun close() { engine = null; play = null; taste = null; sheet = ""; if (pour.brewing) { pour.brewing = false; pour.scale.demoAs(f = null) } }
+    fun again() { play?.let { start(it.game) } }
+    fun close() { engine = null; play = null; taste = null; past = null; sheet = ""; if (pour.brewing) { pour.brewing = false; pour.scale.demoAs(f = null) } }
     override fun onCleared() { if (engine != null) close() }
 
     // ---------- 노트 맞히기 ----------

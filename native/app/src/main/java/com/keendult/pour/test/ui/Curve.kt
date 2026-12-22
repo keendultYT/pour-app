@@ -36,6 +36,8 @@ import com.keendult.pour.test.data.clock
 import androidx.compose.ui.graphics.PathEffect
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.Duo
+import com.keendult.pour.test.scale.Game
+import com.keendult.pour.test.scale.Train
 import com.keendult.pour.test.scale.Ghost
 import com.keendult.pour.test.scale.Sample
 import com.keendult.pour.test.scale.weightAt
@@ -176,5 +178,25 @@ fun Spark(samples: List<Sample>, modifier: Modifier = Modifier) {
             if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
         }
         drawPath(p, col, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+/** 유량 연습 그래프: 점선이 목표, 청록이 내 유량. 세로 눈금은 목표에 쓰는 유량만 */
+@Composable
+fun FlowCurve(game: Game, flow: List<Sample>, modifier: Modifier = Modifier, /** 지금 시각 */ now: Double? = null, /** 구간마다 목표 숫자 */ marks: Boolean = true) {
+    val c = pour; val tm = rememberTextMeasurer(); val st = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = c.sub, fontFeatureSettings = TNUM)
+    Canvas(modifier) {
+        val l = 24.dp.toPx(); val r = 12.dp.toPx(); val top = (if (marks) 14 else 6).dp.toPx(); val b = 20.dp.toPx(); val pw = size.width - l - r; val ph = size.height - top - b
+        if (pw <= 0 || ph <= 0) return@Canvas
+        val long = Train.long(game); val lv = Train.levels(game); val hi = lv.last() + 2
+        fun x(t: Double) = l + (t / long).toFloat().coerceIn(0f, 1f) * pw
+        fun y(v: Double) = top + ph - (v.coerceIn(0.0, hi) / hi).toFloat() * ph
+        lv.forEach { v -> drawLine(c.line, Offset(l, y(v)), Offset(l + pw, y(v)), 1.dp.toPx()); if (marks || v == 0.0 || v == lv.last()) { val a = tm.measure("${Math.round(v)}", st); drawText(a, topLeft = Offset(l - 6.dp.toPx() - a.size.width, y(v) - a.size.height / 2)) } }
+        for (i in 0..4) { val t = long * i / 4; val a = tm.measure(if (i == 4) "${Math.round(t)}초" else "${Math.round(t)}", st); drawText(a, topLeft = Offset((x(t) - a.size.width / 2).coerceAtMost(size.width - a.size.width), size.height - a.size.height)) }
+        val parts = Train.of(game)
+        drawPath(Path().apply { parts.forEachIndexed { i, (a, z, v) -> if (i == 0) moveTo(x(a), y(v)) else lineTo(x(a), y(v)); lineTo(x(z), y(v)) } }, c.sub, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
+        if (flow.size > 1) drawPath(Path().apply { flow.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }, c.flow, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (now != null) drawLine(c.acc, Offset(x(now), top), Offset(x(now), top + ph), 1.5.dp.toPx())
+        if (marks) parts.forEach { (a, z, v) -> if (v > 0) { val on = now != null && now >= a && now < z; val m = tm.measure("${Math.round(v)}", st.copy(fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (on) c.acc else c.txt)); drawText(m, topLeft = Offset(x((a + z) / 2) - m.size.width / 2, y(v) - m.size.height - 3.dp.toPx())) } }
     }
 }

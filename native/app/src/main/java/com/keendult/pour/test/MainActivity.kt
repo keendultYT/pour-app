@@ -267,7 +267,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
         CommunityPanels(cm, records, CmActs({ e -> if (vm.follow(e.record())) { cm.close(); tab = 0; part = 0 } }, vm.scale::say))
         PracticeScreens(pr, records, ::openScale)
-        PracticePanels(pr, records, cm.week?.ranks?.firstOrNull())
+        PracticePanels(pr, scale.link == com.keendult.pour.test.scale.Link.ON, ::openScale)
         ScalePanel(
             picking, if (forCup) mug else scale, if (forCup) emptyMap() else vm.scale.known(), { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect() },
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
