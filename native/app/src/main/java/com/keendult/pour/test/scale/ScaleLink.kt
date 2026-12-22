@@ -252,6 +252,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             has(Gatt.ACAIA_OLD) -> ch(Gatt.ACAIA_OLD, Gatt.ACAIA_OLD_C).let { Triple(Kind.ACAIA, it, it) }
             has(Gatt.FELICITA) -> ch(Gatt.FELICITA, uuid16(0xffe1)).let { Triple(Kind.FELICITA, it, it) }
             has(Gatt.JIMMY) -> Triple(Kind.JIMMY, ch(Gatt.JIMMY, Gatt.JIMMY_N), ch(Gatt.JIMMY, Gatt.JIMMY_W))
+            ch(Gatt.FFF0, uuid16(0xfff4)) != null && (isManta(name) || ch(Gatt.FFF0, uuid16(0x36f5)) == null && ch(Gatt.FFF0, uuid16(0xfff1)) != null) ->
+                Triple(Kind.MANTA, ch(Gatt.FFF0, uuid16(0xfff4)), ch(Gatt.FFF0, uuid16(0xfff1)))
             ch(Gatt.FFF0, uuid16(0xfff4)) != null -> Triple(Kind.DECENT, ch(Gatt.FFF0, uuid16(0xfff4)), ch(Gatt.FFF0, uuid16(0x36f5)))
             has(Gatt.FFF0) -> Triple(Kind.TIMEMORE, ch(Gatt.FFF0, uuid16(0xfff1)), ch(Gatt.FFF0, uuid16(0xfff2)))
             else -> return "지원하지 않는 저울이에요"

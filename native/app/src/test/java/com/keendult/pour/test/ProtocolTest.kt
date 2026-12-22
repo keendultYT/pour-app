@@ -51,6 +51,15 @@ class ProtocolTest {
         for (k in Kind.entries) for (n in 0..4) Protocol.parse(k, ByteArray(n))   // 짧은 신호에 죽지 않음
     }
 
+    /** 공개된 규격의 예: 01 02 00 80 00 03 E8 = +100.0g */
+    @Test fun mantaBrew() {
+        assertEquals(100.0, w(Kind.MANTA, "01 02 00 80 00 03 e8")!!, 1e-9)
+        assertEquals(-100.0, w(Kind.MANTA, "01 02 00 90 00 03 e8")!!, 1e-9)
+        assertNull(w(Kind.MANTA, "03 ce 00 80 00 03 e8"))
+        assertArrayEquals(hex("02"), Protocol.tare(Kind.MANTA, "MantaBrew")[0])
+        assertTrue(looksLikeScale("WeighMaster", emptyList())); assertTrue(looksLikeScale("MantaBrew ECS-02", emptyList()))
+    }
+
     /** 웹이 실제로 보내는 바이트: DF DF 03 00 00 C1 */
     @Test fun commandsMatchWeb() {
         assertArrayEquals(hex("df df 03 00 00 c1"), Protocol.difluidCmd(3, 0))

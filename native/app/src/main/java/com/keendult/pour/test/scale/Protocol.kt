@@ -5,7 +5,7 @@ import kotlin.math.abs
 import kotlin.math.pow
 
 /** 저울 규격 (pour-guide index.html의 PARSE·scaleTare와 같은 규칙. 고치면 양쪽을 같이) */
-enum class Kind { TIMEMORE, BOOKOO, DIFLUID, ACAIA, FELICITA, DECENT, JIMMY }
+enum class Kind { TIMEMORE, BOOKOO, DIFLUID, ACAIA, FELICITA, DECENT, JIMMY, MANTA }
 
 fun uuid16(v: Int): UUID = UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(v))
 
@@ -32,7 +32,14 @@ val NAME_PREFIX = listOf(
 )
 
 fun looksLikeScale(name: String?, services: Collection<UUID>): Boolean =
-    services.any { it in Gatt.SERVICES } || name != null && NAME_PREFIX.any { name.lowercase().startsWith(it) }
+    services.any { it in Gatt.SERVICES } || name != null && (isManta(name) || NAME_PREFIX.any { name.lowercase().startsWith(it) })
+
+/** 만타브루 웨이마스터(ECS-02). 디센트와 통로 번호(FFF0·FFF4)가 같아 이름으로 먼저 가름 */
+fun isManta(name: String?) = name.orEmpty().lowercase().let { "weighmaster" in it || "mantabrew" in it }
+
+/** 지원 저울 보기: 실제로 써 본 것 · 규격대로 넣었지만 아직 못 써 본 것 */
+val TRIED = listOf("타임모어 닷", "타임모어 베이직 3 링크", "부쿠", "DiFluid Microbalance", "히로이아 지미", "펠리시타 아크")
+val UNTRIED = listOf("만타브루 웨이마스터", "아카이아 (루나 · 펄 · 픽시스)", "디센트", "유레카 프리시사", "바리아 AKU")
 
 fun scaleLabel(name: String?, kind: Kind): String {
     val n = name.orEmpty().lowercase()
@@ -43,6 +50,7 @@ fun scaleLabel(name: String?, kind: Kind): String {
         Kind.FELICITA -> "Felicita"
         Kind.DECENT -> "Decent"
         Kind.JIMMY -> "Jimmy"
+        Kind.MANTA -> "MantaBrew"
         Kind.TIMEMORE -> when {
             "precisa" in n || "cfs" in n -> "Eureka"
             "aku" in n || "varia" in n -> "Varia"
@@ -70,6 +78,7 @@ object Protocol {
             Kind.FELICITA -> felicita(d)
             Kind.DECENT -> if (d.size >= 4 && d.u(0) == 0x03 && (d.u(1) == 0xCE || d.u(1) == 0xCA)) Reading(d.i16be(2) / 10.0) else Reading()
             Kind.JIMMY -> jimmy(d)
+            Kind.MANTA -> manta(d)
         }
         return if (r.weight != null && abs(r.weight) >= 10000) r.copy(weight = null) else r
     }
@@ -159,6 +168,13 @@ object Protocol {
         return Reading(if (d.u(0) > 0x08) w / 1000.0 * 28.3495 else w / 10.0)
     }
 
+    /** 01 02 00 [상태: 0x10 = 마이너스] [무게 24비트, 0.1g] */
+    private fun manta(d: ByteArray): Reading {
+        if (d.size < 7 || d.u(0) != 0x01 || d.u(1) != 0x02) return Reading()
+        val w = ((d.u(4) shl 16) or (d.u(5) shl 8) or d.u(6)) / 10.0
+        return Reading(if (d.u(3) and 0x10 != 0) -w else w)
+    }
+
     // ---------- 보내는 명령 ----------
     private fun crc16(b: ByteArray): Int {
         var c = 0xFFFF
@@ -191,6 +207,7 @@ object Protocol {
         Kind.ACAIA -> listOf(acaiaCmd(4, 0))
         Kind.FELICITA -> listOf(bytes(0x54))
         Kind.JIMMY -> bytes(0x07, 0x00).let { listOf(it, it) }
+        Kind.MANTA -> listOf(bytes(0x02), bytes(0x05, 0x00))   // 영점 · 짧은 소리
         Kind.DECENT -> emptyList()
     }
 
