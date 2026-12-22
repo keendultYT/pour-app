@@ -19,6 +19,8 @@ class PourApp : Application() {
     val mug by lazy { com.keendult.pour.test.scale.CupReader(cup) }
     /** 커뮤니티 서버. 시험에서는 가짜로 바꿈 */
     var net: com.keendult.pour.test.data.Net = com.keendult.pour.test.data.HttpNet()
+    /** 라벨 프린터 블루투스. 시험에서는 가짜로 바꿈 */
+    var radio: com.keendult.pour.test.label.Radio = com.keendult.pour.test.label.BleRadio(this)
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
     val records by lazy { Records(this) }

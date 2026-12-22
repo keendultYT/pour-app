@@ -108,6 +108,8 @@ class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
 
 sealed interface Sheet {
     data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet
+    /** 라벨 인쇄 */
+    data class Print(val label: Label) : Sheet
     data class Label(val bean: String, val nos: List<Int>, val at: Int = 0, val tall: Boolean, val real: Boolean = true, val qr: Boolean = true, val all: Boolean = true, val record: String? = null) : Sheet
     data class BeanForm(val draft: BeanDraft) : Sheet
     data object AddWater : Sheet
@@ -222,7 +224,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
         engine = null; portion = null; pour.portioning = false; pour.scale.demoAs(f = null); showPart(1)
         if (p != null && e.bags.isNotEmpty()) { say("${e.bags.size}봉 기록했어요"); labels(p.bean, e.bags.map { it.no }) }
     }
-    override fun onCleared() { if (engine != null) { pour.portioning = false; pour.scale.demoAs(f = null) } }
+    override fun onCleared() { desk.close(); if (engine != null) { pour.portioning = false; pour.scale.demoAs(f = null) } }
 
     fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 봉지를 뺐어요" else "${no}번 봉지를 되살렸어요") }
     fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }
@@ -235,6 +237,17 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     /** 이 원두로 내린 기록, 평가 좋은 것부터 */
     fun bestFor(id: String) = pour.records.list.value.filter { it.beanId == id && !it.fromBook }.sortedWith(compareByDescending<com.keendult.pour.test.data.Record> { it.rating }.thenByDescending { it.date }).take(20)
 
+    /** 님봇 인쇄 */
+    val desk by lazy { com.keendult.pour.test.label.Desk(pour.radio, pour.getSharedPreferences("printer", Context.MODE_PRIVATE), viewModelScope, ::say) }
+    /** 뽑거나 저장할 봉지 */
+    fun packs(l: Sheet.Label) = shelf.bean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty().let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
+    fun printLabels(l: Sheet.Label) {
+        val ps = packs(l); val dpi = desk.printer?.model?.dpi ?: return; val h = if (desk.narrow) desk.slim else 0
+        val specs = ps.map { spec(l, it)?.copy(slim = h) }   // 뽑는 동안 기록이 바뀌어도 처음 것으로
+        desk.print(ps.size) { i -> specs[i]?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it, dpi) } } } }
+    }
+    suspend fun drawSlim(l: Sheet.Label, x: Pack, h: Int): Bitmap? = spec(l, x)?.copy(slim = h)?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it) } } }
+
     fun spec(l: Sheet.Label, x: Pack): LabelSpec? {
         val b = shelf.bean(l.bean) ?: return null
         val g = if (l.real) x.g else x.t
@@ -244,7 +257,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun each(l: Sheet.Label, f: suspend (String, Bitmap) -> Unit): Int {
         val b = shelf.bean(l.bean) ?: return 0
-        val ps = l.nos.mapNotNull { n -> b.packs.find { it.no == n } }.let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
+        val ps = packs(l)
         for (x in ps) draw(l, x)?.let { f("pour-label-${if (l.tall) "50x80" else "50x30"}-${md(x.at).replace("/", "-")}-${b.id}-${x.no}.png", it) }
         return ps.size
     }

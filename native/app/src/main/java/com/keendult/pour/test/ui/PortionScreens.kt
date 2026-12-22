@@ -310,8 +310,8 @@ fun LabelPanel(vm: ShelfViewModel, l: Sheet.Label, b: Bean) {
         Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { set(l.copy(qr = it)) })
         Note(if (ice) "봉지마다 다른 번호예요. 추출을 저장할 때 원두 고르기에서 찍으면 이 봉지가 골라져요." else "찍으면 누구나 이 기록을 볼 수 있어요.")
     }
-    if (packs.size > 1) { Label("저장할 라벨"); Chips(listOf(true to "모두 ${packs.size}장", false to "보이는 1장"), l.all, { set(l.copy(all = it)) }) }
+    if (packs.size > 1) { Label("뽑을 라벨"); Chips(listOf(true to "모두 ${packs.size}장", false to "보이는 1장"), l.all, { set(l.copy(all = it)) }) }
     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); MainButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.6f))
+        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); LineButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.35f)); MainButton("인쇄", { vm.sheet = Sheet.Print(l) }, Modifier.weight(1.35f))
     }
 }

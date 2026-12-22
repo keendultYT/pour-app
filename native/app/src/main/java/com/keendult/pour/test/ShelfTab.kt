@@ -106,6 +106,7 @@ fun ShelfPanels(vm: ShelfViewModel, brewing: () -> Boolean, buzz: () -> Unit) {
         when (val x = kept[0] as? Sheet) {
             is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
             is Sheet.Label -> beans.find { it.id == x.bean }?.let { LabelPanel(vm, x, it) }
+            is Sheet.Print -> com.keendult.pour.test.ui.PrintPanel(vm, x.label)
             is Sheet.BeanForm -> BeanFormPanel(vm, x.draft)
             Sheet.AddWater -> AddWaterPanel(vm)
             is Sheet.WaterForm -> WaterFormPanel(vm, x.draft, waters)

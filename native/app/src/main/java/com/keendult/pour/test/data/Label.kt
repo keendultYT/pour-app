@@ -18,7 +18,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** 라벨 한 장에 들어갈 것. grams: 라벨에 적을 무게 글 */
-data class LabelSpec(val bean: Bean, val pack: Pack, val grams: String, val tall: Boolean, val qr: Boolean, val record: Record? = null, val message: String = "")
+data class LabelSpec(val bean: Bean, val pack: Pack, val grams: String, val tall: Boolean, val qr: Boolean, val record: Record? = null, val message: String = "", /** 좁은 프린터용 작은 라벨의 높이: 15(폭 50) · 12(폭 40) · 0이면 보통 */ val slim: Int = 0)
 
 /**
  * 봉지 라벨: mm로 그려 300dpi 흑백 (님봇 B21 Pro용 50×30 · 50×80, 웹 LB와 같은 배치).
@@ -29,14 +29,16 @@ class LabelPrinter(ctx: Context) {
         val f = Font.Builder(ctx.resources, R.font.pretendard).setFontVariationSettings("'wght' $w").setWeight(w).build()
         Typeface.CustomFallbackBuilder(FontFamily.Builder(f).build()).build()
     }
-    private val k = 300 / 25.4f
+    private var k = 300 / 25.4f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private lateinit var c: Canvas
 
-    fun draw(s: LabelSpec): Bitmap {
-        val b = Bitmap.createBitmap((50 * k).roundToInt(), ((if (s.tall) 80 else 30) * k).roundToInt(), Bitmap.Config.ARGB_8888)
+    fun draw(s: LabelSpec, dpi: Int = 300): Bitmap {
+        k = dpi / 25.4f
+        val w = if (s.slim == 12) 40 else 50; val h = if (s.slim > 0) s.slim else if (s.tall) 80 else 30
+        val b = Bitmap.createBitmap((w * k).roundToInt(), (h * k).roundToInt(), Bitmap.Config.ARGB_8888)
         c = Canvas(b).apply { drawColor(Color.WHITE) }
-        if (s.tall) tall(s) else small(s)
+        if (s.slim > 0) slim(s, w.toFloat(), h.toFloat()) else if (s.tall) tall(s) else small(s)
         // 열전사는 흑백 점이라 회색을 없앰
         val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
         for (i in px.indices) px[i] = if (Color.red(px[i]) < 150) Color.BLACK else Color.WHITE
@@ -101,6 +103,17 @@ class LabelPrinter(ctx: Context) {
     private fun until(b: Bean) = b.roast?.let { md((it + b.peak * DAY).toLong()) + "까지" }.orEmpty()
     private fun roasted(b: Bean) = b.roast?.let(::md).orEmpty()
     private fun agedAt(b: Bean, x: Pack) = if (b.roast == null) "" else "${x.age}일째"
+
+    /** 좁은 프린터: 이름 두 줄 · 무게 · 날짜와 번호 · QR만. 15mm 라벨도 가운데 12mm만 찍힘 */
+    private fun slim(o: LabelSpec, w: Float, h: Float) {
+        val x = o.pack; val ice = x.k == "f"; val big = h > 13; val m = if (big) 1.9f else 1.2f; val z = if (big) 9.6f else 9.2f
+        val q = ice && o.qr; val r = if (q) w - z - m - 1.2f else w - m
+        name(o.bean.label, m, if (big) 4.8f else 3.8f, r - m, if (big) 4f else 3.6f, if (big) 3.2f else 2.9f, if (big) 2.7f else 2.5f)
+        val y = if (big) 12.7f else 10.6f
+        val g = tx(o.grams + "g", m, y, if (big) 3.5f else 3.1f, 700)
+        tx(if (ice) "${md(x.at)} 얼림 · ${x.no}번" else "${md(x.at)} 담음", m + g + 1.4f, y, if (big) 2.4f else 2.2f, 600, mx = r - m - g - 1.4f, lo = 1.7f)
+        if (q) qr(packQr(o.bean, x), w - z - m, (h - z) / 2, z)
+    }
 
     private fun small(o: LabelSpec) {
         val b = o.bean; val x = o.pack; val ice = x.k == "f"; val q = ice && o.qr; val r = if (q) 33.5f else 47.5f

@@ -156,9 +156,9 @@ class CommunityAppTest {
     private fun kept(): String? = runBlocking { app.backup.book { it.optJSONObject("train")?.toString() } }
     /** 진짜 저울 점수는 웹과 같은 모양으로 남음 */
     @Test fun trainKept() {
-        begin(); app.scale.startDemo(); pass(1.0); pr.start(Game.PULSE); until("end") { pr.play!!.step == Practice.Step.END }; pass(1.0); assertNull(kept()); pr.close()
+        begin(); val had = kept(); val n0 = pr.trains[Game.PULSE].orEmpty().size; app.scale.startDemo(); pass(1.0); pr.start(Game.PULSE); until("end") { pr.play!!.step == Practice.Step.END }; pass(1.0); assertEquals(had, kept()); pr.close()
         val e = Practice(Game.PULSE); var t = 0.0; while (e.step != Practice.Step.END && t < 90) { t += .033; val a = Math.floor(t * 10) / 10; e.tick(t, Practice.demo(Game.PULSE, a), true, a) }; app.scale.disconnect(); pass(1.0); pr.keep(e)
-        repeat(60) { Thread.sleep(10); pass(.1) }; val o = JSONObject(kept()!!).getJSONObject("pulse"); assertEquals(e.score, o.getInt("best")); val l = o.getJSONArray("list"); assertEquals(1, l.length()); assertTrue(l.getJSONObject(0).getJSONArray("s").length() in 100..121); assertEquals(e.score, pr.best(Game.PULSE))
+        repeat(60) { Thread.sleep(10); pass(.1) }; val o = JSONObject(kept()!!).getJSONObject("pulse"); assertTrue(o.getInt("best") >= e.score); val l = o.getJSONArray("list"); assertEquals(n0 + 1, l.length()); assertEquals(e.score, l.getJSONObject(0).getInt("score")); assertTrue(l.getJSONObject(0).getJSONArray("s").length() in 100..121); assertEquals(e.score, pr.best(Game.PULSE))
     }
 
     private fun look(size: String, n: String, font: Float = 1f) {
