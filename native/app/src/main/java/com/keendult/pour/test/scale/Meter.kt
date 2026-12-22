@@ -35,13 +35,56 @@ fun flows(s: List<Sample>): List<Double> = s.mapIndexed { i, p ->
 }
 
 /**
+ * 지금 유량(g/s). 저울이 보낸 신호마다 한 점씩 넣고 최근 구간의 기울기를 구함.
+ * 붓는 동안은 0.7초만 봐서 빨리 따라가고, 무게가 도로 줄면(드리퍼 흔들기) 1.4초를 봐서 덜 튐.
+ */
+class Flow {
+    var value = 0.0; private set
+    /** 화면 숫자: 0.25초마다, 크게 바뀔 때만 바로. 제자리에서 깜빡이지 않게 */
+    var shown = 0.0; private set
+    /** 거르지 않은 기울기 */
+    var slope = 0.0; private set
+    private val pts = ArrayDeque<Sample>()
+    private var shownAt = -1.0
+
+    fun clear() { pts.clear(); value = 0.0; shown = 0.0; slope = 0.0; shownAt = -1.0 }
+
+    /** [at] = 이 무게를 받은 시각 */
+    fun tick(now: Double, dt: Double, at: Double, w: Double) {
+        val last = pts.lastOrNull()?.t ?: -9.0
+        if (at > last) pts.addLast(Sample(at, w))
+        else if (now - last > 0.3) pts.addLast(Sample(now, w))   // 무게가 그대로면 신호를 안 보내는 저울
+        while (pts.size > 3 && now - pts.first().t > 1.4) pts.removeFirst()
+        var top = -1e9
+        var back = 0.0
+        for (p in pts) { top = max(top, p.w); back = max(back, top - p.w) }
+        val from = now - if (back > 1) 1.4 else 0.7
+        slope = fit(pts.dropWhile { it.t < from })
+        value += ((if (abs(slope) > 25) 0.0 else slope) - value) * (1 - exp(-dt / 0.1))
+        val gap = abs(value - shown)
+        if (now - shownAt >= 0.25 && gap >= 0.1 || gap >= 0.8 || value < 0.05 && now - shownAt >= 0.25) { shown = value; shownAt = now }
+    }
+
+    private fun fit(q: List<Sample>): Double {
+        val n = q.size
+        if (n < 3 || q.last().t - q.first().t < 0.15) return 0.0
+        val y = List(n) { i -> if (i == 0 || i == n - 1) q[i].w else median(listOf(q[i - 1].w, q[i].w, q[i + 1].w)) }
+        val mt = q.sumOf { it.t } / n
+        val my = y.sum() / n
+        return q.indices.sumOf { (q[it].t - mt) * (y[it] - my) } / q.sumOf { (it.t - mt) * (it.t - mt) }
+    }
+}
+
+/**
  * 레시피 없이 재기 (웹 저울 화면 SC와 같은 규칙). 시간은 밖에서 초로 넣어 줌 → 기기 없이 시험할 수 있음.
  * [tick]을 0.03초쯤마다 부름.
  */
 class Meter {
     var autoStart = false
     var weight = 0.0; private set
-    var flow = 0.0; private set
+    private val rate = Flow()
+    val flow get() = rate.value
+    val flowShown get() = rate.shown
     var running = false; private set
     var autoDose: Double? = null; private set
     var finished: Finished? = null; private set
@@ -56,7 +99,6 @@ class Meter {
     private var lastSample = -1.0
     private var peak = 0.0
     private val med = ArrayDeque<Sample>()
-    private val fl = ArrayDeque<Sample>()
     private val dose = ArrayDeque<Sample>()
     private val seg = ArrayList<Double>()
 
@@ -68,19 +110,17 @@ class Meter {
     val idle get() = !running && acc == 0.0
 
     /** 이번에 이어서 재기로 돌아갔으면 true */
-    fun tick(now: Double, raw: Double, connected: Boolean): Boolean {
+    fun tick(now: Double, raw: Double, connected: Boolean, at: Double = now): Boolean {
         val dt = (now - lastTick).coerceIn(0.0, 0.5); lastTick = now
-        if (!connected) { med.clear(); fl.clear(); dose.clear(); flow = 0.0; weight = 0.0; wasConnected = false; return false }
+        if (!connected) { med.clear(); rate.clear(); dose.clear(); weight = 0.0; wasConnected = false; return false }
         val w = raw - offset
         weight = w
         if (idle) trackDose(now, w)
         med.addLast(Sample(now, w))
         while (med.size > 1 && now - med.first().t > 0.6) med.removeFirst()
         val wm = median(med.map { it.w })
-        fl.addLast(Sample(now, wm))
-        while (fl.size > 2 && now - fl[1].t >= 0.8) fl.removeFirst()
-        val span = now - fl.first().t
-        val f = if (span > 0.15) (wm - fl.first().w) / span else 0.0
+        rate.tick(now, dt, at, w)
+        val f = rate.slope
         val jump = abs(f) > 25
         var resumed = false
         if (running) {
@@ -88,7 +128,6 @@ class Meter {
             if (t - lastSample >= 0.2) { samples.add(Sample(t, max(0.0, w))); lastSample = t }
             checkEnd(now, wm)
         } else if (auto != null) resumed = checkUndo(now, wm)
-        flow += ((if (jump) 0.0 else f) - flow) * (1 - exp(-dt / 0.103))
         if (!wasConnected || jump) arm = w
         else if (idle && autoStart && w - arm > 1 && f > 0.2) start(now)
         wasConnected = true
@@ -109,7 +148,7 @@ class Meter {
 
     fun tare(raw: Double, sentToScale: Boolean) {
         offset = if (sentToScale) 0.0 else raw
-        arm = 0.0; fl.clear(); med.clear(); flow = 0.0
+        arm = 0.0; rate.clear(); med.clear()
     }
 
     fun clear() {

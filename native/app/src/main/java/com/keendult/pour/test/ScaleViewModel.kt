@@ -58,14 +58,14 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val t = now()
         // 신호가 끊긴 동안은 마지막 무게로 끝을 판단하지 않음 (타이머는 실제 시간이라 계속 감)
         val live = scale.live
-        if (meter.tick(t, scale.raw, live)) scale.say("이어서 재요")
+        if (meter.tick(t, scale.raw, live, scale.rawAt)) scale.say("이어서 재요")
         publish(t, live)
     }
 
     private fun publish(t: Double = now(), live: Boolean = scale.live) {
         val s = if (ui.samples.size == meter.samples.size) ui.samples else meter.samples.toList()
         ui = ScaleUi(
-            scale.isConnected, meter.weight, meter.flow, meter.time(t), meter.running, meter.idle,
+            scale.isConnected, meter.weight, meter.flowShown, meter.time(t), meter.running, meter.idle,
             meter.autoStart, scale.isConnected && !live && meter.running, s, meter.finished,
         )
     }

@@ -58,6 +58,8 @@ class ScaleLink(private val ctx: Context) {
 
     /** 가장 최근 무게(g). 화면은 [state] 대신 이걸 자주 읽음 */
     var raw = 0.0; private set
+    /** 마지막 무게를 받은 시각(초) */
+    val rawAt get() = gotAt / 1000.0
     private var gotAt = 0L
     private var gotCount = 0
 
