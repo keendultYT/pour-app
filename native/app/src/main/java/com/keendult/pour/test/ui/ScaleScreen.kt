@@ -150,7 +150,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
             else -> {
                 // 작은 폰에서는 곡선 자리를 남기고 원을 줄임. 대기 중에는 자동 시작, 재는 중에는 그 자리까지 곡선이 씀
                 val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + (if (ui.guide != null) 64.dp else 16.dp) + if (ui.dual != null) 20.dp else 0.dp
-                val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(180.dp, h - 400.dp - more)).coerceAtMost(460.dp)
+                val dial = min(min(w - pad * 2 - 24.dp, h * .35f), maxOf(180.dp, h - 400.dp - more)).coerceAtMost(460.dp)
                 val names = h >= 600.dp // 낮은 폰은 버튼 이름을 빼고 곡선 자리를 남김
                 val room = h - dial - more - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
                 val fits = room >= if (ui.idle) 0.dp else 95.dp * den.fontScale

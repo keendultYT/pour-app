@@ -110,7 +110,7 @@ fun AgeBar(b: Bean, modifier: Modifier = Modifier) {
 fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pack: Int = 0) {
     val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size
     Surface(
-        onClick, modifier.fillMaxWidth().alpha(if (st == St.DONE) .6f else 1f), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
+        onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
         border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
     ) {
         Row(Modifier.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

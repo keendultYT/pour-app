@@ -84,7 +84,7 @@ fun Field(
     if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value, { v -> val x = if (number) v.filter { it.isDigit() || it == '.' || it == ',' }.take(7) else v.take(max); onChange(x) },
                 Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } },

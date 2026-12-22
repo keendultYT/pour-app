@@ -129,14 +129,16 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
     fun search() { if (vm.scale.bluetoothOn) (if (forCup) cup else vm.scale).startPicking() else turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (allowed()) search() else vm.scale.say("저울을 찾으려면 근처 기기 권한이 필요해요 · 폰 설정에서 켤 수 있어요")
+        if (allowed() && !picking) vm.scale.wake() else if (allowed()) search() else if (picking) vm.scale.say("저울을 찾으려면 근처 기기 권한이 필요해요 · 폰 설정에서 켤 수 있어요")
     }
     fun addCup() { if (scale.demo) { cup.startDemo(); return }; forCup = true; picking = true; if (allowed()) search() else ask.launch(BLE_PERMS) }
     fun openScale() { forCup = false; picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } }
     LifecycleStartEffect(Unit) {
         vm.visible = true
-        if (allowed()) vm.scale.autoConnect()
-        onStopOrDispose { vm.visible = false; if (!picking && scale.link == Link.OFF) vm.scale.stopScan() }
+        vm.scale.active = true
+        if (allowed()) vm.scale.wake()
+        else ctx.getSharedPreferences("scale", 0).let { p -> if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) } } // 처음 한 번만 물음
+        onStopOrDispose { vm.visible = false; vm.scale.rest() }
     }
 
     fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r, r?.let(rc.book::band))) { rc.sheet = null; tab = 0; history = false } }
@@ -196,7 +198,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             }
         }
         ScalePanel(
-            picking, if (forCup) mug else scale, if (forCup) emptyMap() else vm.scale.known(), { picking = false; vm.scale.stopPicking(); cup.stopPicking() },
+            picking, if (forCup) mug else scale, if (forCup) emptyMap() else vm.scale.known(), { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect() },
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
             forCup, CupActs(::addCup, { picking = false; vm.checking = true }, cup::disconnect), vm.bookFirst, vm::startWithBook,
         )

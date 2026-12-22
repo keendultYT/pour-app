@@ -100,7 +100,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         prefs.all.filterKeys { it.startsWith("dev:") }.map { it.key.substring(4) to (it.value as? String).orEmpty() }.toMap()
 
     fun forget(address: String) {
-        prefs.edit { remove("dev:$address") }
+        prefs.edit { remove("dev:$address"); putBoolean("no:$address", true) } // 지운 저울에는 저절로 다시 붙지 않음
         if (target == address) disconnect()
         seen[address]?.let { seen[address] = it.copy(known = false) }
         publish()
@@ -119,10 +119,27 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         val isKnown = addr in known || cup && prefs.contains("cup:$addr")
         if (addr == other?.address) return
         if (!isKnown && !looksLikeScale(name, r.scanRecord?.serviceUuids?.map { it.uuid }.orEmpty())) return
-        if (!picking) { if (isKnown && _state.value.link == Link.OFF) connect(addr, name.orEmpty(), quiet = true); return }
+        if (!picking) {
+            if (_state.value.link != Link.OFF) return
+            if (isKnown) { connect(addr, name.orEmpty(), quiet = true); return }
+            // 처음 보는 저울: 이름이 저울인 것만 모아 두고, 기억한 저울이 안 보이면 가장 가까운(신호가 센) 것에 붙음
+            if (cup || addr in skip || prefs.contains("no:$addr") || !looksLikeScale(name, emptyList())) return
+            near[addr] = Found(addr, name.orEmpty(), r.rssi, false)
+            if (nearest?.isActive != true) nearest = scope.launch {
+                delay(NEAR_MS); val best = near.values.maxByOrNull { it.rssi }; near.clear()
+                if (best != null && !picking && searching() && _state.value.link == Link.OFF) connect(best.address, best.name, quiet = true)
+            }
+            return
+        }
         seen[addr] = Found(addr, name?.ifEmpty { null } ?: addr, r.rssi, isKnown)
         publish()
     }
+
+    private val near = LinkedHashMap<String, Found>()
+    private var nearest: Job? = null
+    /** 저절로 붙으려다 안 된 처음 보는 저울. 앱을 다시 열 때까지 건너뜀 */
+    private val skip = HashSet<String>()
+    private fun searching() = scanStop != null
 
     private fun publish() = _state.update { it.copy(found = seen.values.toList()) }
 
@@ -135,21 +152,29 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     fun stopPicking() { picking = false; stopScan() }
 
-    /** 기억한 저울이 켜져 있으면 저절로 연결 */
+    /** 저울이 켜져 있으면 저절로 연결. 기억한 저울이 먼저, 없으면 처음 보는 저울도 (2026-12-22 사용자) */
+    /** 앱이 화면에 보이는 동안. 이때는 저울이 켜질 때까지 계속 찾음 */
+    var active = false
+    /** 처음 1분은 빠르게, 그 뒤로는 배터리를 아끼며 찾음 */
+    private var calm = false
+    fun wake() { active = true; byUser = false; skip.clear(); calm = false; autoConnect() }
+    /** 화면에서 내려가면 찾기를 멈춤 (연결된 저울은 그대로) */
+    fun rest() { active = false; if (!picking) stopScan() }
+
     fun autoConnect() {
-        if (cup || picking || _state.value.demo || _state.value.link != Link.OFF || known().isEmpty() || !bluetoothOn) return
+        if (cup || byUser || picking || _state.value.demo || _state.value.link != Link.OFF || !bluetoothOn) return
         startScan(60_000)
     }
 
     private fun startScan(ms: Long) {
         val s = adapter?.bluetoothLeScanner ?: return
         if (scanStop == null) {
-            val set = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+            val set = ScanSettings.Builder().setScanMode(if (calm && !picking) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY).build()
             try { s.startScan(null, set, scanCb) } catch (_: Exception) { say("블루투스를 켜 주세요"); return }
         }
         scanStop?.cancel()
         _state.update { it.copy(searching = true) }
-        scanStop = scope.launch { delay(ms); scanStop = null; stopScan() }
+        scanStop = scope.launch { delay(ms); scanStop = null; val more = active && !picking; stopScan(); if (more) { calm = true; autoConnect() } }
     }
 
     fun stopScan() {
@@ -178,12 +203,15 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
                 if (open(address)) { ok = true; break }
                 closeGatt()
             }
-            if (!ok) { fail(if (quiet) null else "연결하지 못했어요 · 저울이 켜져 있는지 봐 주세요"); return@launch }
+            if (!ok && quiet) { if (address !in known()) skip += address; fail(null); delay(3000); autoConnect(); return@launch } // 저절로 붙다가 놓치면 다시 찾음
+            if (!ok) { fail("연결하지 못했어요 · 저울이 켜져 있는지 봐 주세요"); return@launch }
             val err = setup(name)
+            if (err != null && quiet && address !in known()) { skip += address; fail(null); delay(1000); autoConnect(); return@launch }
             if (err != null) { fail(err); return@launch }
-            prefs.edit { putString(if (cup) "cup:$address" else "dev:$address", name) }
+            val first = quiet && address !in known()
+            prefs.edit { putString(if (cup) "cup:$address" else "dev:$address", name); remove("no:$address") }
             _state.update { it.copy(link = Link.ON, label = scaleLabel(name, kind!!)) }
-            if (cup) say("컵 저울 ${_state.value.label} 연결됨")
+            if (cup) say("컵 저울 ${_state.value.label} 연결됨") else if (first) say("$name 연결됨 · 다른 저울이면 오른쪽 위를 눌러 바꿔요")
             keepTalking()
         }
     }
@@ -437,6 +465,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     companion object {
         private val CCCD: UUID = uuid16(0x2902)
+        /** 처음 보는 저울에 붙기 전에 기억한 저울을 기다리는 시간 */
+        private const val NEAR_MS = 2500L
         private val STREAMING = setOf(Kind.BOOKOO, Kind.DIFLUID, Kind.TIMEMORE)
 
         /** 체험용 무게: 4초 뒤부터 다섯 번 나눠 250g을 붓고, 다 빠지면 드리퍼를 듦. 그다음 처음부터 */

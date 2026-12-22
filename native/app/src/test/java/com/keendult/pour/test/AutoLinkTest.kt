@@ -1,0 +1,75 @@
+package com.keendult.pour.test
+
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanResult
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.keendult.pour.test.scale.Link
+import com.keendult.pour.test.scale.ScaleLink
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+/** 기억한 저울을 저절로 찾는 일이 도중에 멈추지 않음 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = PourApp::class)
+class AutoLinkTest {
+    private val ctx = ApplicationProvider.getApplicationContext<Context>()
+    private val adapter = ctx.getSystemService(BluetoothManager::class.java).adapter
+    private val mac = "AA:BB:CC:DD:EE:01"
+    private fun pass(s: Long) = ShadowLooper.idleMainLooper(s, TimeUnit.SECONDS)
+    private fun link(): ScaleLink {
+        shadowOf(adapter).setEnabled(true)
+        ctx.getSharedPreferences("scale", 0).edit().clear().putString("dev:$mac", "BOOKOO_SC").commit()
+        return ScaleLink(ctx)
+    }
+
+    @Test fun keepsLookingWhileOpen() {
+        val l = link(); l.wake(); pass(1); assertTrue(l.state.value.searching)
+        pass(200); assertTrue("60초 뒤에도", l.state.value.searching)
+        l.rest(); pass(1); assertFalse("화면에서 내려가면 멈춤", l.state.value.searching); pass(200); assertFalse(l.state.value.searching)
+        l.wake(); pass(1); assertTrue(l.state.value.searching)
+    }
+
+    @Test fun looksAgainAfterMiss() {
+        val l = link(); l.wake(); pass(1)
+        @Suppress("DEPRECATION") val r = ScanResult(adapter.getRemoteDevice(mac), null, -50, 0L)
+        shadowOf(adapter.bluetoothLeScanner).scanCallbacks.first().onScanResult(1, r); pass(1)
+        assertEquals(Link.CONNECTING, l.state.value.link)
+        pass(60); assertEquals(Link.OFF, l.state.value.link); assertTrue("한 번 놓쳐도 다시 찾음", l.state.value.searching)
+    }
+
+    @Test fun staysOffWhenUserTurnsItOff() { val l = link(); l.wake(); l.rest(); l.wake(); l.disconnect(); l.stopScan(); l.autoConnect(); pass(5); assertFalse(l.state.value.searching) }
+
+    private fun saw(l: ScaleLink, mac: String, name: String, rssi: Int) {
+        shadowOf(adapter.getRemoteDevice(mac)).setName(name)
+        @Suppress("DEPRECATION") shadowOf(adapter.bluetoothLeScanner).scanCallbacks.first().onScanResult(1, ScanResult(adapter.getRemoteDevice(mac), null, rssi, 0L)); pass(0)
+    }
+    private fun fresh() = link().also { ctx.getSharedPreferences("scale", 0).edit().clear().commit() }
+
+    /** 등록한 적 없는 저울에도 저절로 붙음: 가장 가까운 것 */
+    @Test fun joinsUnknownNearest() {
+        val l = fresh(); l.wake(); pass(1)
+        saw(l, "AA:BB:CC:DD:EE:02", "TIMEMORE_Dot", -80); saw(l, "AA:BB:CC:DD:EE:03", "BOOKOO_SC 368121", -45); saw(l, "AA:BB:CC:DD:EE:04", "Galaxy Watch4", -20)
+        assertEquals(Link.OFF, l.state.value.link); pass(3)
+        assertEquals(Link.CONNECTING, l.state.value.link); assertEquals("BOOKOO_SC 368121", l.state.value.label)
+    }
+
+    @Test fun rememberedComesFirst() {
+        val l = link(); l.wake(); pass(1)
+        saw(l, "AA:BB:CC:DD:EE:02", "TIMEMORE_Dot", -30); saw(l, mac, "BOOKOO_SC", -80)
+        assertEquals("BOOKOO_SC", l.state.value.label); pass(3); assertEquals("BOOKOO_SC", l.state.value.label)
+    }
+
+    @Test fun forgottenIsLeftAlone() {
+        val l = link(); l.forget(mac); l.wake(); pass(1); saw(l, mac, "BOOKOO_SC", -40); pass(5)
+        assertEquals(Link.OFF, l.state.value.link)
+    }
+}

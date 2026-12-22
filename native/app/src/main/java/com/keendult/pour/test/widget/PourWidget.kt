@@ -64,7 +64,7 @@ class PourWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 private val txt = ColorProvider(Color(0xFF0A0C0F), Color(0xFFEEF1F5))
-private val sub = ColorProvider(Color(0xFF4A5260), Color(0xFFA3ADBB))
+private val sub = ColorProvider(Color(0xFF2B323C), Color(0xFFC6CED9))
 private val ink = ColorProvider(Color(0xFF14171C), Color(0xFF14171C))
 
 @Composable

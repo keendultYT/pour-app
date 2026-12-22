@@ -269,7 +269,7 @@ fun StepList(cards: List<Card>, at: Pair<Int, String>, modifier: Modifier = Modi
     }
     BoxWithConstraints(modifier.background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))) {
         LazyColumn(Modifier.fillMaxSize(), st, PaddingValues(16.dp, 14.dp, 16.dp, (maxHeight - 90.dp).coerceAtLeast(14.dp)), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            itemsIndexed(cards) { i, c -> StepCard(c, if (i == now) at.second else if (i < now) "지난 단계" else "다음", Modifier.alpha(if (i == now) 1f else .5f), i == now) }
+            itemsIndexed(cards) { i, c -> StepCard(c, if (i == now) at.second else if (i < now) "지난 단계" else "다음", Modifier, i == now) }
         }
     }
 }
@@ -340,7 +340,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
             }
             else -> {
                 val big = 90.dp * (den.fontScale - 1).coerceAtLeast(0f)
-                val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(170.dp, h - 466.dp - big)).coerceAtMost(460.dp)
+                val dial = min(min(w - pad * 2 - 24.dp, h * .35f), maxOf(170.dp, h - 466.dp - big)).coerceAtMost(460.dp)
                 Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                     head(); Dial(ui, time, Modifier.size(dial)); Hint(ui, scale); PourControls(ui, act, h > 600.dp && den.fontScale < 1.4f)
                     if (h > 820.dp && w >= 600.dp) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) } else swap(Modifier.fillMaxWidth().weight(1f))

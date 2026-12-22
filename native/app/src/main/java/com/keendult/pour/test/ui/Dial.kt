@@ -2,7 +2,6 @@ package com.keendult.pour.test.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +62,6 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     var t by remember { mutableDoubleStateOf(ui.seconds) }
     LaunchedEffect(ui.running) { while (ui.running) withFrameNanos { t = now() } }
     if (!ui.running) t = ui.seconds
-    val ink by animateFloatAsState(if (ui.connected) 1f else .38f, tween(300), label = "ink")
 
     val guide = ui.guide
     val ring by animateFloatAsState((guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
@@ -96,27 +94,27 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         val dual = ui.dual
-        val num = c.dialText.copy(alpha = ink)
+        val num = c.dialText
         if (dual != null) {
             // 시간 · 컵 저울(노랑) · 드리퍼 저울(파랑). 유량은 왼쪽 칸, 무게는 오른쪽 칸에 소수점 줄을 맞춤
             if (ui.count > 0) Spot("${ui.count}", d, .5f, .335f, .1f, c.acc, FontWeight.SemiBold) else Spot(clock2(ui.seconds), d, .5f, .335f, .1f, num, FontWeight.SemiBold)
             DUAL_ROWS.forEachIndexed { i, y ->
-                val col = (if (i == 0) c.amber else c.water).copy(alpha = ink)
+                val col = if (i == 0) c.amber else c.water
                 Spot(max(0.0, if (i == 0) dual.flow else ui.flow).g(), d, DUAL_FLOW, y, .1f, col, FontWeight.SemiBold, Side.RIGHT)
                 Spot(shown(if (i == 0) dual.cup else ui.weight), d, DUAL_WEIGHT, y, .13f, col, FontWeight.SemiBold, Side.RIGHT)
-                Spot("유량(g/s)", d, DUAL_FLOW, y + .052f, .042f, c.dialText2, side = Side.RIGHT)
-                Spot(if (i == 0) "커피액(g)" else if (guide?.unit == "더한 물(g)") guide.unit else "부은 물(g)", d, DUAL_WEIGHT, y + .052f, .042f, c.dialText2, side = Side.RIGHT)
+                Spot("유량(g/s)", d, DUAL_FLOW, y + .055f, .048f, c.dialText2, side = Side.RIGHT)
+                Spot(if (i == 0) "커피액(g)" else if (guide?.unit == "더한 물(g)") guide.unit else "부은 물(g)", d, DUAL_WEIGHT, y + .055f, .048f, c.dialText2, side = Side.RIGHT)
             }
-            Rule(d, .19f, .565f, .81f, .565f)
+            Rule(d, .19f, .568f, .81f, .568f)
         } else {
             if (guide != null) Spot(guide.lab, d, .5f, .275f, .05f, c.dialText2, FontWeight.SemiBold)
             Spot(if (ui.count > 0) "${ui.count}" else shown(ui.weight), d, .5f, .475f, .215f, if (ui.count > 0) c.acc else num, FontWeight.SemiBold)
-            Spot(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d, .5f, .54f, .046f, c.dialText2)
+            Spot(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d, .5f, .545f, .052f, c.dialText2)
             Spot(clock2(ui.seconds), d, .315f, .69f, .105f, num, FontWeight.SemiBold)
-            Spot("시간", d, .315f, .75f, .044f, c.dialText2)
+            Spot("시간", d, .315f, .755f, .05f, c.dialText2)
             Rule(d, .5f, .61f, .5f, .755f)
             Spot(max(0.0, ui.flow).g(), d, .68f, .69f, .105f, num, FontWeight.SemiBold)
-            Spot("유량(g/s)", d, .68f, .75f, .044f, c.dialText2)
+            Spot("유량(g/s)", d, .68f, .755f, .05f, c.dialText2)
         }
     }
 }
@@ -146,7 +144,7 @@ private fun Rule(d: Dp, x0: Float, y0: Float, x1: Float, y1: Float) { val col = 
 /** 숫자 하나만 크게 보여 주는 원 (준비·소분) */
 @Composable
 fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier) {
-    val c = pour; val ink = if (alive) 1f else .38f
+    val c = pour
     BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = "$top, ${big}그램, $under" }, Alignment.Center) {
         val d = maxWidth
         Canvas(Modifier.fillMaxSize()) {
@@ -159,7 +157,7 @@ fun NumberDial(top: String, big: String, unit: String, under: String, turn: Doub
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(d * .012f)) {
             DialText(top, d * .055f, c.dialText2)
-            DialText(big, d * .205f, c.dialText.copy(alpha = ink), FontWeight.SemiBold)
+            DialText(big, d * .205f, c.dialText, FontWeight.SemiBold)
             DialText(unit, d * .044f, c.dialText2)
             DialText(under, d * .06f, c.acc, FontWeight.SemiBold)
         }
