@@ -46,10 +46,37 @@ class FlowTest {
 
     @Test fun swirlIsNotAPour() {
         for ((amp, f) in listOf(3.0 to 2.0, 8.0 to 2.0, 8.0 to 3.0)) {
-            val peak = List(20) { s -> run(10.0, 8.0, s) { t -> 100 + if (t in 3.0..5.0) amp * sin(2 * PI * f * (t - 3)) else 0.0 }.filter { it.t > 2 }.maxOf { it.v } }.average()
+            val peak = List(20) { s -> run(10.0, 8.0, s) { t -> 100 + if (t > 3 && t < 5) amp * sin(2 * PI * f * (t - 3)) else 0.0 }.filter { it.t > 2 }.maxOf { it.v } }.average()
             println("FLOW swirl $amp g $f Hz: %.1f".format(peak))
             assertTrue("$peak", peak < amp)
         }
+    }
+
+    /** 2026-12-22 사용자 영상: 물건을 올리면 1초 뒤 가짜 유량이 11까지 솟았음 */
+    @Test fun puttingThingsOnIsNotFlow() {
+        val steps = listOf(.76 to 49.8, .87 to 77.1, .93 to 67.2, 1.02 to 66.3, 3.31 to 67.6, 3.57 to 13.2, 3.64 to .5, 3.76 to 0.0,
+            5.56 to 6.0, 5.74 to 68.6, 5.86 to 66.3, 8.59 to 71.2, 8.66 to 78.4, 8.74 to 81.6, 8.89 to 81.8, 9.01 to 81.9, 9.48 to 82.0, 9.56 to 81.9)
+        val m = Meter().apply { autoStart = true }
+        var t = 0.0; var at = 0.0; var next = 0.0; var w = 0.0; var peak = 0.0
+        while (t < 13) {
+            if (t >= next) { at = t; w = steps.lastOrNull { it.first <= t }?.second ?: 0.0; next += .1 }
+            m.tick(t, w, true, at); peak = maxOf(peak, m.flowShown); t += .033
+        }
+        println("FLOW video peak %.2f".format(peak))
+        assertTrue("$peak", peak < 1.0); assertTrue(!m.running)
+    }
+
+    /** 붓다가 툭 쳐도 유량이 0으로 꺼지거나 솟지 않음 */
+    @Test fun bumpWhilePouring() {
+        val l = run(10.0, 12.0, 3) { pour(it) + if (it in 7.0..7.15) 30.0 else 0.0 }.filter { it.t in 5.0..10.8 }
+        println("FLOW bump %.1f~%.1f".format(l.minOf { it.v }, l.maxOf { it.v }))
+        assertTrue(l.minOf { it.v } > 4 && l.maxOf { it.v } < 6)
+    }
+
+    /** 세게 부어도(12g/s) 물건으로 오해하지 않음 */
+    @Test fun fastPourStillCounts() {
+        for (hz in listOf(5.0, 10.0)) { val l = run(hz, 8.0, 2) { 12 * (it - 1).coerceAtLeast(0.0) }.filter { it.t in 3.0..8.0 }
+            assertTrue(l.minOf { it.v } > 10.5 && l.maxOf { it.v } < 13.5) }
     }
 
     @Test fun scaleThatStopsSending() {

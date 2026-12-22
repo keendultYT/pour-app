@@ -36,6 +36,7 @@ fun flows(s: List<Sample>): List<Double> = s.mapIndexed { i, p ->
 
 /**
  * 지금 유량(g/s). 저울이 보낸 신호마다 한 점씩 넣고 최근 구간의 기울기를 구함.
+ * 한 신호 만에 물로는 못 늘 만큼 뛰면(물건을 올림·내림·툭 침) 그 앞을 버리고, 무게가 가라앉을 때까지 앞 유량을 그대로 둠.
  * 붓는 동안은 0.7초만 봐서 빨리 따라가고, 무게가 도로 줄면(드리퍼 흔들기) 1.4초를 봐서 덜 튐.
  */
 class Flow {
@@ -46,21 +47,30 @@ class Flow {
     var slope = 0.0; private set
     private val pts = ArrayDeque<Sample>()
     private var shownAt = -1.0
+    private var jumpAt = -9.0
+    /** 방금 무게가 확 뛰어 아직 가라앉는 중 */
+    var settling = false; private set
 
-    fun clear() { pts.clear(); value = 0.0; shown = 0.0; slope = 0.0; shownAt = -1.0 }
+    fun clear() { pts.clear(); value = 0.0; shown = 0.0; slope = 0.0; shownAt = -1.0; jumpAt = -9.0; settling = false }
 
     /** [at] = 이 무게를 받은 시각 */
     fun tick(now: Double, dt: Double, at: Double, w: Double) {
-        val last = pts.lastOrNull()?.t ?: -9.0
-        if (at > last) pts.addLast(Sample(at, w))
-        else if (now - last > 0.3) pts.addLast(Sample(now, w))   // 무게가 그대로면 신호를 안 보내는 저울
+        val prev = pts.lastOrNull()
+        val last = prev?.t ?: -9.0
+        if (at > last) {
+            val step = if (prev == null) 0.0 else abs(w - prev.w)
+            if (step > 2 && step / max(at - last, 0.08) > 25) { pts.clear(); jumpAt = at }
+            pts.addLast(Sample(at, w))
+        } else if (now - last > 0.3) pts.addLast(Sample(now, w))   // 무게가 그대로면 신호를 안 보내는 저울
         while (pts.size > 3 && now - pts.first().t > 1.4) pts.removeFirst()
         var top = -1e9
         var back = 0.0
         for (p in pts) { top = max(top, p.w); back = max(back, top - p.w) }
         val from = now - if (back > 1) 1.4 else 0.7
-        slope = fit(pts.dropWhile { it.t < from })
-        value += ((if (abs(slope) > 25) 0.0 else slope) - value) * (1 - exp(-dt / 0.1))
+        settling = now - jumpAt < 0.45
+        if (settling) { slope = 0.0; if (now - jumpAt < 0.2) while (pts.size > 1) pts.removeFirst() }
+        else slope = fit(pts.dropWhile { it.t < from })
+        if (!settling) value += ((if (abs(slope) > 25) 0.0 else slope) - value) * (1 - exp(-dt / 0.1))
         val gap = abs(value - shown)
         if (now - shownAt >= 0.25 && gap >= 0.1 || gap >= 0.8 || value < 0.05 && now - shownAt >= 0.25) { shown = value; shownAt = now }
     }
@@ -68,6 +78,9 @@ class Flow {
     private fun fit(q: List<Sample>): Double {
         val n = q.size
         if (n < 3 || q.last().t - q.first().t < 0.15) return 0.0
+        // 늘어난 무게가 거의 한 신호에 몰려 있으면 붓는 게 아니라 건드린 것
+        val gain = abs(q.last().w - q.first().w)
+        if (q.zipWithNext().maxOf { (a, b) -> abs(b.w - a.w) } > max(0.5, gain * 0.7)) return 0.0
         val y = List(n) { i -> if (i == 0 || i == n - 1) q[i].w else median(listOf(q[i - 1].w, q[i].w, q[i + 1].w)) }
         val mt = q.sumOf { it.t } / n
         val my = y.sum() / n
@@ -121,7 +134,7 @@ class Meter {
         val wm = median(med.map { it.w })
         rate.tick(now, dt, at, w)
         val f = rate.slope
-        val jump = abs(f) > 25
+        val jump = rate.settling || abs(f) > 25
         var resumed = false
         if (running) {
             val t = time(now)
