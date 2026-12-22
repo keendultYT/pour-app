@@ -14,11 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +73,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
         }
         return@Column
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(list, key = { it.id }) { r ->
             val on = r.id == selected
             Surface(
@@ -114,7 +111,7 @@ fun RecordDetail(
     var edit by rememberSaveable(r.id) { mutableStateOf("") }
     val set = acts.change?.let { f -> { g: (Record) -> Record -> f(r, g) } }
     Column(modifier.fillMaxSize().background(pour.bg)) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             val one = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             Row(one, verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
@@ -220,7 +217,7 @@ private fun NoteDialog(r: Record, fl: Flavors?, onDone: (List<String>, String) -
     AlertDialog(
         onClose, containerColor = pour.card, title = { Text("맛 노트 ${sel.size}/6", style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.scrolls(), Arrangement.spacedBy(12.dp)) {
                 if (sel.isNotEmpty()) chips(sel)
                 Field("메모", memo, { memo = it }, hint = "예: 식을수록 단맛이 올라옴", max = 200)
                 Field("맛 찾기", q, { q = it }, hint = "예: 자몽, 초콜렛")

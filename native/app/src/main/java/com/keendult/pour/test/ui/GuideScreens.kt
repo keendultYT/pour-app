@@ -7,9 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +49,7 @@ fun RecipeDetail(vm: RecipeViewModel, r0: Recipe?, records: List<Record>, showBa
     val r = if (r0.ratio) vm.book.ratio.recipe(r0.dose) else r0.of(vm.dose ?: r0.dose)
     val fav = r0.key in vm.book.fav; val c = pour; val type = MaterialTheme.typography
     Column(Modifier.fillMaxSize().background(c.bg)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = EDGE)) {
+        Column(Modifier.weight(1f).scrolls().padding(horizontal = EDGE)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) IconButton(onBack, Modifier.offset(x = (-10).dp)) { Glyph(Ico.back, "뒤로", tint = c.txt) }
                 Column(Modifier.weight(1f)) {
@@ -158,7 +156,7 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, onSave: (a
         StageHead(r.name, "책처럼 보기", onClose)
         StepBar(listOf("준비") + r.pours.mapIndexed { i, p -> p.title(i).removeSuffix("푸어").trim() } + "기다리기" + "기록", st.currentPage)
         HorizontalPager(st, Modifier.weight(1f).fillMaxWidth(), pageSpacing = 24.dp) { i ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 16.dp).widthIn(max = 560.dp), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxSize().scrolls().padding(top = 24.dp, bottom = 16.dp).widthIn(max = 560.dp), Arrangement.spacedBy(10.dp)) {
                 val head = type.headlineMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 36.sp); val body = type.bodyLarge.copy(lineBreak = LineBreak.Paragraph)
                 @Composable fun lab(s: String) = Text(s, color = c.acc, style = type.titleMedium.copy(fontFeatureSettings = TNUM))
                 @Composable fun fact(a: String, b: String) = Column { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) { Text(a, Modifier.weight(1f), color = c.t2, style = type.bodyLarge); Text(b, color = c.txt, style = type.titleMedium.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.End) }; HorizontalDivider(color = c.line) }

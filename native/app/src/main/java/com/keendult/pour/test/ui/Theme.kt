@@ -71,7 +71,8 @@ fun PourTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> 
         titleLarge = t.titleLarge.p(FontWeight.SemiBold), titleMedium = t.titleMedium.p(FontWeight.SemiBold), titleSmall = t.titleSmall.p(FontWeight.SemiBold),
         bodyLarge = t.bodyLarge.p(), bodyMedium = t.bodyMedium.p(), bodySmall = t.bodySmall.p(),
         labelLarge = t.labelLarge.p(FontWeight.SemiBold), labelMedium = t.labelMedium.p(), labelSmall = t.labelSmall.p(),
-        headlineMedium = t.headlineMedium.p(FontWeight.SemiBold), headlineSmall = t.headlineSmall.p(FontWeight.SemiBold),
+        displayLarge = t.displayLarge.p(FontWeight.SemiBold), displayMedium = t.displayMedium.p(FontWeight.SemiBold), displaySmall = t.displaySmall.p(FontWeight.SemiBold),
+        headlineLarge = t.headlineLarge.p(FontWeight.SemiBold), headlineMedium = t.headlineMedium.p(FontWeight.SemiBold), headlineSmall = t.headlineSmall.p(FontWeight.SemiBold),
     )
     CompositionLocalProvider(LocalPour provides c) { MaterialTheme(colorScheme = scheme, typography = typo, content = content) }
 }

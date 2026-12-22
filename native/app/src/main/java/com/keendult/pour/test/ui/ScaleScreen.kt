@@ -24,14 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -155,7 +153,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                 val room = h - dial - more - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
                 val fits = room >= if (ui.idle) 0.dp else 95.dp * den.fontScale
                 Column(
-                    Modifier.fillMaxSize().then(if (fits) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                    Modifier.fillMaxSize().then(if (fits) Modifier else Modifier.scrolls())
                         .padding(horizontal = pad).padding(bottom = 12.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
                 ) {

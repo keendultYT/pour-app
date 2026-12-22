@@ -20,11 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -144,7 +141,7 @@ fun Ice(s: String) = Row(horizontalArrangement = Arrangement.spacedBy(3.dp), ver
 @Composable
 fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (String) -> Unit) {
     if (beans.isEmpty()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().scrolls().padding(28.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Text("원두를 등록해 두면 디개싱 상태와 남은 양을 알려 주고, 추출할 때 넣은 만큼 저절로 빼요.\n지금 쓰던 Pour 원두는 기록 탭의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             MainButton("원두 등록", { vm.form() })
         }
@@ -160,7 +157,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
     val (gone, live) = hit.partition { it.status() == St.DONE }
     val list = (if (vm.byAdded) live.sortedByDescending { it.created } else live.byReady()) + gone.sortedByDescending { it.created }
     val sum = beans.sumOf { max(0.0, it.left) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item("find") {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Field("", vm.query, { vm.query = it }, Modifier.weight(1f), hint = "이름, 로스터리 찾기")
@@ -188,7 +185,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
     var edit by rememberSaveable(b.id) { mutableStateOf<Edit?>(null) }
     val st = b.status(); val age = b.age()
     fun save(f: (Bean) -> Bean) = vm.shelf.edit(b.id, f)
-    Column(Modifier.fillMaxSize().background(pour.bg).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
             Thumb(b, 64.dp)

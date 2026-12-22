@@ -13,11 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -99,7 +96,7 @@ private fun FilterLine(w: Water) {
 }
 
 @Composable
-fun WaterList(vm: ShelfViewModel, waters: List<Water>, records: List<Record>, selected: String?, onOpen: (String) -> Unit) = LazyColumn(
+fun WaterList(vm: ShelfViewModel, waters: List<Water>, records: List<Record>, selected: String?, onOpen: (String) -> Unit) = HintList(
     Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     item("acts") {
@@ -137,7 +134,7 @@ fun WaterDetail(vm: ShelfViewModel, w: Water?, waters: List<Water>, records: Lis
     var gh by rememberSaveable(w.id, mg) { mutableStateOf(show(m.first)) }; var kh by rememberSaveable(w.id, mg) { mutableStateOf(show(m.second)) }
     var tds by rememberSaveable(w.id) { mutableStateOf(m.third?.roundToInt()?.toString().orEmpty()) }
     fun back(s: String, old: Double?) = if (s == show(old)) old else s.num()?.takeIf { it > 0 }?.let { if (mg) it else it * DKH }
-    Column(Modifier.fillMaxSize().background(pour.bg).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
             Column { Text(w.name, color = pour.txt, style = MaterialTheme.typography.titleMedium); Text(w.mixText(i), color = pour.sub, style = MaterialTheme.typography.bodySmall) }

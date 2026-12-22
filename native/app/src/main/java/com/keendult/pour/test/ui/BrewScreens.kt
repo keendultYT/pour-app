@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -179,7 +178,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
                 dial(Modifier.fillMaxHeight())
                 Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) {
                     head(); bar()
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) { say(); if (first) amount(Modifier); details() }
+                    Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(10.dp)) { say(); if (first) amount(Modifier); details() }
                     low()
                 }
             }
@@ -188,18 +187,18 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
                 Row(Modifier.weight(1f).padding(top = STAGE_GAP), Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                         dial(Modifier.size(stageDial()))
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { say(); if (first) amount(Modifier) }
+                        Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { say(); if (first) amount(Modifier) }
                         low()
                     }
                     Surface(Modifier.weight(.54f).fillMaxHeight(), shape = RoundedCornerShape(16.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) { details() }
+                        Column(Modifier.scrolls().padding(horizontal = 18.dp)) { details() }
                     }
                 }
             }
             else -> Column(Modifier.fillMaxSize().padding(horizontal = EDGE).padding(bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 head(); bar(); Spacer(Modifier.height(STAGE_GAP)); dial(Modifier.size(stageDial()))
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().scrolls().heightIn(min = maxHeight), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) { say(); if (first) amount(Modifier.padding(top = 8.dp)) }
                         Lines(k, first, Modifier.widthIn(max = 520.dp).padding(top = 8.dp, bottom = 6.dp), ::open)
                     }
@@ -211,7 +210,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
     PopPanel(sheet != null, from, "이번 추출", "${if (p.alive) shown(p.weight) else "-"}g", { sheet = null }) {
         val st = rememberScrollState(); val tops = remember { mutableStateMapOf<String, Int>() }
         LaunchedEffect(sheet) { if (sheet != null) { withFrameNanos { }; st.scrollTo(tops[part] ?: 0) } }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(st).padding(horizontal = 18.dp)) { Details(vm, r, p, k, records, beans, picks, duo) { a, y -> tops[a] = y } }
+        Column(Modifier.weight(1f, fill = false).scrolls(st).padding(horizontal = 18.dp)) { Details(vm, r, p, k, records, beans, picks, duo) { a, y -> tops[a] = y } }
         MainButton("확인", { sheet = null }, Modifier.fillMaxWidth().padding(14.dp))
     }
     BottomPanel(guide, { guide = false }) {
@@ -350,7 +349,7 @@ fun GrindDialog(g0: String, s0: String, known: List<String>, notes: List<String>
     androidx.compose.material3.AlertDialog(
         onClose, containerColor = pour.card, title = { Text("분쇄도", style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.scrolls(), Arrangement.spacedBy(12.dp)) {
                 if (known.isNotEmpty()) Chips(known.take(6).map { it to it }, g, { g = it })
                 Field("그라인더", g, { g = it }, hint = "예: 코만단테 C40", max = 30)
                 Field("분쇄도", s, { s = it }, hint = tip?.let { "추천 $it" } ?: "예: 25", max = 12)
@@ -376,7 +375,10 @@ fun StepList(cards: List<Card>, at: Pair<Int, String>, modifier: Modifier = Modi
         st.animateScrollToItem(now)
     }
     BoxWithConstraints(modifier.background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))) {
-        LazyColumn(Modifier.fillMaxSize(), st, PaddingValues(16.dp, 14.dp, 16.dp, (maxHeight - 90.dp).coerceAtLeast(14.dp)), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        LazyColumn(Modifier.fillMaxSize().scrollHint(st, stay = false, key = now) {
+            // 지금 단계 설명이 칸 아래로 잘렸을 때만
+            st.layoutInfo.let { l -> l.visibleItemsInfo.firstOrNull { it.index == now }?.let { it.offset + it.size > l.viewportEndOffset - 8.dp.toPx() } ?: false }
+        }, st, PaddingValues(16.dp, 14.dp, 16.dp, (maxHeight - 90.dp).coerceAtLeast(14.dp)), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(cards) { i, c -> StepCard(c, if (i == now) at.second else if (i < now) "지난 단계" else "다음", Modifier, i == now) }
         }
     }

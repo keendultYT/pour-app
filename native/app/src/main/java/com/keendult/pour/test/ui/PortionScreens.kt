@@ -26,10 +26,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -88,7 +85,7 @@ private fun doneWord(k: String) = if (k == "f") "얼림" else "담음"
 fun PackList(vm: ShelfViewModel, beans: List<Bean>, selected: PackKey?, onOpen: (PackKey) -> Unit) {
     val ctx = LocalContext.current
     val any = beans.any { it.live().isNotEmpty() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("go") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MainButton("소분하기", { vm.choosePortion() }, Modifier.weight(1f), beans.any { it.left > 0 })
@@ -132,7 +129,7 @@ fun PackDetail(vm: ShelfViewModel, b: Bean?, key: PackKey, records: List<Record>
     if (b == null) { Empty("지운 원두예요"); return }
     val k = key.k; val live = b.live(k).sortedByDescending { it.no == key.no }
     val used = b.packs.filter { it.used != null && it.k == k }.sortedWith(compareByDescending<com.keendult.pour.test.data.Pack> { it.no == key.no }.thenByDescending { it.used }).take(3)
-    Column(Modifier.fillMaxSize().background(pour.bg).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
             Column { Text(b.label, color = pour.txt, style = MaterialTheme.typography.titleMedium); Text("${kindName(k)} ${live.size}봉 · 상온에 ${b.left.n()}g", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
@@ -244,12 +241,12 @@ fun PortionScreen(p: PortionUi, scale: ScaleState, act: PortionActions) {
             PortionDial(s, p, Modifier.size(min(h - 24.dp, w * .44f).coerceAtMost(460.dp)))
             Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
                 head()
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { todo(); Bags(p) }
+                Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { todo(); Bags(p) }
                 low()
             }
         } else Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             head()
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 PortionDial(s, p, Modifier.size(min(w - pad * 2 - 24.dp, h * .42f).coerceIn(170.dp, 460.dp))); todo(); Bags(p)
             }
             Box(Modifier.widthIn(max = 520.dp)) { low() }

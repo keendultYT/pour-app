@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
@@ -116,7 +115,7 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
     val dual = remember(book) { all.filter { it.cut } }
     val curves = remember(more.records) { more.records.filter { it.samples.size > 5 && it.water > 20 && it.seconds > 20 }.take(6) }
     val hits = remember(book, q) { all.filter { it.matches(q) } }
-    LazyColumn(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp)) {
+    HintList(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp)) {
         fun line(r0: Recipe, k: String) = item(k + r0.key) {
             val r = if (r0.ratio || attach) r0 else r0.of(vm.dose ?: r0.dose)
             val goal = if (r0.cut) book.band(r0)?.let { (a, b) -> "커피액 ${a.n()}${if (b > a) "~${b.n()}" else ""}g 빼기" } else null
@@ -125,7 +124,7 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
         fun head(t: String, sub: String = "") = item("h$t") {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), Arrangement.spacedBy(8.dp)) { Text(t, Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.labelLarge); if (sub.isNotEmpty()) Text(sub, Modifier.alignByBaseline(), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         }
-        if (q.isNotBlank()) { hits.forEach { line(it, "s") }; if (hits.isEmpty()) item { Note("찾는 레시피가 없어요") }; return@LazyColumn }
+        if (q.isNotBlank()) { hits.forEach { line(it, "s") }; if (hits.isEmpty()) item { Note("찾는 레시피가 없어요") }; return@HintList }
         item("none") { PickLine(if (attach) "레시피 붙이지 않기" else "레시피 없이", if (attach) "" else "무게 · 시간 · 유량만 재요", false) { onBrew(null) } }
         if (!attach && curves.isNotEmpty()) {
             item("follow") { PickLine("내 기록 따라 내리기", "그 곡선을 따라 부으면 비슷한 정도를 점수로 알려 줘요", false, if (past) Ico.up else Ico.down) { past = !past } }
