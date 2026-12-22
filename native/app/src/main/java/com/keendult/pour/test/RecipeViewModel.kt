@@ -25,6 +25,8 @@ sealed interface RecipeSheet {
     data class Form(val from: Recipe?, val copy: Boolean) : RecipeSheet
     /** 저울 화면에서 레시피 고르기 */
     data object Pick : RecipeSheet
+    /** 다 내린 뒤 기록에 붙일 레시피 고르기 */
+    data object Attach : RecipeSheet
     data class Spin(val pool: List<Recipe>) : RecipeSheet
 }
 
@@ -76,6 +78,9 @@ class RecipeViewModel(app: Application) : AndroidViewModel(app) {
     fun resetOrder() = change { it.put("order", JSONArray()) }
     fun ratio(r: Ratio) { if (r != book.ratio) change { it.flags().put("ratioR", r.toJson()) } }
 
+    /** 듀얼 목표 커피액. null이면 레시피에 적힌 값으로 */
+    fun coffee(r: Recipe, v: Double?) = change { o -> val f = o.flags(); val t = f.optJSONObject("cupTg") ?: JSONObject().also { f.put("cupTg", it) }; if (v == null) t.remove(r.key) else t.put(r.key, Math.round(v)) }
+
     /** 저장. 새로 만든 것이면 목록 맨 위 */
     fun save(r: Recipe) = change { o ->
         val a = o.optJSONArray("recipes") ?: JSONArray(); val j = r.toJson()
@@ -90,8 +95,8 @@ class RecipeViewModel(app: Application) : AndroidViewModel(app) {
     fun newId() = "c${System.currentTimeMillis()}"
 
     /** 오늘의 레시피: 지금 거른 목록에서. 비율 레시피와 저울 둘을 쓰는 것은 뺌 */
-    fun spin() {
-        val pool = listed().filter { !it.ratio && !it.cut }
+    fun spin(dual: Boolean = false) {
+        val pool = listed().filter { !it.ratio && (dual || !it.cut) }
         if (pool.size < 2) pour.scale.say(if (pool.isEmpty()) "이 조건의 레시피가 없어요" else "고를 레시피가 하나뿐이에요") else sheet = RecipeSheet.Spin(pool)
     }
 }

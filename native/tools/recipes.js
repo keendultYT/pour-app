@@ -48,3 +48,22 @@ q.DB.history = hs;
 const adv = names.flatMap(r => ['코만단테', 'EK43', '새것'].flatMap(g => ['a', 'b', 'c'].map(b => { const o = q.w.grindRec(r, g, b); return { recipe: r.name, grinder: g, bean: b, set: o.set == null ? null : String(o.set), um: o.um, why: o.why, note: !!o.note }; })));
 const est = hs.map(h => { const e = q.w.tdsEst(h); return { next: q.w.grindAdvice(h), tds: e.tds2, ey: e.ey2, measured: e.mEY, times: e.cal ? e.cal.n : 0, factors: q.w.facTxt(e.F) }; });
 fs.writeFileSync(path.join(root, 'app/src/test/resources/web-brew.json'), JSON.stringify({ history: hs, adv, est }));
+
+// 듀얼(컵을 빼기 직전 커피액)과 따라 내리기 점수의 답안
+const d2 = vm.createContext({ console, DB: { flags: {} }, st: {}, SC: {}, W: 0, cupW: () => d2.W });
+const block = (a, n) => { const i = s.indexOf(a); if (i < 0) throw Error(a); return s.slice(i, s.indexOf('\n}', i) + 2); };
+const any = n => s.includes(`function ${n}(`) ? (l => l.trim().endsWith('}') && (l.match(/{/g) || []).length === (l.match(/}/g) || []).length ? l : block(`function ${n}(`))(line(`function ${n}(`)) : line(`const ${n}=`);
+vm.runInContext([any('cleanCup'), any('dualEnd'), any('medW'), any('medSm'), any('scMono'), cut('function ghostAt(', 'a[a.length-1][1];}'), any('followScore'), 'this.w={dualEnd,followScore,medSm,scMono}'].join('\n'), d2);
+const ends = [], follows = [];
+for (let i = 0; i < 40; i++) {
+  const H = [], fl = rnd() * 4, bump = rnd() > .5, lift = rnd() > .3; let g = 100 + rnd() * 150, t = 60; const cutAt = 66 - rnd() * .8;
+  for (; t < 66; t += .033) { g += fl * .033; let v = g + (rnd() - .5) * .1; if (lift && t > cutAt) v = Math.max(-280, g - (t - cutAt) * 900); else if (bump && t > cutAt - .5) v += 14 * Math.sin((t - cutAt + .5) * 9); H.push([+t.toFixed(3), +v.toFixed(2)]); }
+  d2.st.cupH = H; d2.W = H[H.length - 1][1]; ends.push({ h: H, now: d2.W, end: d2.w.dualEnd() });
+}
+const run = (k, T) => { const a = [[0, 0]]; let g = 0; for (let t = .2; t < T; t += .2) { g += (t % 40 < 14 ? 5 * k : 0) * .2 * (.6 + rnd() * .8); a.push([+t.toFixed(2), +g.toFixed(1)]); } return a; };
+for (let i = 0; i < 30; i++) {
+  const T = 120 + rnd() * 60, a = run(1, T), T2 = T * (.7 + rnd() * .6), b = run(.7 + rnd() * .6, T2), g = { t: T, w: a[a.length - 1][1], s: d2.w.scMono(d2.w.medSm(a)) };
+  follows.push({ mine: b, time: T2, old: a, t: g.t, w: g.w, score: d2.w.followScore(b, T2, g) });
+}
+fs.writeFileSync(path.join(root, 'app/src/test/resources/web-dual.json'), JSON.stringify({ ends, follows }));
+console.log('dual', ends.filter(e => e.end.kind === 'cup').length, follows.map(f => f.score).join(' '));

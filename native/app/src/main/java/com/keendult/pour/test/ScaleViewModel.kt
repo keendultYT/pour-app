@@ -9,7 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.keendult.pour.test.data.Cup
+import com.keendult.pour.test.data.Record
+import com.keendult.pour.test.data.absorbOf
 import com.keendult.pour.test.data.toRecord
+import com.keendult.pour.test.scale.CupNow
+import com.keendult.pour.test.scale.Ghost
+import com.keendult.pour.test.scale.RoleWatch
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.scale.Brew
 import com.keendult.pour.test.scale.Finished
@@ -37,6 +43,17 @@ data class ScaleUi(
     val recipe: Recipe? = null, val guide: Guide? = null, val canTare: Boolean = true, val paused: Boolean = false,
     /** 다음 푸어까지 5초 안이면 남은 초 */
     val count: Int = 0,
+    /** 컵 저울을 같이 쓰면 */
+    val dual: DualUi? = null,
+    /** 따라 내리는 기록 */
+    val ghost: Ghost? = null,
+)
+
+/** 듀얼 곡선에 필요한 것. [hold] = 가루가 머금는 물, [beans] = 아래 저울 무게에 섞인 원두 */
+data class Duo(val cs: List<Sample>, val hold: Double = 0.0, val beans: Double = 0.0, val band: Pair<Double, Double>? = null, val openT: Double? = null)
+data class DualUi(
+    val cup: Double, val flow: Double, /** 드리퍼 안의 물 */ val inside: Double? = null, val duo: Duo = Duo(emptyList()),
+    /** 지금 빼면 될 커피 */ val now: Cup? = null, val hit: Boolean = false,
 )
 
 class ScaleViewModel(app: Application) : AndroidViewModel(app) {
@@ -59,17 +76,44 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     /** 진동 */
     var buzz by mutableStateOf(0); private set
 
-    /** 저울 화면에서 쓸 레시피. null이면 레시피 없이. 추출 중이면 바꾸지 않고 false */
-    fun pick(r: Recipe?): Boolean {
+    private var band: Pair<Double, Double>? = null
+    /** 따라 내릴 기록 */
+    val ghost get() = meter.ghost
+    /** 끝나서 저장한 레시피 추출 → 자세한 결과를 보여 줌 */
+    var result by mutableStateOf<String?>(null); private set
+    /** 목표 커피액에 닿음 (길게 진동) */
+    var alarm by mutableStateOf(0); private set
+    /** 컵 저울 확인 창이 열려 있음 */
+    var checking by mutableStateOf(false)
+    /** 지난번에 적은 원두 양 */
+    var lastDose: Double? = prefs.getFloat("dose", 0f).toDouble().takeIf { it > 0 }?.let { Math.round(it * 10) / 10.0 }; private set
+    /** 앱을 열면 레시피북부터 */
+    var bookFirst by mutableStateOf(prefs.getBoolean("bookFirst", false)); private set
+    fun startWithBook(on: Boolean) { bookFirst = on; prefs.edit { putBoolean("bookFirst", on) } }
+
+    private fun free(): Boolean {
         if (brew?.active == true || meter.running) { scale.say("추출을 끝낸 뒤 바꿀 수 있어요"); return false }
-        meter.reset(); recipe = r; arm(); return true
+        return true
+    }
+    /** 저울 화면에서 쓸 레시피. null이면 레시피 없이. 추출 중이면 바꾸지 않고 false. [coffee] = 듀얼 목표 커피액 */
+    fun pick(r: Recipe?, coffee: Pair<Double, Double>? = null): Boolean {
+        if (!free()) return false
+        meter.reset(); meter.ghost = null; recipe = r; band = coffee; arm(); return true
+    }
+    /** 이 기록의 곡선을 따라 내리기 */
+    fun follow(r: Record): Boolean {
+        if (!free()) return false
+        val g = r.ghost() ?: run { scale.say("이 기록에는 곡선이 없어요"); return false }
+        pick(null); meter.ghost = g; publish(); scale.say("${r.name} 곡선을 따라 부어 보세요"); return true
     }
     private fun arm() {
         val zero = brew?.offset ?: meter.offset
-        brew = recipe?.let { Brew(it, zero) }; buzz = 0
+        absorb = absorbOf(records.list.value)
+        brew = recipe?.let { Brew(it, zero, absorb = absorb, coffee = band) }; buzz = 0; alarm = 0
         if (brew == null) meter.offset = zero
         demo(); publish()
     }
+    private var absorb = 2.0
     /** 체험 저울이 레시피를 따라 붓게 */
     private var demoOf: Pair<Brew?, Boolean>? = null
     private fun demo() {
@@ -82,78 +126,116 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         if (key.second) scale.demoAs { Brew.demo(r, it) } else scale.demoAs { Brew.demoDose(r, it) }
     }
 
-    init {
-        viewModelScope.launch { records.load() }
-        viewModelScope.launch {
-            while (true) {
-                step()
-                delay(if (visible || meter.running || brew?.active == true) 33 else 500)
-            }
-        }
-    }
 
     private var away = false
+    private val roles = RoleWatch()
+    private var swapped = ""
+
+    /** 거꾸로 연결했으면 한 연결에 한 번 저절로 바꿈 */
+    private fun watchRoles(t: Double) {
+        val c = pour.cup; val key = scale.address + c.address
+        if (!scale.live || !c.live || scale.state.value.demo || swapped == key) { roles.clear(); return }
+        val busy = pour.pouring || pour.portioning || checking || brew?.active == true || meter.running || t - maxOf(scale.taredAt, c.taredAt) < 2.5
+        if (roles.tick(t, scale.raw, c.raw, busy)) { scale.say("컵 저울과 아래 저울이 바뀐 것 같아 서로 바꿨어요"); swap() }
+    }
+    fun swap() {
+        if (!scale.swap()) return
+        swapped = scale.address + pour.cup.address
+        if (brew?.active != true && !meter.running) { meter.tare(0.0, true); if (brew != null) { brew = null; arm() } }
+    }
 
     private fun step() {
         val t = now()
+        watchRoles(t)
         // 소분하는 동안은 원두 무게를 추출로 보지 않음
         if (pour.portioning || pour.brewing) { away = true; return }
         if (away) { away = false; if (meter.idle) meter.reset() }
         // 신호가 끊긴 동안은 마지막 무게로 끝을 판단하지 않음 (타이머는 실제 시간이라 계속 감)
         val live = scale.live
+        val m = pour.mug.tick(t); mug = m
         brew?.let { b ->
             demo()
-            if (b.tick(t, scale.raw, live, scale.rawAt)) scale.say("이어서 재요")
+            if (b.tick(t, scale.raw, live, scale.rawAt, m)) { undo(); scale.say("이어서 재요") }
+            if (b.finished != null && result == null) keep(b)
             publish(t, live); return
         }
         demo()
-        if (meter.tick(t, scale.raw, live, scale.rawAt)) scale.say("이어서 재요")
+        if (meter.tick(t, scale.raw, live, scale.rawAt, m)) scale.say("이어서 재요")
         publish(t, live)
     }
 
     private fun publish(t: Double = now(), live: Boolean = scale.live) {
         brew?.let { b ->
             val s = if (ui.samples.size == b.samples.size && b.phase != Phase.DONE && b.phase != Phase.BYPASS) ui.samples else b.shownSamples
-            buzz = b.buzz
+            buzz = b.buzz; alarm = b.alarm
             ui = ScaleUi(
                 scale.isConnected, if (scale.isConnected) b.shownWeight else 0.0, b.flowShown, b.time(), b.active, b.phase == Phase.PREP || b.phase == Phase.READY,
                 meter.autoStart, scale.isConnected && !live && b.active, s, b.finished, b.recipe, b.guide(live), b.canTare,
+                dual = mug?.let { b.dualUi(it) },
             )
             return
         }
         val s = if (ui.samples.size == meter.samples.size) ui.samples else meter.samples.toList()
         ui = ScaleUi(
             scale.isConnected, meter.weight, meter.flowShown, meter.time(t), meter.running, meter.idle,
-            meter.autoStart, scale.isConnected && !live && meter.running, s, meter.finished,
+            meter.autoStart, scale.isConnected && !live && meter.running, s, meter.finished, ghost = meter.ghost,
+            dual = mug?.let { m ->
+                val on = !meter.idle; val d = lastDose ?: 0.0
+                DualUi(
+                    m.w, m.flow, if (on) maxOf(0.0, meter.weight - m.w) else null, Duo(if (ui.dual?.duo?.cs?.size == meter.cs.size) ui.dual!!.duo.cs else meter.cs.toList(), d * absorb),
+                    if (on && d > 0 && m.w >= d * 3) Cup("저울 추출", d, maxOf(meter.weight, m.w), m.w) else null,
+                )
+            },
         )
     }
 
+    private var mug: CupNow? = null
+    private var asked = -9.0
+
     fun startStop() {
-        brew?.let { b -> if (b.active) b.stop() else if (b.phase == Phase.PREP && scale.isConnected) { val raw = scale.raw; b.prepared(raw, scale.tare()) }; publish(); return }
+        brew?.let { b -> if (b.active) b.stop() else if (b.phase == Phase.PREP && scale.isConnected) { val raw = scale.raw; b.prepared(raw, scale.tare()); pour.mug.zero(now()) }; publish(); return }
         if (meter.running) meter.stop(now()) else meter.start(now()); publish()
     }
     fun tare() {
-        brew?.let { b -> if (b.canTare) { val raw = scale.raw; b.tare(raw, scale.tare()) }; publish(); return }
-        val sent = scale.tare(); meter.tare(scale.raw, sent); publish()
+        brew?.let { b -> if (b.canTare) { val raw = scale.raw; b.tare(raw, scale.tare()); pour.mug.zero(now()) }; publish(); return }
+        pour.mug.zero(now()); val sent = scale.tare(); meter.tare(scale.raw, sent); publish()
     }
-    fun reset() { if (brew != null) arm() else { meter.clear(); publish() } }
+    /** 레시피로 붓는 중에는 2초 안에 두 번 눌러야 취소 */
+    fun reset() {
+        val b = brew
+        if (b == null) { meter.clear(); publish(); return }
+        if (b.active && now() - asked > 2) { asked = now(); scale.say("한 번 더 누르면 이번 추출을 취소해요"); return }
+        asked = -9.0; arm()
+    }
     fun toggleAuto(on: Boolean) { meter.autoStart = on; prefs.edit { putBoolean("autoStart", on) }; publish() }
 
-    fun discard() { clearDone(); useBean = null; useWater = null; scale.say("기록하지 않았어요") }
+    fun discard() { clearDone(); useBean = null; useWater = null; useRecipe = null; scale.say("기록하지 않았어요") }
+
+    /** 레시피로 내린 것은 바로 저장 (웹과 같음) */
+    private fun keep(b: Brew) {
+        val r = b.finished!!.toRecord(System.currentTimeMillis(), null); result = r.id
+        viewModelScope.launch { records.add(r); PourWidget().updateAll(getApplication()) }
+    }
+    /** 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
+    private fun undo() { val id = result ?: return; result = null; delete(id) }
+    fun closeResult() { result = null; arm() }
 
     private fun clearDone() { if (brew != null) arm() else { meter.reset(); publish() } }
 
     /** 결과 창에서 고른 원두(봉지 번호, 0이면 상온)와 물 */
     var useBean by mutableStateOf<Pair<String, Int>?>(null)
     var useWater by mutableStateOf<String?>(null)
+    var useRecipe by mutableStateOf<Recipe?>(null)
 
     fun save(dose: Double?) {
-        val f = brew?.finished ?: meter.finished ?: return
+        val f = meter.finished ?: return
+        if (dose != null) { lastDose = dose; prefs.edit { putFloat("dose", dose.toFloat()) } }
         clearDone()
-        var r = f.toRecord(System.currentTimeMillis(), dose)
+        var r = f.toRecord(System.currentTimeMillis(), dose ?: useRecipe?.dose)
+        useRecipe?.let { r = r.attach(it) }
         useBean?.let { (id, no) -> shelf.bean(id)?.let { b -> r = r.withBean(b, shelf.take(id, no, dose)) } }
         shelf.water(useWater)?.let { r = r.withWater(it, shelf.waters.value) }
-        useBean = null; useWater = null
+        useBean = null; useWater = null; useRecipe = null
         viewModelScope.launch {
             records.add(r)
             scale.say("기록했어요")
@@ -176,4 +258,25 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         records.remove(id)
         PourWidget().updateAll(getApplication())
     }
+
+    // 위의 값이 다 만들어진 뒤에 시작해야 함
+    init {
+        viewModelScope.launch { records.load() }
+        viewModelScope.launch {
+            while (true) {
+                step()
+                delay(if (visible || meter.running || brew?.active == true) 33 else 500)
+            }
+        }
+    }
+}
+
+/** 듀얼 계기판과 곡선에 넣을 것 */
+fun Brew.dualUi(m: CupNow, more: Cup.() -> Cup = { this }): DualUi {
+    val r = recipe; val on = active || phase == Phase.DONE; val c = coffeeNow; val poured = maxOf(weight - r.beansIn, c)
+    return DualUi(
+        c, if (phase == Phase.BYPASS) 0.0 else m.flow, if (on && phase != Phase.BYPASS && phase != Phase.DONE) inside else null,
+        Duo(if (phase == Phase.BYPASS || phase == Phase.DONE) cs.filter { it.t < time() - .05 } else cs.toList(), r.dose * absorb, r.beansIn, coffee),
+        if (active && phase != Phase.BYPASS && c >= r.dose * 3) Cup(r.name, r.dose, poured, c).more() else null, hitT != null,
+    )
 }

@@ -44,11 +44,22 @@ data class ScaleState(
     val searching: Boolean = false,
     val found: List<Found> = emptyList(),
     val message: String? = null,
+    /** 컵 저울 (화면에 넘길 때만 채움) */
+    val mug: ScaleState? = null,
 )
 
 /** 저울 찾기 · 연결 · 무게 받기. 화면과 따로 살아 있어서 접고 펴도 연결이 그대로 */
 @SuppressLint("MissingPermission")   // 부르는 쪽(화면)이 권한을 먼저 확인
-class ScaleLink(private val ctx: Context) {
+class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 컵 저울. 저절로 연결하지 않음 */ private val cup: Boolean = false) {
+    /** 같이 쓰는 다른 저울. 같은 기기를 두 번 연결하지 않게 */
+    var other: ScaleLink? = null
+    /** 연결했거나 연결 중인 기기 */
+    val address get() = if (_state.value.demo) "demo" else if (_state.value.link == Link.OFF && !retrying) "" else target
+    private var name = ""
+    private var retrying = false
+    /** 영점을 보낸 시각(초) */
+    var taredAt = -9.0; private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = ctx.getSharedPreferences("scale", Context.MODE_PRIVATE)
     private val adapter get() = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
@@ -81,7 +92,7 @@ class ScaleLink(private val ctx: Context) {
     val live: Boolean
         get() = isConnected && gotCount > 0 && (kind !in STREAMING || SystemClock.elapsedRealtime() - gotAt < 2500)
 
-    fun say(m: String) = _state.update { it.copy(message = m) }
+    fun say(m: String) { if (cup) other?.say(m) else _state.update { it.copy(message = m) } }
     fun messageShown() = _state.update { it.copy(message = null) }
 
     // ---------- 기억한 저울 ----------
@@ -105,7 +116,8 @@ class ScaleLink(private val ctx: Context) {
         val addr = r.device.address
         val known = known()
         val name = r.scanRecord?.deviceName ?: r.device.name ?: known[addr]
-        val isKnown = addr in known
+        val isKnown = addr in known || cup && prefs.contains("cup:$addr")
+        if (addr == other?.address) return
         if (!isKnown && !looksLikeScale(name, r.scanRecord?.serviceUuids?.map { it.uuid }.orEmpty())) return
         if (!picking) { if (isKnown && _state.value.link == Link.OFF) connect(addr, name.orEmpty(), quiet = true); return }
         seen[addr] = Found(addr, name?.ifEmpty { null } ?: addr, r.rssi, isKnown)
@@ -125,7 +137,7 @@ class ScaleLink(private val ctx: Context) {
 
     /** 기억한 저울이 켜져 있으면 저절로 연결 */
     fun autoConnect() {
-        if (picking || _state.value.demo || _state.value.link != Link.OFF || known().isEmpty() || !bluetoothOn) return
+        if (cup || picking || _state.value.demo || _state.value.link != Link.OFF || known().isEmpty() || !bluetoothOn) return
         startScan(60_000)
     }
 
@@ -153,10 +165,11 @@ class ScaleLink(private val ctx: Context) {
     private var pending: CompletableDeferred<Boolean>? = null
 
     fun connect(address: String, name: String, quiet: Boolean = false) {
+        if (address == other?.address) { if (!quiet) say(if (cup) "아래 저울로 연결된 저울이에요 · 컵 밑 저울을 골라 주세요" else "컵 저울로 연결된 저울이에요"); return }
         if (_state.value.demo) stopDemo()
         stopPicking()
         session?.cancel(); closeGatt()
-        byUser = false; target = address
+        byUser = false; retrying = false; target = address; this.name = name
         _state.update { it.copy(link = Link.CONNECTING, label = name.ifEmpty { "저울" }, battery = null) }
         session = scope.launch {
             var ok = false
@@ -168,15 +181,17 @@ class ScaleLink(private val ctx: Context) {
             if (!ok) { fail(if (quiet) null else "연결하지 못했어요 · 저울이 켜져 있는지 봐 주세요"); return@launch }
             val err = setup(name)
             if (err != null) { fail(err); return@launch }
-            prefs.edit { putString("dev:$address", name) }
+            prefs.edit { putString(if (cup) "cup:$address" else "dev:$address", name) }
             _state.update { it.copy(link = Link.ON, label = scaleLabel(name, kind!!)) }
+            if (cup) say("컵 저울 ${_state.value.label} 연결됨")
             keepTalking()
         }
     }
 
     private fun fail(m: String?) {
         closeGatt()
-        _state.update { it.copy(link = Link.OFF, label = "", message = m ?: it.message) }
+        _state.update { it.copy(link = Link.OFF, label = "") }
+        m?.let(::say)
     }
 
     private suspend fun open(address: String): Boolean {
@@ -284,6 +299,7 @@ class ScaleLink(private val ctx: Context) {
 
     /** 저울이 영점 명령을 받을 수 있으면 보내고 true */
     fun tare(): Boolean {
+        taredAt = SystemClock.elapsedRealtime() / 1000.0
         if (_state.value.demo) { demoZero(); return true }
         val k = kind ?: return false
         val cs = Protocol.tare(k, _state.value.label)
@@ -293,7 +309,8 @@ class ScaleLink(private val ctx: Context) {
     }
 
     fun disconnect() {
-        byUser = true
+        byUser = true; retrying = false
+        if (!cup) other?.disconnect()
         if (_state.value.demo) { stopDemo(); return }
         session?.cancel()
         try { gatt?.disconnect() } catch (_: Exception) {}
@@ -309,23 +326,59 @@ class ScaleLink(private val ctx: Context) {
     private fun onLost() {
         val label = _state.value.label
         session?.cancel(); closeGatt()
-        _state.update { it.copy(link = Link.OFF, label = "", battery = null, message = if (byUser) it.message else "$label 연결이 끊겼어요 · 다시 찾는 중") }
-        if (!byUser) autoConnect()
+        _state.update { it.copy(link = Link.OFF, label = "", battery = null) }
+        if (byUser) return
+        if (cup) { say("컵 저울 연결이 끊겼어요 · 다시 연결하는 중"); retry() }
+        else { say("$label 연결이 끊겼어요 · 다시 찾는 중"); autoConnect() }
     }
+
+    /** 쓰는 중에 끊긴 컵 저울: 5초 간격으로 6번까지 */
+    private fun retry() {
+        retrying = true
+        session = scope.launch {
+            for (i in 0 until 6) {
+                if (i > 0) delay(5000)
+                if (target == other?.address) break
+                if (open(target) && setup(name) == null) {
+                    retrying = false
+                    _state.update { it.copy(link = Link.ON, label = scaleLabel(name, kind!!)) }
+                    keepTalking(); return@launch
+                }
+                closeGatt()
+            }
+            retrying = false
+            say("컵 저울에 다시 연결하지 못했어요 · 저울 이름을 눌러 다시 연결해 주세요")
+        }
+    }
+
+    /** 반대로 골랐을 때: 연결은 그대로 두고 맡은 일만 바꿈 */
+    fun swap(): Boolean {
+        val o = other ?: return false
+        if (!isConnected || !o.isConnected || _state.value.demo) return false
+        session?.cancel(); o.session?.cancel()
+        gatt = o.gatt.also { o.gatt = gatt }; kind = o.kind.also { o.kind = kind }; cmd = o.cmd.also { o.cmd = cmd }
+        raw = o.raw.also { o.raw = raw }; gotAt = o.gotAt.also { o.gotAt = gotAt }; gotCount = o.gotCount.also { o.gotCount = gotCount }
+        target = o.target.also { o.target = target }; name = o.name.also { o.name = name }
+        val a = _state.value; val b = o._state.value
+        _state.value = a.copy(label = b.label, battery = b.battery); o._state.value = b.copy(label = a.label, battery = a.battery)
+        for (l in listOf(this, o)) { prefs.edit { putString(if (l.cup) "cup:${l.target}" else "dev:${l.target}", l.name) }; l.session = scope.launch { l.keepTalking() } }
+        return true
+    }
+    /** 역할을 바꾼 뒤에도 신호가 제 저울로 가게 */
+    private fun owner(g: BluetoothGatt) = if (g === gatt) this else other?.takeIf { g === it.gatt }
 
     private fun onBytes(g: BluetoothGatt, v: ByteArray) {
         val copy = v.copyOf()
         scope.launch {
-            val k = kind
-            if (g !== gatt || k == null) return@launch
+            val o = owner(g); val k = o?.kind ?: return@launch
             val r = Protocol.parse(k, copy)
-            r.weight?.let { raw = it; gotCount++; gotAt = SystemClock.elapsedRealtime() }
-            r.battery?.let { b -> if (_state.value.battery != b) _state.update { it.copy(battery = b) } }
+            r.weight?.let { o.raw = it; o.gotCount++; o.gotAt = SystemClock.elapsedRealtime() }
+            r.battery?.let { b -> if (o._state.value.battery != b) o._state.update { it.copy(battery = b) } }
         }
     }
 
     private val callback = object : BluetoothGattCallback() {
-        private fun on(g: BluetoothGatt, f: () -> Unit) { scope.launch { if (g === gatt) f() } }
+        private fun on(g: BluetoothGatt, f: ScaleLink.() -> Unit) { scope.launch { owner(g)?.f() } }
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, state: Int) = on(g) {
             if (state == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) opened?.complete(true)
@@ -355,16 +408,27 @@ class ScaleLink(private val ctx: Context) {
     fun demoAs(keep: Boolean = false, f: ((Double) -> Double)?) { demoShape = f; demoFrom = SystemClock.elapsedRealtime() / 1000.0; if (!keep) demoBase = 0.0 }
 
     fun startDemo() {
-        disconnect(); byUser = false
+        disconnect(); byUser = false; dripped = 0.0; dripTop = 0.0
         raw = 0.0; demoBase = 0.0; gotCount = 1; kind = null
-        _state.update { it.copy(link = Link.ON, label = "체험 저울", demo = true, battery = null) }
+        _state.update { it.copy(link = Link.ON, label = if (cup) "체험 컵" else "체험 저울", demo = true, battery = null) }
         demo = scope.launch {
             val t0 = SystemClock.elapsedRealtime()
-            while (isActive) { gotAt = SystemClock.elapsedRealtime(); val x = gotAt / 1000.0 - maxOf(t0 / 1000.0, demoFrom); raw = (demoShape?.invoke(x) ?: demoWeight(x)) - demoBase; delay(100) }
+            while (isActive) { gotAt = SystemClock.elapsedRealtime(); val x = gotAt / 1000.0 - maxOf(t0 / 1000.0, demoFrom); raw = if (cup) drip(other?.raw ?: 0.0) else (demoShape?.invoke(x) ?: demoWeight(x)) - demoBase; delay(100) }
         }
     }
 
-    private fun demoZero() { demoBase += raw; raw = 0.0 }
+    private fun demoZero() { if (cup) { dripped = 0.0; dripTop = 0.0 } else demoBase += raw; raw = 0.0 }
+
+    /** 체험 컵 저울: 아래 저울에 부은 물에서 가루가 머금은 만큼(30g) 빼고 천천히 떨어짐 */
+    private var dripped = 0.0
+    private var dripTop = 0.0
+    private var dripZero = 0
+    private fun drip(poured: Double): Double {
+        if (poured < 1) { if (++dripZero > 10) { dripTop = 0.0; dripped = 0.0 } } else dripZero = 0
+        dripTop = maxOf(dripTop, poured)
+        dripped += maxOf(0.0, dripTop - 30 - dripped) * .009
+        return dripped
+    }
 
     private fun stopDemo() {
         demo?.cancel(); demo = null; raw = 0.0; gotCount = 0

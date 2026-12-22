@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import com.keendult.pour.test.Duo
 import com.keendult.pour.test.data.ACID
 import com.keendult.pour.test.data.BODY
 import com.keendult.pour.test.data.Calib
@@ -66,14 +67,14 @@ fun amount(r: Record) = "${r.poured.g()}g" + (if (r.seconds > 0) " · ${clock(r.
 fun day(ms: Long): String = SimpleDateFormat("M월 d일 (E) a h:mm", Locale.KOREAN).format(Date(ms))
 
 @Composable
-fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier) = Column(modifier.fillMaxSize().background(pour.bg)) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier, /** 저울 화면 안의 기록: 제목 대신 갈래가 위에 있음 */ inScale: Boolean = false) = Column(modifier.fillMaxSize().background(pour.bg)) {
+    if (!inScale) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("기록", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = pour.txt)
         LineButton("백업", onBackup)
     }
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-            Text("아직 기록이 없어요.\n저울 화면에서 내리고 저장하면 여기에 모여요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text(if (inScale) "아직 저울 화면에서 내린 기록이 없어요.\n재고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요." else "아직 기록이 없어요.\n저울 화면에서 내리고 저장하면 여기에 모여요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         return@Column
     }
@@ -94,13 +95,14 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
                 }
             }
         }
+        if (inScale) item { Text("아래 기록 탭에도 같이 있어요", Modifier.fillMaxWidth().padding(8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
     }
 }
 
 /** 기록에서 고치고 이어 갈 것들. [change]가 없으면 보기만 */
 class RecordActs(
     val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
-    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null,
+    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "목록으로",
 )
 
 /** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
@@ -133,7 +135,9 @@ fun RecordDetail(
             Column(one, Arrangement.spacedBy(14.dp)) {
                 Stats(r.seconds, r.poured, r.dose)
                 r.span?.takeIf { r.seconds > 0 }?.let { (a, b) -> if (r.atCup) Text("목표 커피액에서 끝냈어요. 시간으로는 판단하지 않아요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium) else EndNote(r.seconds, a, b) }
-                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(260.dp))
+                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(260.dp), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null)
+                if (r.ending.isNotEmpty()) Text(r.ending, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+                r.follow?.let { (n, v) -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(v); Text("기록과 비슷한 정도 · $n", color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
                 if (set != null) Section("맛 방향") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (i in 1..5) IconButton({ set { it.taste("rating", if (r.rating == i) null else i) } }, Modifier.size(40.dp)) { Glyph(if (r.rating >= i) Ico.starOn else Ico.star, "평가 $i", 24.dp, if (r.rating >= i) pour.acc else pour.sub) }
@@ -174,7 +178,7 @@ fun RecordDetail(
             }
         }
         if (fresh) Row(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 640.dp), Arrangement.spacedBy(10.dp)) {
-            LineButton("다시 해보기", { acts.again?.invoke(r) }, Modifier.weight(1f)); MainButton("목록으로", onBack, Modifier.weight(1.4f))
+            LineButton("다시 해보기", { acts.again?.invoke(r) }, Modifier.weight(1f)); MainButton(acts.back, onBack, Modifier.weight(1.4f))
         }
     }
     if (ask) AlertDialog(

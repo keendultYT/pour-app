@@ -65,7 +65,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     val ring by animateFloatAsState((guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
     BoxWithConstraints(
         modifier.aspectRatio(1f).clearAndSetSemantics {
-            contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "")
+            contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "") + (ui.dual?.let { ", 커피액 ${shown(it.cup)}그램" } ?: "")
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -91,7 +91,8 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             drawCircle(c.disc, 122 * k)
             drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val dual = ui.dual
+        if (dual != null) DualFace(ui, dual, d, ink) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (guide != null) DialText(guide.lab, d * .05f, c.dialText2, FontWeight.SemiBold)
             DialText(if (ui.count > 0) "${ui.count}" else shown(ui.weight), d * .205f, if (ui.count > 0) c.acc else c.dialText.copy(alpha = ink), FontWeight.SemiBold)
             DialText(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d * .044f, c.dialText2)
@@ -109,6 +110,24 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+/** 저울이 둘일 때: 숫자만 (DESIGN.md). 위에서부터 시간 · 컵 유량과 커피액(노랑) · 드리퍼 안의 물 · 붓는 유량과 부은 물 */
+@Composable
+private fun DualFace(ui: ScaleUi, u: com.keendult.pour.test.DualUi, d: Dp, ink: Float) {
+    val c = pour
+    @Composable fun line(small: String, sc: Color, big: String, bc: Color) = Row(Modifier.fillMaxWidth(.66f), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(.36f), Alignment.CenterStart) { DialText(small, d * .07f, sc.copy(alpha = ink)) }
+        Box(Modifier.weight(.64f), Alignment.CenterEnd) { DialText(big, d * .125f, bc.copy(alpha = ink), FontWeight.SemiBold) }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        DialText(if (ui.count > 0) "${ui.count}" else clock2(ui.seconds), d * .085f, if (ui.count > 0) c.acc else c.dialText.copy(alpha = ink))
+        Spacer(Modifier.height(d * .03f))
+        line(max(0.0, u.flow).g(), c.flow, shown(u.cup), c.amber)
+        Box(Modifier.height(d * .13f), Alignment.Center) { DialText(u.inside?.let { shown(it) } ?: " ", d * .085f, c.dialText2) }
+        line(max(0.0, ui.flow).g(), c.water, shown(ui.weight), c.dialText)
+        Spacer(Modifier.height(d * .07f))
     }
 }
 

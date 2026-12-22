@@ -17,13 +17,15 @@ enum class Tone { PLAIN, GO, GOOD, WARN, AMBER }
 data class Guide(
     val phase: Phase = Phase.PREP, val lab: String = "", val unit: String = "무게(g)", val sub: String = "",
     val hint: String = "", val tone: Tone = Tone.PLAIN, val next: String = "", val ring: Double = 0.0, val over: Boolean = false,
+    /** 저울이 둘이면 원 안에 글자가 없어 원 아래 둘째 줄에 */ val duo: String = "",
 )
 
 /**
  * 레시피 따라 내리기 (웹 저울 화면의 레시피 모드와 같은 규칙). 시간은 밖에서 초로 넣어 줌 → 기기 없이 시험할 수 있음.
  * 준비(가루) → 붓기 준비 → 푸어 ↔ 대기 → 드로다운 → (가수) → 끝
  */
-class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ grounds: Double? = null, private val serverW: Double? = null, tared: Double = 0.0) {
+class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ grounds: Double? = null, private val serverW: Double? = null, tared: Double = 0.0,
+    /** 듀얼: 가루 1g이 머금는 물 · 목표 커피액(부터, 까지) */ val absorb: Double = 2.0, val coffee: Pair<Double, Double>? = null) {
     var recipe = first; private set
     private val p get() = recipe.pours
     var phase = Phase.PREP; private set
@@ -38,6 +40,51 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     var buzz = 0; private set
 
     val active get() = phase == Phase.POUR || phase == Phase.WAIT || phase == Phase.DRAW || phase == Phase.BYPASS
+
+    // ---------- 컵 저울 ----------
+    private var mug: CupNow? = null
+    /** 커피액 곡선 */
+    val cs = ArrayList<Sample>()
+    private val mugs = ArrayDeque<Sample>()
+    private val stood = HashMap<Int, Double>()
+    private val drained = HashSet<String>()
+    /** 목표 커피액에 닿은 시각 */
+    var hitT: Double? = null; private set
+    /** 목표 커피액에 닿으면 하나 늘어남 (길게 진동) */
+    var alarm = 0; private set
+    private var byCup = false
+    private var ret: Double? = null
+    private var openT: Double? = null
+    private var openCup = 0.0
+    private var openW = 0.0
+    private val steeps = Regex("스위치|switch|클레버|clever|에어로|aeropress", RegexOption.IGNORE_CASE).containsMatchIn(first.dripper + " " + first.name)
+    /** 드리퍼 안에 있는 물 */
+    val inside get() = max(0.0, weight - recipe.beansIn - (mug?.w ?: 0.0))
+    /** 지금(가수 중이면 끝낼 때) 커피액 */
+    val coffeeNow get() = if (byCup && (phase == Phase.BYPASS || phase == Phase.DONE)) cup ?: 0.0 else mug?.w ?: 0.0
+    private fun clearCup() { cs.clear(); mugs.clear(); stood.clear(); drained.clear(); hitT = null; byCup = false; ret = null; openT = null }
+
+    /** 고인 물이 거의 빠졌는지 · 목표 커피액 · 침출식 밸브를 연 때 */
+    private fun watchCup(m: CupNow) {
+        mugs.addLast(Sample(t, m.w)); while (t - mugs.first().t > 6) mugs.removeFirst()
+        if (steeps && openT == null && mugs.size > 2 && t - mugs.first().t >= 2) {
+            val from = mugs.last { it.t <= t - 2 }
+            if ((m.w - from.w) / 2 >= 1) { openT = (mugs.firstOrNull { it.t > from.t && it.w >= from.w + .3 } ?: mugs.last()).t; openCup = from.w; openW = peak - recipe.beansIn }
+        }
+        val goal = coffee?.first
+        if (goal != null && hitT == null && m.w >= goal) { hitT = t; alarm++; flash = Triple("목표 커피액 ${goal.n()}g · 드리퍼를 빼도 돼요", Tone.GOOD, now + 5) }
+        val dose = recipe.dose; val stand = inside - dose * absorb; val lim = max(2.5, dose * .15)
+        val top = max(stood[pi] ?: 0.0, stand); stood[pi] = top
+        if (phase == Phase.POUR) return
+        val key = "$phase$pi"
+        if (key !in drained && t - (if (phase == Phase.WAIT) waitFrom else drawFrom) > 3 && top > lim + 6 && stand <= lim && m.flow < 1.5) { drained.add(key); buzz++ }
+    }
+
+    // 가수: 컵 저울이 멈춘 값만 씀 (옮기며 오르내리는 동안은 안 셈)
+    private val bypCup = ArrayDeque<Sample>()
+    private var bypLast = 0.0
+    private var bypMoving = false
+    private val bypAdd get() = if (byCup) (if (bypLast >= bypBase - 5) max(0.0, bypLast - bypBase) else 0.0) else weight - bypBase
 
     private class Log(var startT: Double? = null, var endT: Double? = null, var endW: Double? = null, var crossT: Double? = null, var crossW: Double = 0.0)
     private val log = ArrayList<Log>()
@@ -81,7 +128,8 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     fun time() = if (phase == Phase.BYPASS || phase == Phase.DONE) endT else t
 
     /** 방금 끝낸 것을 이어 가게 되면 true */
-    fun tick(now: Double, raw: Double, live: Boolean, at: Double = now): Boolean {
+    fun tick(now: Double, raw: Double, live: Boolean, at: Double = now, cup: CupNow? = null): Boolean {
+        mug = cup.takeIf { phase != Phase.PREP }
         val dt = if (lastTick < 0) 0.0 else (now - lastTick).coerceIn(0.0, 5.0); lastTick = now; this.now = now
         val clockOn = phase == Phase.POUR || phase == Phase.WAIT || phase == Phase.DRAW
         // 신호가 없는 동안은 무게로 하는 판단을 멈추고 타이머만. 돌아오면 1초 쉬었다가
@@ -100,7 +148,8 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         val sus = recent.minOf { it.w }
         if (clockOn) {
             t += dt
-            if (t - lastSample >= .2) { samples.add(Sample(t, max(0.0, w))); lastSample = t }
+            if (t - lastSample >= .2) { samples.add(Sample(t, max(0.0, w))); mug?.let { cs.add(Sample(t, max(0.0, it.w))) }; lastSample = t }
+            mug?.let(::watchCup)
         }
         trackJump(now, w)
         if (clockOn && jump == null) peak = max(peak, sus)
@@ -147,7 +196,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         if (w > .8 && w < max(8.0, p[0].top) && !rate.settling && (armAt != null || abs(rate.slope) < 25)) {
             val a = armAt ?: now.also { armAt = it }
             if (now - a >= .3) {
-                samples.clear(); samples.add(Sample(0.0, 0.0)); lastSample = 0.0; peak = 0.0; log.clear()
+                samples.clear(); samples.add(Sample(0.0, 0.0)); lastSample = 0.0; peak = 0.0; log.clear(); clearCup()
                 begin(0); t = now - a; log[0].startT = 0.0; armAt = null
             }
         } else armAt = null
@@ -207,9 +256,16 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         val poured = peak - recipe.beansIn; val on = w + tared
         val got = if (kind != "auto" || serverW == null || on <= serverW * .6) null else (on - serverW).takeIf { it > 0 && it <= poured + 3 }
         cupReal = got != null; cup = if (kind == "manual") null else got ?: (poured - recipe.dose * 2.1).takeIf { it > 0 }
+        val m = mug; val e = if (m != null) cupEnd(mugs, m.w) else null; byCup = e != null; ret = null
+        if (m != null && e != null) {
+            if (kind != "manual") { this.kind = e.kind; e.t?.let { endT = min(endT, it) } }
+            cup = Math.round(e.g * 10) / 10.0; cupReal = true
+            // 다 빠진 뒤 드리퍼를 뺐으면 가루가 머금은 물을 앎 → 다음 '고인 물' 계산에
+            if (kind != "manual" && e.kind == "dripper" && m.flow < .3 && hitT == null) ret = Math.round((poured - e.g) / recipe.dose * 100) / 100.0
+        }
         undo = if (kind == "manual") null else Drop(now, real)
         // 서버째 들었으면 저울에 서버가 없어 가수를 잴 수 없음
-        if (recipe.bypass != null && kind != "all" && phase == Phase.DRAW) { phase = Phase.BYPASS; bypBase = w; bypStable = 0.0 } else done()
+        if (recipe.bypass != null && this.kind != "all" && phase == Phase.DRAW) { phase = Phase.BYPASS; bypBase = if (byCup) cup!! else w; bypLast = bypBase; bypCup.clear(); bypStable = 0.0 } else done()
     }
     private var kind = ""
     private var cup: Double? = null
@@ -221,21 +277,34 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         val s = smooth(samples.filter { it.t < endT - .05 } + Sample(endT, peak))
         val r = recipe
         val steps = p.mapIndexed { i, q -> val l = log.getOrNull(i); Step(q.name, q.target, q.targetMax, q.at, l?.startT, l?.endT, l?.endW) }
-        finished = Finished(endT, peak, s, r.dose, kind, r, steps, extra, cup, grounds, cupReal)
+        finished = Finished(endT, peak, s, r.dose, kind, r, steps, extra, cup, grounds, cupReal,
+            if (byCup) Dual(
+                smooth(cs.filter { it.t < endT - .05 } + Sample(endT, cup!!)), ret, coffee?.first, hitT, openT?.takeIf { it < endT },
+                openT != null && openCup < 3 && openW >= (peak - r.beansIn) * .95 && r.bypass == null,
+            ) else null)
     }
 
     private fun resume(u: Drop, now: Double) {
         // 든 동안 빠진 무게는 들기 직전 무게로
         val from = endT - 1; val base = samples.lastOrNull { it.t < from }?.w
         if (base != null) for (i in samples.indices) if (samples[i].t >= from && samples[i].w < base - 1) samples[i] = samples[i].copy(w = base)
+        val cb = cs.lastOrNull { it.t < from }?.w
+        if (cb != null) for (i in cs.indices) if (cs[i].t >= from && cs[i].w < cb - 1) cs[i] = cs[i].copy(w = cb)
+        byCup = false; ret = null; mugs.clear()
         t = u.realT + (now - u.at); undo = null; finished = null; dropT = null; dropHold = 0.0; phase = Phase.DRAW; buzz++
     }
 
     private fun bypass(now: Double, dt: Double, w: Double, f: Double, sus: Double): Boolean {
         val u = undo
-        if (u != null && now - u.at < 6 && sus >= peak - 12) { resume(u, now); return true }
-        val add = w - bypBase
-        if (abs(f) < .3) bypStable += dt else bypStable = 0.0
+        if (u != null && now - u.at < 6 && sus >= peak - 12 && (!byCup || abs((mug?.w ?: -99.0) - bypBase) < 5)) { resume(u, now); return true }
+        if (byCup) mug?.let { m ->
+            bypCup.addLast(Sample(now, m.w)); while (now - bypCup.first().t > 1.5) bypCup.removeFirst()
+            val lo = bypCup.minOf { it.w }; val hi = bypCup.maxOf { it.w }
+            bypMoving = now - bypCup.first().t <= 1.2 || hi - lo >= .6
+            if (!bypMoving) bypLast = (lo + hi) / 2
+        }
+        val add = bypAdd
+        if (if (byCup) !bypMoving else abs(f) < .3) bypStable += dt else bypStable = 0.0
         if (add >= bypMin() - 3 && bypStable >= 4) { extra = Math.round(add).toDouble(); done(); buzz++ }
         return false
     }
@@ -268,7 +337,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     /** 끝내기 */
     fun stop() {
         when (phase) {
-            Phase.BYPASS -> { extra = max(0.0, Math.round(weight - bypBase).toDouble()); done() }
+            Phase.BYPASS -> { extra = max(0.0, Math.round(bypAdd).toDouble()); done() }
             Phase.POUR, Phase.WAIT, Phase.DRAW -> { if (phase == Phase.POUR && log[pi].startT != null) { log[pi].endT = t; log[pi].endW = weight }; phase = Phase.DRAW; finish(t, "manual", weight) }
             else -> {}
         }
@@ -277,7 +346,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     // ---------- 화면 글 ----------
     /** 가수하는 동안은 드리퍼를 든 뒤의 뚝 떨어진 선을 안 보여 줌 */
     val shownSamples: List<Sample> get() = if (phase == Phase.BYPASS || phase == Phase.DONE) samples.filter { it.t < endT - .05 } else samples.toList()
-    val shownWeight get() = if (phase == Phase.BYPASS) max(0.0, weight - bypBase) else weight
+    val shownWeight get() = if (phase == Phase.BYPASS) max(0.0, bypAdd) else weight
 
     fun guide(live: Boolean): Guide {
         val w = weight; val n = p.size; val nx = p.getOrNull(pi + 1)
@@ -306,12 +375,13 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
             }
             Phase.WAIT -> {
                 val lab = "${pi + 1}/$n 푸어 · 대기"
-                if (nx!!.at == null) Guide(phase, lab, sub = "다음 +${addN()}g", hint = "물이 거의 빠지면 부어요", tone = Tone.AMBER, ring = 1.0)
+                val gone = "WAIT$pi" in drained
+                if (nx!!.at == null) Guide(phase, lab, sub = "다음 +${addN()}g", hint = if (gone) "물이 거의 빠졌어요 · 부어요" else "물이 거의 빠지면 부어요", tone = if (gone) Tone.GOOD else Tone.AMBER, ring = 1.0)
                 else {
                     val left = max(0.0, nx.at - t)
                     Guide(
                         phase, lab, sub = "다음 ${ceil(left).toInt()}초",
-                        hint = (if (left <= nx.lead) "준비해요" else if (p[pi].swirl && t - waitFrom < 8) "가볍게 스월하고 기다려요" else "기다려요"),
+                        hint = (if (left <= nx.lead) "준비해요" else if (gone) "물이 거의 빠졌어요" else if (p[pi].swirl && t - waitFrom < 8) "가볍게 스월하고 기다려요" else "기다려요"),
                         tone = Tone.AMBER, ring = (left / max(1.0, nx.at - waitFrom)).coerceIn(0.0, 1.0),
                     )
                 }
@@ -322,6 +392,8 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
                 val (h, c) = when {
                     dropT != null -> "끝났는지 보고 있어요" to Tone.AMBER
                     p.last().swirl && t - drawFrom < 8 -> "가볍게 스월해요" to Tone.AMBER
+                    "DRAW$pi" in drained -> "물이 거의 빠졌어요 · 드리퍼나 컵을 빼면 끝나요" to Tone.GOOD
+                    hitT != null -> "목표 커피액 도달 · 드리퍼나 컵을 빼면 끝나요" to Tone.GOOD
                     a == null || b == null || t < a -> "다 빠지면 드리퍼를 들어요" to Tone.PLAIN
                     t <= b -> "목표 시간 안 · 다 빠지면 드리퍼를 들어요" to Tone.GOOD
                     else -> "${clock(b)} 지났어요 · 드리퍼를 들어요" to Tone.WARN
@@ -329,14 +401,21 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
                 Guide(phase, "드로다운", sub = recipe.end, hint = h, tone = c, ring = ring)
             }
             Phase.BYPASS -> {
-                val add = max(0.0, w - bypBase); val goal = bypGoal(); val top = recipe.bypass?.let { if (it.total != null) goal else it.max } ?: goal
+                val add = max(0.0, bypAdd); val goal = bypGoal(); val top = recipe.bypass?.let { if (it.total != null) goal else it.max } ?: goal
                 Guide(phase, "물 더하기", "더한 물(g)", if (recipe.bypass?.total == null && top > bypMin()) "목표 ${recipe.bypass!!.text}" else "목표 +${goal.n()}g",
-                    if (add > top + 3) "넘었어요 · 멈춰요" else if (add >= bypMin() - 2) "딱 좋아요 · 멈추면 끝나요" else "서버에 뜨거운 물을 바로 부어요",
+                    if (byCup && bypMoving) "저울이 움직이는 중 · 멈추면 다시 재요" else if (add > top + 3) "넘었어요 · 멈춰요" else if (add >= bypMin() - 2) "딱 좋아요 · 멈추면 끝나요" else "서버에 뜨거운 물을 바로 부어요",
                     if (add > top + 3) Tone.WARN else if (add >= bypMin() - 2) Tone.GOOD else Tone.GO, ring = (add / goal).coerceIn(0.0, 1.0), over = add > top + 3)
             }
             Phase.DONE -> Guide(phase, "완료", ring = 1.0)
         }
-        return g.copy(hint = if (msg != null && active) msg.first else g.hint, tone = if (msg != null && active) msg.second else g.tone, next = then)
+        return g.copy(hint = if (msg != null && active) msg.first else g.hint, tone = if (msg != null && active) msg.second else g.tone, next = then,
+            duo = when (phase) {
+                Phase.PREP -> if (recipe.water != null) "" else "가루 · ${g.sub}"
+                Phase.WAIT -> if (nx?.at == null) then else "${g.sub} · +${addN()}g 부어 ${nx.goal}까지"
+                Phase.BYPASS -> "더한 물 · ${g.sub}"
+                Phase.DRAW -> if (recipe.end.isEmpty()) "" else "목표 ${recipe.end}"
+                else -> g.sub
+            })
     }
 
     companion object {

@@ -35,7 +35,10 @@ import androidx.compose.ui.unit.sp
 import com.keendult.pour.test.data.clock
 import androidx.compose.ui.graphics.PathEffect
 import com.keendult.pour.test.data.Recipe
+import com.keendult.pour.test.Duo
+import com.keendult.pour.test.scale.Ghost
 import com.keendult.pour.test.scale.Sample
+import com.keendult.pour.test.scale.weightAt
 import com.keendult.pour.test.scale.flows
 import com.keendult.pour.test.scale.smooth
 import kotlin.math.ceil
@@ -43,16 +46,18 @@ import kotlin.math.max
 
 /** 무게(파랑)·유량(청록) 곡선. 축이 바뀔 때 뚝 끊기지 않고 부드럽게 늘어남 */
 @Composable
-fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null) {
+fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null) {
     val c = pour
     val s = remember(samples) { smooth(samples) }
     val f = remember(samples) { flows(s) }
     val last = s.lastOrNull()?.t ?: 0.0
     val plan = remember(recipe?.pours) { recipe?.let(::planOf).orEmpty() }
+    // 고인 물 = 부은 물 - 커피액 - 가루가 머금은 물
+    val held = remember(s, duo) { if (duo == null || duo.cs.size < 2) null else s.map { val w = max(0.0, it.w - duo.beans); max(0.0, w - weightAt(duo.cs, it.t) - minOf(duo.hold, w * .9)) } }
     val planEnd = if (plan.isEmpty()) 0.0 else recipe?.endMax ?: plan.last().last().t
     val planTop = recipe?.pours?.last()?.top ?: 0.0
-    val tTo = max(30.0, ceil((max(last, planEnd - 5) + 5) / 30) * 30).toFloat()
-    val wTo = max(50.0, ceil(max(planTop, s.maxOfOrNull { it.w } ?: 0.0) * 1.1 / 50) * 50).toFloat()
+    val tTo = max(30.0, ceil((max(max(last, ghost?.t ?: 0.0), planEnd - 5) + 5) / 30) * 30).toFloat()
+    val wTo = max(50.0, ceil(max(max(planTop, max(ghost?.w ?: 0.0, duo?.band?.second ?: 0.0)), s.maxOfOrNull { it.w } ?: 0.0) * 1.1 / 50) * 50).toFloat()
     val fTo = max(6.0, ceil((f.maxOrNull() ?: 0.0) * 1.15 / 2) * 2).toFloat()
     val soft = spring<Float>(stiffness = 180f)
     val tMax by animateFloatAsState(tTo, soft, label = "t")
@@ -62,7 +67,7 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
     val st = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = c.sub, fontFeatureSettings = TNUM)
 
     Box(modifier, contentAlignment = Alignment.Center) {
-        if (s.size < 2 && recipe == null) { Text(empty, color = c.sub, style = MaterialTheme.typography.bodySmall); return@Box }
+        if (s.size < 2 && recipe == null && ghost == null) { Text(empty, color = c.sub, style = MaterialTheme.typography.bodySmall); return@Box }
         Canvas(Modifier.fillMaxSize()) {
             val l = 34.dp.toPx(); val r = 26.dp.toPx(); val top = 8.dp.toPx(); val b = 20.dp.toPx()
             val pw = size.width - l - r; val ph = size.height - top - b
@@ -75,6 +80,7 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
                 drawLine(c.line, Offset(l, gy), Offset(l + pw, gy), 1.dp.toPx())
                 val a = tm.measure("${Math.round(wTo * (1 - i / 2f))}", st)
                 drawText(a, topLeft = Offset(l - 5.dp.toPx() - a.size.width, gy - a.size.height / 2))
+                if (held != null) continue
                 val z = tm.measure("${Math.round(fTo * (1 - i / 2f))}", st)
                 drawText(z, c.flow, Offset(l + pw + 5.dp.toPx(), gy - z.size.height / 2))
             }
@@ -89,7 +95,20 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
             val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
             if (plan.isNotEmpty()) plan.forEach { l -> drawPath(Path().apply { l.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }, c.sub.copy(alpha = .75f), style = Stroke(1.5.dp.toPx(), pathEffect = dash)) }
             else recipe?.pours?.forEach { drawLine(c.sub.copy(alpha = .5f), Offset(l, y(it.target)), Offset(l + pw, y(it.target)), 1.dp.toPx(), pathEffect = dash) }
+            fun path(l: List<Sample>) = Path().apply { l.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }
+            ghost?.let { drawPath(path(it.s), c.sub.copy(alpha = .8f), style = Stroke(2.dp.toPx(), pathEffect = dash)) }
+            duo?.band?.let { (lo, hi) ->
+                if (hi > lo) drawRect(c.amber.copy(alpha = .15f), Offset(l, y(hi)), androidx.compose.ui.geometry.Size(pw, y(lo) - y(hi)))
+                drawLine(c.amber, Offset(l, y(lo)), Offset(l + pw, y(lo)), 1.2.dp.toPx(), pathEffect = dash)
+            }
+            duo?.openT?.let { drawLine(c.amber, Offset(x(it), top), Offset(x(it), top + ph), 1.dp.toPx(), pathEffect = dash); drawText(tm.measure("열기", st), c.amber, Offset(x(it) + 3.dp.toPx(), top)) }
             if (s.size < 2) return@Canvas
+            if (held != null) {
+                drawPath(Path().apply { moveTo(x(s[0].t), y(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), y(held[i])) }; lineTo(x(last), y(0.0)); close() }, c.txt.copy(alpha = .2f))
+                drawPath(path(s), c.water, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path(duo!!.cs), c.amber, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                return@Canvas
+            }
             val area = Path().apply { moveTo(x(s[0].t), yf(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), yf(f[i])) }; lineTo(x(last), yf(0.0)); close() }
             drawPath(area, c.flow.copy(alpha = .15f))
             fun line(col: Color, w: Float, v: (Int) -> Float) =
@@ -101,14 +120,14 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
 }
 
 @Composable
-fun CurveCard(samples: List<Sample>, modifier: Modifier = Modifier, recipe: Recipe? = null) {
+fun CurveCard(samples: List<Sample>, modifier: Modifier = Modifier, recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null) {
     val c = pour
     Column(
         modifier.background(c.card, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Curve(samples, Modifier.fillMaxWidth().weight(1f), recipe = recipe)
-        Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp)) { Key("무게", c.water); Key("유량", c.flow); if (recipe != null) Key("목표", c.sub) }
+        Curve(samples, Modifier.fillMaxWidth().weight(1f), recipe = recipe, duo = duo, ghost = ghost)
+        Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp)) { Key("무게", c.water); if (duo != null) { Key("고인 물", c.txt.copy(alpha = .35f)); Key("커피액", c.amber) } else Key("유량", c.flow); if (recipe != null) Key("목표", c.sub); if (ghost != null) Key("따라갈 기록", c.sub) }
     }
 }
 

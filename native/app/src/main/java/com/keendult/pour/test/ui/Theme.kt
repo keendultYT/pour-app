@@ -26,7 +26,7 @@ data class PourColors(
     val bg: Color, val card: Color, val line: Color, val txt: Color, val t2: Color, val sub: Color, val well: Color,
     val acc: Color, val btn: Color, val btnInk: Color, val green: Color, val red: Color,
     val disc: Color, val ring: Color, val dialText: Color, val dialText2: Color, val dotOn: Color, val dotOff: Color,
-    val dialLine: Color, val water: Color, val flow: Color,
+    val dialLine: Color, val water: Color, val flow: Color, /** 컵 저울 · 커피액 */ val amber: Color,
 )
 
 private val Dark = PourColors(
@@ -34,7 +34,7 @@ private val Dark = PourColors(
     t2 = Color(0xFFCBD5E1), sub = Color(0xFFA3ADBB), well = Color(0xFF1B2027),
     acc = Color(0xFFFF8A1F), btn = Color(0xFFFF8A1F), btnInk = Color(0xFF14171C), green = Color(0xFF34D399), red = Color(0xFFF87171),
     disc = Color(0xFF1B1D21), ring = Color(0x0DFFF4E4), dialText = Color(0xFFF2EFE9), dialText2 = Color(0x99F2EFE9),
-    dotOn = Color(0xFFF2EFE9), dotOff = Color(0x47F2EFE9), dialLine = Color(0x24FFF4E4), water = Color(0xFF5B9BFF), flow = Color(0xFF2DD4BF),
+    dotOn = Color(0xFFF2EFE9), dotOff = Color(0x47F2EFE9), dialLine = Color(0x24FFF4E4), water = Color(0xFF5B9BFF), flow = Color(0xFF2DD4BF), amber = Color(0xFFF0B44A),
 )
 
 private val Light = PourColors(
@@ -42,7 +42,7 @@ private val Light = PourColors(
     t2 = Color(0xFF262E39), sub = Color(0xFF4A5260), well = Color(0xFFF3F4F6),
     acc = Color(0xFFC2560A), btn = Color(0xFFFF8A1F), btnInk = Color(0xFF14171C), green = Color(0xFF047857), red = Color(0xFFDC2626),
     disc = Color(0xFFF8F7F5), ring = Color(0x0A1E1914), dialText = Color(0xFF16140F), dialText2 = Color(0xFF5C574F),
-    dotOn = Color(0xFF16140F), dotOff = Color(0x4D16140F), dialLine = Color(0x1F1E1914), water = Color(0xFF2563EB), flow = Color(0xFF0F766E),
+    dotOn = Color(0xFF16140F), dotOff = Color(0x4D16140F), dialLine = Color(0x1F1E1914), water = Color(0xFF2563EB), flow = Color(0xFF0F766E), amber = Color(0xFFB7791F),
 )
 
 val LocalPour = staticCompositionLocalOf { Dark }

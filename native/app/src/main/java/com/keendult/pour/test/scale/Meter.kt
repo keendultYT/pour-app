@@ -14,6 +14,7 @@ data class Finished(
     val seconds: Double, val water: Double, val samples: List<Sample>, val dose: Double?, val kind: String,
     /** 레시피로 내렸을 때만: 푸어별 결과 · 더한 물 · 커피액(어림) · 잰 가루 */
     val recipe: Recipe? = null, val steps: List<Step> = emptyList(), val bypass: Double = 0.0, val cup: Double? = null, val grounds: Double? = null, /** 서버 무게를 알아 [cup]을 저울로 잰 것 */ val cupReal: Boolean = false,
+    /** 컵 저울도 같이 쟀으면 */ val dual: Dual? = null, /** 따라 내린 기록과 비슷한 정도 */ val ghost: Ghost? = null, val follow: Int? = null,
 ) {
     val poured get() = water - (recipe?.beansIn ?: 0.0)
     val score by lazy { recipe?.let { scoreOf(steps, samples, seconds, it.endMin, it.endMax) } }
@@ -112,6 +113,13 @@ class Meter {
     var autoDose: Double? = null; private set
     var finished: Finished? = null; private set
     val samples = ArrayList<Sample>()
+    /** 컵 저울(커피액) 곡선 */
+    val cs = ArrayList<Sample>()
+    /** 따라 내릴 기록 */
+    var ghost: Ghost? = null
+    private val cmed = ArrayDeque<Sample>()
+    private var cpk = 0.0
+    private var mug: Double? = null
 
     var offset = 0.0
     private var acc = 0.0
@@ -125,7 +133,7 @@ class Meter {
     private val dose = ArrayDeque<Sample>()
     private val seg = ArrayList<Double>()
 
-    private data class Drop(val at: Double, val t: Double, val peak: Double)
+    private data class Drop(val at: Double, val t: Double, val peak: Double, val cup: Boolean = false, val cpk: Double = 0.0)
     private var drop: Drop? = null
     private var auto: Drop? = null
 
@@ -133,7 +141,8 @@ class Meter {
     val idle get() = !running && acc == 0.0
 
     /** 이번에 이어서 재기로 돌아갔으면 true */
-    fun tick(now: Double, raw: Double, connected: Boolean, at: Double = now): Boolean {
+    fun tick(now: Double, raw: Double, connected: Boolean, at: Double = now, cup: CupNow? = null): Boolean {
+        mug = cup?.w
         val dt = (now - lastTick).coerceIn(0.0, 0.5); lastTick = now
         if (!connected) { med.clear(); rate.clear(); dose.clear(); weight = 0.0; wasConnected = false; return false }
         val w = raw - offset
@@ -142,15 +151,18 @@ class Meter {
         med.addLast(Sample(now, w))
         while (med.size > 1 && now - med.first().t > 0.6) med.removeFirst()
         val wm = median(med.map { it.w })
+        if (cup != null) cmed.addLast(Sample(now, cup.w)) else cmed.clear()
+        while (cmed.size > 1 && now - cmed.first().t > 0.6) cmed.removeFirst()
+        val cm = if (cup != null) median(cmed.map { it.w }) else null
         rate.tick(now, dt, at, w)
         val f = rate.slope
         val jump = rate.settling || abs(f) > 25
         var resumed = false
         if (running) {
             val t = time(now)
-            if (t - lastSample >= 0.2) { samples.add(Sample(t, max(0.0, w))); lastSample = t }
-            checkEnd(now, wm)
-        } else if (auto != null) resumed = checkUndo(now, wm)
+            if (t - lastSample >= 0.2) { samples.add(Sample(t, max(0.0, w))); if (cup != null) cs.add(Sample(t, max(0.0, cup.w))); lastSample = t }
+            checkEnd(now, wm, cm)
+        } else if (auto != null) resumed = checkUndo(now, wm, cm)
         if (!wasConnected || jump) arm = w
         else if (idle && autoStart && w - arm > 1 && f > 0.2) start(now)
         wasConnected = true
@@ -166,7 +178,7 @@ class Meter {
     fun stop(now: Double) {
         if (!running) return
         acc = time(now); running = false
-        if (acc > 5 && peak > 10) finish(acc, peak, "manual")
+        if (acc > 5 && peak > 10) finish(acc, peak, "manual", mug?.let { max(0.0, it) })
     }
 
     fun tare(raw: Double, sentToScale: Boolean) {
@@ -175,7 +187,7 @@ class Meter {
     }
 
     fun clear() {
-        running = false; acc = 0.0; samples.clear(); lastSample = -1.0; peak = 0.0
+        running = false; acc = 0.0; samples.clear(); cs.clear(); cmed.clear(); cpk = 0.0; lastSample = -1.0; peak = 0.0
         drop = null; auto = null; finished = null; arm = weight
     }
 
@@ -184,30 +196,35 @@ class Meter {
     /** 결과 창을 열어 둔 동안 이어서 재기를 막음 (저장·버리기를 누른 뒤) */
     fun reset() { clear(); clearDose() }
 
-    private fun finish(t: Double, w: Double, kind: String) {
+    private fun finish(t: Double, w: Double, kind: String, coffee: Double?) {
         val s = monotone(samples.filter { it.t < t - 0.05 }) + Sample(t, w)
-        finished = Finished(t, w, s, autoDose, kind)
+        val c = coffee?.takeIf { cs.size > 3 }?.let { Math.round(it * 10) / 10.0 }
+        finished = Finished(
+            t, w, s, autoDose, kind, cup = c, cupReal = c != null, dual = c?.let { Dual(monotone(smooth(cs.filter { q -> q.t < t - 0.05 })) + Sample(t, it)) },
+            ghost = ghost, follow = ghost?.let { followScore(s, t, it) },
+        )
     }
 
-    /** 드리퍼를 들어 무게가 확 빠진 채 2초 → 끝 */
-    private fun checkEnd(now: Double, wm: Double) {
+    /** 드리퍼를 들어 무게가 확 빠진 채 2초, 또는 컵 저울에서 컵을 뺀 채 1초 → 끝 */
+    private fun checkEnd(now: Double, wm: Double, cm: Double?) {
         val t = time(now)
-        peak = max(peak, wm)
+        peak = max(peak, wm); if (cm != null) cpk = max(cpk, cm)
         if (t < 8) return
-        if (!(peak > 15 && wm < peak - max(15.0, peak * 0.2))) { drop = null; return }
-        val d = drop ?: Drop(now, t, peak).also { drop = it }
-        if (now - d.at >= 2) {
+        val out = cm != null && cpk > 10 && cm < cpk - max(10.0, cpk * .3)
+        if (!out && !(peak > 15 && wm < peak - max(15.0, peak * 0.2))) { drop = null; return }
+        val d = drop?.takeIf { it.cup == out } ?: Drop(now, t, peak, out, cpk).also { drop = it }
+        if (now - d.at >= if (out) 1 else 2) {
             running = false; acc = d.t; auto = d
-            samples.removeAll { it.t > d.t }
-            finish(d.t, d.peak, "dripper")
+            samples.removeAll { it.t > d.t }; cs.removeAll { it.t > d.t }
+            if (out) finish(d.t, d.peak, "cup", d.cpk) else finish(d.t, d.peak, "dripper", mug?.let { max(0.0, it) })
         }
     }
 
     /** 든 지 6초 안에 다시 올리면 이어서 잼 */
-    private fun checkUndo(now: Double, wm: Double): Boolean {
+    private fun checkUndo(now: Double, wm: Double, cm: Double?): Boolean {
         val a = auto ?: return false
-        if (now - a.at > 8) { auto = null; return false }
-        if (wm < a.peak - 5) return false
+        if (now - a.at > if (a.cup) 7 else 8) { auto = null; return false }
+        if (if (a.cup) cm == null || cm < a.cpk - 5 else wm < a.peak - 5) return false
         acc = a.t + (now - a.at); t0 = now; running = true
         auto = null; drop = null; finished = null
         return true

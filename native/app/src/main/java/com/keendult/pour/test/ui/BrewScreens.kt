@@ -72,7 +72,7 @@ fun cardsOf(r: Recipe): List<Card> = buildList {
     r.bypass?.let { add(Card("가수", "물 더하기", "${it.text} · 서버에 바로", "드리퍼를 뺀 서버에 뜨거운 물을 바로 부어요. 화면 숫자는 더한 물의 양이에요. 다 붓고 잠깐 멈추면 끝나요.")) }
 }
 
-class BrewPicks(val bean: () -> Unit = {}, val mix: (Double) -> Unit = {}, val water: () -> Unit = {}, val scale: () -> Unit = {})
+class BrewPicks(val bean: () -> Unit = {}, val mix: (Double) -> Unit = {}, val water: () -> Unit = {}, val scale: () -> Unit = {}, /** 듀얼 목표 커피액 (null = 레시피 값) */ val coffee: (Double?) -> Unit = {})
 
 /** 레시피북에서 내리기 전체 화면 */
 @Composable
@@ -157,7 +157,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
                 head()
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp, if (first) Alignment.Top else Alignment.CenterVertically)) {
                     if (h < 480.dp) todo()
-                    if (first) Choices(vm, r, book, p, beans, waters, records, picks) else rinse()
+                    if (first) Choices(vm, r, book, p, beans, waters, records, picks, duo = scale.mug?.link == Link.ON) else rinse()
                 }
                 low()
             }
@@ -165,7 +165,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
             head()
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp, if (first) Alignment.Top else Alignment.CenterVertically), Alignment.CenterHorizontally) {
                 dial(Modifier.size(min(w - pad * 2 - 24.dp, h * if (first) .3f else .42f).coerceIn(160.dp, 420.dp))); todo()
-                if (first) Choices(vm, r, book, p, beans, waters, records, picks, Modifier.widthIn(max = 560.dp)) else rinse()
+                if (first) Choices(vm, r, book, p, beans, waters, records, picks, Modifier.widthIn(max = 560.dp), scale.mug?.link == Link.ON) else rinse()
             }
             low()
         }
@@ -186,7 +186,7 @@ private fun Toggle(title: String, sub: String, on: Boolean, f: (Boolean) -> Unit
 
 /** 첫 단계에서 고르는 것: 원두 양 · 원두 · 분쇄도 · 물 · 온도 · 예상 농도 */
 @Composable
-private fun Choices(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, beans: List<Bean>, waters: List<Water>, records: List<Record>, picks: BrewPicks, modifier: Modifier = Modifier) {
+private fun Choices(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, beans: List<Bean>, waters: List<Water>, records: List<Record>, picks: BrewPicks, modifier: Modifier = Modifier, duo: Boolean = false) {
     val s = vm.setup; val b = beans.find { it.id == s.bean }; val x = b?.pack(s.pack)
     var typing by rememberSaveable { mutableIntStateOf(0) }; var grind by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -198,6 +198,7 @@ private fun Choices(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, beans: 
             Text("직접 정한 양이에요 · 레시피는 ${r.baseDose.n()}g", Modifier.weight(1f), color = pour.sub, style = MaterialTheme.typography.bodySmall); TextButton(vm::doseByScale) { Text("저울 따라가기", color = pour.t2) }
         }
         if (abs(p.dose - r.dose) >= 1) Toggle("비율 유지 (1:${(r.total / r.dose).g()})", "켜면 원두 양에 맞춰 목표 물을 바꿔요", s.keepRatio, vm::keepRatio)
+        if (duo) PickRow(vm.band?.let { (a, z) -> "목표 커피액 ${a.n()}${if (z > a) "~${z.n()}" else ""}g" } ?: "목표 커피액 정하기", if (vm.band == null) "정하면 그만큼 내려왔을 때 진동으로 알려 줘요" else "닿으면 진동으로 알려 줘요", vm.band == null, { typing = 3 })
         val short = if (b != null && x == null) vm.shortOf(b, p.dose) else 0.0
         PickRow(b?.label ?: "원두 고르기", when {
             b == null -> "고르면 그 원두 기록으로 분쇄도를 추천해요"; x != null -> "얼린 봉지 ${x.no}번 · ${x.g.n()}g · 끝나면 이 봉지가 빠져요"
@@ -224,6 +225,7 @@ private fun Choices(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, beans: 
         }
     }
     if (typing == 1) NumberDialog("원두 양", p.dose.n(), "g", onDone = { v -> if (v != null && v > 0) vm.doseSet(v) }, onClose = { typing = 0 })
+    if (typing == 3) NumberDialog("목표 커피액", vm.band?.first?.n().orEmpty(), "g", if (r.cupTarget != null) "20~2000g. 비우면 레시피 값으로 돌아가요." else "20~2000g. 비우면 쓰지 않아요.", { v -> if (v == null || v in 20.0..2000.0) picks.coffee(v) }, { typing = 0 })
     if (typing == 2) NumberDialog("물 온도", s.temp?.n().orEmpty(), "℃", "60~100℃ 사이로 적어요. 비우면 안 적은 것으로 둬요.", { vm.temp(it) }, { typing = 0 })
     val rec = vm.advice(); val alt = vm.better()
     if (grind) GrindDialog(s.grinder, s.setting, grinders(records), listOfNotNull(
@@ -292,7 +294,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
     val swap = @Composable { m: Modifier ->
         Column(m, Arrangement.spacedBy(8.dp)) {
             Chips(listOf(false to "단계 설명", true to "그래프"), graph, { graph = it })
-            if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
+            if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
         }
     }
     val den = LocalDensity.current
@@ -306,7 +308,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                 }
                 Spacer(Modifier.height(with(den) { (hinge!!.bottom - hinge.top).toDp() }))
                 Column(Modifier.fillMaxWidth().weight(1f).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                    Hint(ui, scale); PourControls(ui, act); if (h - fold > 330.dp) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r)
+                    Hint(ui, scale); PourControls(ui, act); if (h - fold > 330.dp) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo)
                 }
             }
             w > h && w >= 560.dp -> {
@@ -324,7 +326,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                         }
                         Column(Modifier.weight(.54f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
                             head()
-                            if (h >= 620.dp) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r) } else swap(Modifier.fillMaxWidth().weight(1f))
+                            if (h >= 620.dp) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) } else swap(Modifier.fillMaxWidth().weight(1f))
                         }
                     }
                 }
@@ -341,7 +343,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                 val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(170.dp, h - 440.dp - big)).coerceAtMost(460.dp)
                 Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                     head(); Dial(ui, time, Modifier.size(dial)); Hint(ui, scale); PourControls(ui, act, h > 600.dp && den.fontScale < 1.4f)
-                    if (h > 820.dp && w >= 600.dp) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r) } else swap(Modifier.fillMaxWidth().weight(1f))
+                    if (h > 820.dp && w >= 600.dp) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) } else swap(Modifier.fillMaxWidth().weight(1f))
                 }
             }
         }

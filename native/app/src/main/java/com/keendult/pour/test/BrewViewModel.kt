@@ -10,6 +10,7 @@ import androidx.core.content.edit
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.keendult.pour.test.data.absorbOf
 import com.keendult.pour.test.data.Bean
 import com.keendult.pour.test.data.Book
 import com.keendult.pour.test.data.Calib
@@ -63,6 +64,10 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     /** 끝나서 저장한 기록 */
     var result by mutableStateOf<String?>(null); private set
     var buzz by mutableStateOf(0); private set
+    var alarm by mutableStateOf(0); private set
+    /** 듀얼 목표 커피액 */
+    var band by mutableStateOf<Pair<Double, Double>?>(null)
+    private var mug: com.keendult.pour.test.scale.CupNow? = null
     var noRinse by mutableStateOf(prefs.getBoolean("noRinse", false)); private set
 
     private var prep: Prep? = null
@@ -75,8 +80,8 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     private fun now() = SystemClock.elapsedRealtime() / 1000.0
 
     /** [from]이 있으면 그 기록의 원두·물·분쇄도(맛을 보고 고친 값)·온도를 넣어 둠 */
-    fun start(r: Recipe, from: Record? = null) {
-        val mine = Any(); session = mine; pour.brewing = true; recipe = r; result = null; ui = null; brew = null; demoOf = null; buzz = 0
+    fun start(r: Recipe, from: Record? = null, coffee: Pair<Double, Double>? = null) {
+        val mine = Any(); session = mine; band = coffee; alarm = 0; pour.brewing = true; recipe = r; result = null; ui = null; brew = null; demoOf = null; buzz = 0
         prep = Prep(r, !noRinse, pour.scale.raw) { pour.scale.tare() }.apply { if (r.scaled) manual = r.dose }
         val last = records.filter { it.name == r.name && it.tempC != null }.maxByOrNull { it.date }?.tempC
         var s = Setup(temp = from?.tempC ?: last ?: tempOf(r.temp))
@@ -87,8 +92,8 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         setup = s; step()
         viewModelScope.launch { while (session === mine) { step(); delay(33) } }
     }
-    fun close() { session = Any(); prep = null; brew = null; recipe = null; prepUi = null; ui = null; result = null; pour.brewing = false; pour.scale.demoAs(f = null) }
-    override fun onCleared() { if (open) { pour.brewing = false; pour.scale.demoAs(f = null) } }
+    fun close() { session = Any(); prep = null; brew = null; recipe = null; prepUi = null; ui = null; result = null; pour.brewing = false; pour.pouring = false; pour.scale.demoAs(f = null) }
+    override fun onCleared() { if (open) { pour.brewing = false; pour.pouring = false; pour.scale.demoAs(f = null) } }
 
     // ---------- 고르기 ----------
     fun pickBean(id: String?, no: Int) {
@@ -133,7 +138,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         if (b == null) prep?.back() else if (b.phase == Phase.READY) { prep?.resume(b.offset, b.tared); brew = null; ui = null }
         step()
     }
-    fun zero() { val b = brew; if (b == null) prep?.zero() else if (b.canTare) b.tare(pour.scale.raw, pour.scale.tare()); publish() }
+    fun zero() { val b = brew; if (b == null) prep?.zero() else if (b.canTare) b.tare(pour.scale.raw, pour.scale.tare()); if (b == null || b.canTare) pour.mug.zero(now()); publish() }
 
     // ---------- 붓는 동안 ----------
     fun pause() { brew?.let { it.pause(!it.paused); publish() } }
@@ -152,20 +157,21 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun step() {
         val p = prep ?: return; val t = now(); val link = pour.scale; val live = link.live
-        demo()
+        demo(); val m = pour.mug.tick(t); mug = m
         var b = brew
         if (b == null) {
             p.tick(t, link.raw, live); p.say?.let { p.say = null; link.say(it) }
             if (p.done) {
-                b = Brew(shaped(p.dose), p.zeroFor(link.raw), p.grounds, p.serverW, p.tared).also { brew = it }
-                b.tick(t, link.raw, live); b.ready(link.raw, link.tare()); demo()
+                b = Brew(shaped(p.dose), p.zeroFor(link.raw), p.grounds, p.serverW, p.tared, absorbOf(records), band).also { brew = it }
+                b.tick(t, link.raw, live); b.ready(link.raw, link.tare()); pour.mug.zero(t); demo()
             }
         } else {
             val ended = b.finished
-            if (b.tick(t, link.raw, live, link.rawAt)) { undo(); link.say("이어서 재요") }
+            if (b.tick(t, link.raw, live, link.rawAt, m)) { undo(); link.say("이어서 재요") }
             if (b.finished != null && ended == null) save(b)
         }
         if (b?.finished != null && result == null) save(b)
+        pour.pouring = active
         publish(live)
     }
 
@@ -176,13 +182,17 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, on, live, p.manual != null); buzz = p.buzz
             return
         }
-        prepUi = null; buzz = p.buzz + b.buzz
+        prepUi = null; buzz = p.buzz + b.buzz; alarm = b.alarm
         val still = b.phase == Phase.DONE || b.phase == Phase.BYPASS
         val s = ui?.samples?.takeIf { it.size == b.samples.size && !still } ?: b.shownSamples
         ui = ScaleUi(
             on, if (on) b.shownWeight else 0.0, b.flowShown, b.time(), b.active && !b.paused, b.phase == Phase.READY, signalLost = on && !live && b.active, samples = s,
             finished = b.finished, recipe = b.recipe, guide = b.guide(live), canTare = b.canTare, paused = b.paused,
             count = b.left?.takeIf { it > 0 && it <= 5 && !b.paused && live }?.let { ceil(it).toInt() } ?: 0,
+            dual = mug?.let { m ->
+                val w = shelf.water(setup.water)
+                b.dualUi(m) { copy(um = this@BrewViewModel.um()?.toDouble(), temp = setup.temp, level = shelf.bean(setup.bean)?.level, waterId = w?.id, ppm = w?.snap(shelf.waters.value)?.optDouble("ppm", 0.0) ?: 0.0) }
+            },
         )
         val n = b.recipe.pours.size
         at = when (b.phase) {

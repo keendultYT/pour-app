@@ -51,10 +51,33 @@ class AppTest {
         pass(140)
         rule.onNodeWithText("기록 저장").performClick(); pass(3)
         assertEquals(250.0, vm().records.list.value.first().water, 1.0)
-        rule.onNodeWithText("기록").performClick(); pass(1)
+        menu("기록"); pass(1)
         rule.onNodeWithText("250", substring = true).performClick(); pass(2)
         rule.onNodeWithText("기록 지우기").assertExists()
         rule.onNodeWithContentDescription("뒤로").performClick(); pass(1)
+        vm().delete(vm().records.list.value.first().id); pass(1)
+    }
+
+    /** 아래(옆) 메뉴. 저울 화면 위에도 같은 이름의 갈래가 있음 */
+    private fun menu(n: String) { rule.onAllNodes(androidx.compose.ui.test.hasText(n) and androidx.compose.ui.test.hasClickAction()).let { a -> a[a.fetchSemanticsNodes().indices.maxBy { i -> a.fetchSemanticsNodes()[i].boundsInRoot.top }] }.performClick() }
+
+    /** 저울 화면에서 레시피로: 저울 둘 → 저절로 저장 → 자세한 결과 → 그 기록 따라 내리기 */
+    @Test fun dualOnScaleTab() {
+        rule.mainClock.autoAdvance = false; val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]
+        until("recipes") { rc.ready }; rule.onNodeWithText("블루투스 저울이 없어요").assertExists()
+        vm().scale.startDemo(); pass(1); rule.onNodeWithText("컵 저울", useUnmergedTree = true).performClick(); pass(1)
+        assertTrue(vm().ui.dual != null); rule.onNodeWithText("체험 컵", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("듀얼 모드 · 레시피 없이", useUnmergedTree = true).performClick(); pass(1); rule.onNodeWithText("듀얼 모드 레시피").assertExists()
+        rc.sheet = null; assertTrue(vm().pick(rc.book.lib.first { it.name.startsWith("랜스 더블") }, 150.0 to 150.0))
+        until("dosed") { vm().ui.weight > 14.9 }; pass(2); vm().startStop(); until("running") { vm().ui.running }; pass(10); vm().reset(); assertTrue(vm().ui.running)      // 한 번 눌러서는 안 지워짐
+        until("saved") { vm().result != null }; pass(2)
+        val r = vm().records.list.value.first(); assertEquals(vm().result, r.id); assertTrue(r.dual); assertTrue(r.fromScale); assertTrue(r.hitT != null); assertTrue(r.cs.size > 50)
+        rule.onNodeWithText("추출 완료").assertExists(); rule.onNodeWithText("저울로").performClick(); pass(1); assertEquals(null, vm().recipe)
+        assertTrue(vm().follow(r)); vm().toggleAuto(true); pass(1); rule.onNodeWithText("따라 내리기", substring = true, useUnmergedTree = true).assertExists()
+        vm().scale.startDemo(); until("free") { vm().ui.finished != null }; pass(1)
+        assertTrue(vm().ui.finished!!.follow != null); assertEquals(r.name, vm().useRecipe?.name); rule.onNodeWithText("기록 저장").performClick(); pass(2)
+        val f = vm().records.list.value.first(); assertEquals(r.name, f.name); assertEquals(r.name, f.follow!!.first)
+        vm().toggleAuto(false); vm().delete(r.id); vm().delete(f.id); vm().pick(null); vm().scale.disconnect(); pass(1); assertTrue(vm().ui.dual == null)
     }
 
     private fun until(what: String, sec: Int = 300, ok: () -> Boolean) { for (i in 0..sec) { if (ok()) return; Thread.sleep(5); pass(1) }; error(what) }
@@ -99,7 +122,7 @@ class AppTest {
         rule.mainClock.autoAdvance = false
         fun wait(what: String, ok: () -> Boolean) { for (i in 0..200) { if (ok()) return; Thread.sleep(20); pass(1) }; error(what) }
         val bk = ViewModelProvider(rule.activity)[BackupViewModel::class.java]
-        rule.onNodeWithText("기록").performClick(); pass(1)
+        menu("기록"); pass(1)
         rule.onNodeWithText("백업").performClick(); pass(1)
         rule.onNodeWithText("백업 불러오기").assertExists()
         val f = File.createTempFile("input", ".json").apply { writeText(AppTest::class.java.getResource("/web-backup.json")!!.readText()) }

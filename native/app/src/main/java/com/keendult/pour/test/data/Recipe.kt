@@ -46,6 +46,8 @@ data class Recipe(
     val beansIn get() = if (water != null) dose else 0.0
     /** 레시피가 권하는 굵기(µm) */
     val grindUm: Pair<Double, Double>? by lazy { if (raw.isEmpty()) null else JSONObject(raw).optJSONObject("grindUm")?.let { it.optDouble("min") to it.optDouble("max") }?.takeIf { it.first > 0 && it.second > 0 } }
+    /** 이만큼 내려오면 컵을 빼라는 레시피의 커피액 (부터, 까지) */
+    val cupTarget: Pair<Double, Double>? by lazy { if (!cut || raw.isEmpty()) null else JSONObject(raw).optJSONObject("cupTarget")?.let { o -> o.optDouble("min", 0.0).takeIf { it > 0 }?.let { it to o.optDouble("max", it) } } }
     val end get() = if (endMin != null && endMax != null) "${clock(endMin)}~${clock(endMax)}" else ""
     val tempText get() = if ("미기재" in temp) "" else temp
     val dripperText get() = if ("미기재" in dripper) "" else dripper
@@ -204,7 +206,9 @@ data class Ratio(
 data class Book(
     val lib: List<Recipe> = emptyList(), val own: List<Recipe> = emptyList(), val order: List<String> = emptyList(),
     val hidden: Set<String> = emptySet(), val fav: Set<String> = emptySet(), val ratio: Ratio = Ratio(),
+    /** 내가 정한 목표 커피액 */ val coffee: Map<String, Double> = emptyMap(),
 ) {
+    fun band(r: Recipe): Pair<Double, Double>? = coffee[r.key]?.let { it to it } ?: r.cupTarget
     val all by lazy { own + lib + ratio.recipe() }
     /** 숨긴 것을 빼고 정한 순서대로. 새로 만든 내 레시피는 맨 위, 새 기본 레시피는 맨 아래 (웹 orderedRecipes) */
     val shown by lazy {
@@ -229,6 +233,7 @@ data class Book(
             return Book(
                 lib, if (r == null) emptyList() else (0 until r.length()).mapNotNull { i -> r.optJSONObject(i)?.let(::recipeFrom) }, keys(o.optJSONArray("order")),
                 keys(o.optJSONArray("hidden")).toSet(), keys(f?.optJSONArray("fav")).toSet(), Ratio.from(f?.optJSONObject("ratioR")),
+                f?.optJSONObject("cupTg")?.let { t -> t.keys().asSequence().associate { (RENAMED[it] ?: it) to t.optDouble(it, 0.0) }.filterValues { it > 0 } }.orEmpty(),
             )
         }
     }

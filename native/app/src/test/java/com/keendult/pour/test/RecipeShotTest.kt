@@ -17,6 +17,12 @@ import com.keendult.pour.test.scale.Finished
 import com.keendult.pour.test.scale.Link
 import com.keendult.pour.test.scale.Phase
 import com.keendult.pour.test.scale.ScaleState
+import com.keendult.pour.test.ui.LocalEst
+import com.keendult.pour.test.ui.RecordActs
+import com.keendult.pour.test.ui.ScalePanel
+import com.keendult.pour.test.ui.BottomPanel
+import com.keendult.pour.test.ui.CupCheckView
+import com.keendult.pour.test.ui.PickMore
 import com.keendult.pour.test.ui.Hinge
 import com.keendult.pour.test.ui.PourTheme
 import com.keendult.pour.test.ui.RecipeDetail
@@ -141,4 +147,33 @@ class RecipeShotTest {
     @Test fun e1() = go("e_result", "w412dp-h2000dp-port", fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
     @Test fun e2() = go("e_result_small", "w360dp-h740dp-port", dark = false, font = 1.3f, fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
     @Test fun e3() = go("e_result_wide", "w1280dp-h800dp-land", fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
+
+    // ---------- 저울 둘 ----------
+    private val both = on.copy(mug = ScaleState(com.keendult.pour.test.scale.Link.ON, "BOOKOO", 64))
+    private fun duo(r: Recipe, band: Pair<Double, Double>? = null, until: (Brew) -> Boolean): ScaleUi {
+        val b = Brew(r, coffee = band); var t = 0.0; val fl = com.keendult.pour.test.scale.Flow(); var cup = 0.0; var peak = 0.0
+        fun go(z: Double, f: (Double) -> Double, stop: () -> Boolean) { val a = t; while (!stop() && t - a < 900) { t += .05; val w = f(t - a); if (z > 0) { peak = maxOf(peak, w); cup += maxOf(0.0, peak - r.dose * 2 - cup) * .0045 }; fl.tick(t, .05, t, cup); b.tick(t, w, true, Math.floor(t * 10) / 10, com.keendult.pour.test.scale.CupNow(cup, fl.value)) } }
+        go(0.0, { Brew.demoDose(r, it) }) { t > 7 }; b.tare(r.dose, true); go(1.0, { Brew.demo(b.recipe, it) }) { until(b) }
+        return ScaleUi(true, b.shownWeight, b.flowShown, b.time(), b.active, !b.active && b.phase != Phase.DONE, samples = b.shownSamples, finished = b.finished, recipe = b.recipe, guide = b.guide(true), canTare = b.canTare, dual = b.dualUi(com.keendult.pour.test.scale.CupNow(cup, fl.value)))
+    }
+    private fun two(name: String, q: String, ui: ScaleUi, font: Float = 1f, dark: Boolean = true) = shot(name, q, font, dark) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { c -> com.keendult.pour.test.data.TdsModel(emptyList(), { n -> lib.find { it.name == n } }, { null }).est(c) }) { Shell(0, {}) { ScaleScreen(ui, both, { ui.seconds }, ScaleActions(count = 12)) } }
+    }
+    private val late: (Brew) -> Boolean = { it.phase == Phase.POUR && it.time() > 60 && it.weight > 180 }
+    @Test fun dual() = two("d_pour", "w412dp-h892dp-port", duo(lance, 180.0 to 180.0, late))
+    @Test fun dualSmall() = two("d_small", "w360dp-h640dp-port", duo(lance, null, late), dark = false)
+    @Test fun dualBig() = two("d_bigfont", "w360dp-h740dp-port", duo(lance, 180.0 to 200.0, late), 1.5f)
+    @Test fun dualLand() = two("d_land", "w892dp-h412dp-land", duo(lance, 180.0 to 180.0, late))
+    @Test fun dualFold() = two("d_fold", "w841dp-h701dp-land", duo(lance, 180.0 to 180.0) { it.phase == Phase.DRAW && it.hitT != null }, dark = false)
+    @Test fun dualReady() = two("d_ready", "w345dp-h840dp-port", duo(lance, 180.0 to 180.0) { it.phase == Phase.READY })
+    @Test fun dualResult() = duo(lance, 180.0 to 180.0) { it.finished != null }.finished!!.toRecord(1_766_400_000_000, null).let { r -> shot("d_result", "w412dp-h892dp-port", dark = false) { RecordDetail(r, false, {}, {}, acts = RecordActs(back = "저울로"), fresh = true) } }
+    @Test fun dualPanel() = shot("d_panel", "w412dp-h892dp-port") { ScalePanel(true, both, emptyMap(), {}, { _, _ -> }, {}, {}, {}, book = true) }
+    @Test fun onePanel() = shot("d_panel_one", "w360dp-h740dp-port", dark = false) { ScalePanel(true, on, emptyMap(), {}, { _, _ -> }, {}, {}, {}) }
+    @Test fun check() = shot("d_check", "w412dp-h892dp-port") { BottomPanel(true, {}) { CupCheckView(.1 to 9.4, com.keendult.pour.test.scale.Touch.SWAPPED, {}, {}) } }
+    @Test fun follow() { val g = done(lance).toRecord(1, null).ghost()!!; val s = g.s.filter { it.t < 100 }.map { it.copy(w = it.w * .93) }
+        val ui = ScaleUi(true, s.last().w, 4.2, 100.0, true, false, samples = s, ghost = g); shot("d_follow", "w412dp-h892dp-port") { scale(ui) } }
+    @Test fun followResult() { val g = done(lance).toRecord(1, null).ghost()!!; shot("d_follow_result", "w412dp-h892dp-port", dark = false) { ResultPanel(Finished(170.0, 240.0, g.s, null, "dripper", ghost = g, follow = 87), recipe = lance, last = 15.0, onSave = {}, onDiscard = {}) } }
+    @Test fun noScale() = shot("d_noscale", "w360dp-h640dp-port") { Shell(0, {}) { ScaleScreen(ScaleUi(), ScaleState(), { 0.0 }, ScaleActions(noScale = {})) } }
+    @Test fun oneScale() = shot("d_one", "w345dp-h840dp-port", 1.3f) { Shell(0, {}) { ScaleScreen(ScaleUi(true, 15.2, recipe = null), on, { 0.0 }, ScaleActions(count = 128)) } }
+    @Test fun pickDual() = vm { sheet = RecipeSheet.Pick }.let { v -> val rs = listOf(done(lance).toRecord(1_766_400_000_000, null)); shot("d_pick", "w412dp-h892dp-port") { RecipePanels(v, PickMore(rs, true)) {} } }
 }

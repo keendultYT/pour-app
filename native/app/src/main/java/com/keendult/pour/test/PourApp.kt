@@ -11,7 +11,12 @@ class PourApp : Application() {
     var portioning = false
     /** 레시피북에서 내리는 중 */
     var brewing = false
-    val scale by lazy { ScaleLink(this) }
+    /** 레시피북에서 물을 붓는 중 */
+    var pouring = false
+    val scale by lazy { ScaleLink(this).also { s -> s.other = ScaleLink(this, cup = true).also { it.other = s } } }
+    /** 서버 밑 컵 저울 (듀얼) */
+    val cup get() = scale.other!!
+    val mug by lazy { com.keendult.pour.test.scale.CupReader(cup) }
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
     val records by lazy { Records(this) }

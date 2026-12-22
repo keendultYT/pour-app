@@ -52,14 +52,18 @@ import com.keendult.pour.test.RecipeSheet
 import com.keendult.pour.test.RecipeViewModel
 import com.keendult.pour.test.data.Pour
 import com.keendult.pour.test.data.Ratio
+import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.data.clock
 import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.problem
 
+/** 고르는 창에 더 필요한 것. [cup] = 컵 저울 연결됨 */
+class PickMore(val records: List<Record> = emptyList(), val cup: Boolean = false, val follow: (Record) -> Unit = {}, val attach: (Recipe?) -> Unit = {})
+
 /** 레시피 창들. [onBrew] = 저울 화면에서 이 레시피로 (null이면 레시피 없이) */
 @Composable
-fun RecipePanels(vm: RecipeViewModel, onBrew: (Recipe?) -> Unit) {
+fun RecipePanels(vm: RecipeViewModel, more: PickMore = PickMore(), onBrew: (Recipe?) -> Unit) {
     val s = vm.sheet
     val kept = remember { arrayOfNulls<RecipeSheet>(1) }; if (s != null) kept[0] = s
     BottomPanel(s != null, { vm.sheet = null }, outside = s !is RecipeSheet.Form) {
@@ -80,7 +84,8 @@ fun RecipePanels(vm: RecipeViewModel, onBrew: (Recipe?) -> Unit) {
                 }
             }
             is RecipeSheet.Form -> FormPanel(vm, x)
-            RecipeSheet.Pick -> PickPanel(vm, onBrew)
+            RecipeSheet.Pick -> PickPanel(vm, more, false, onBrew)
+            RecipeSheet.Attach -> PickPanel(vm, more, true) { more.attach(it); vm.sheet = null }
             is RecipeSheet.Spin -> SpinPanel(x.pool, { vm.sheet = null; onBrew(it.of(vm.dose ?: it.dose)) })
             null -> {}
         }
@@ -97,33 +102,50 @@ private fun DosePanel(vm: RecipeViewModel) {
 }
 
 @Composable
-private fun PickPanel(vm: RecipeViewModel, onBrew: (Recipe?) -> Unit) {
-    var q by remember { mutableStateOf("") }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("레시피 고르기", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-        IconButton(vm::spin) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
+private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBrew: (Recipe?) -> Unit) {
+    var q by remember { mutableStateOf("") }; var past by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (attach) "무슨 레시피로 내렸나요" else "무엇으로 내릴까요", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        if (!attach) IconButton({ vm.spin(more.cup) }) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
     }
     Field("", q, { q = it }, Modifier.padding(top = 6.dp, bottom = 8.dp), hint = "레시피 · 드리퍼 · 사람 이름 찾기")
-    // 즐겨찾기 먼저, 나머지는 레시피북 순서
-    val all = vm.book.grouped(vm.book.shown).flatten().let { l -> l.filter { it.key in vm.book.fav } + l.filter { it.key !in vm.book.fav } }
-    val list = if (q.isBlank()) all else all.filter { it.matches(q) }
+    val book = vm.book
+    val all = remember(book) { book.grouped(book.shown).flatten() }
+    // 최근에 내린 것 먼저, 그다음 즐겨찾기 (웹과 같음)
+    val top = remember(book, more.records) { (more.records.asSequence().map { it.name }.distinct().mapNotNull { n -> all.find { it.name == n } }.take(4).toList() + all.filter { it.key in book.fav }).distinctBy { it.key }.take(7) }
+    val dual = remember(book) { all.filter { it.cut } }
+    val curves = remember(more.records) { more.records.filter { it.samples.size > 5 && it.water > 20 && it.seconds > 20 }.take(6) }
+    val hits = remember(book, q) { all.filter { it.matches(q) } }
     LazyColumn(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp)) {
-        if (q.isBlank()) item { PickLine("레시피 없이", "무게 · 시간 · 유량만 재요", false) { onBrew(null) } }
-        items(list, key = { it.key }) { r0 ->
-            val r = if (r0.ratio) r0 else r0.of(vm.dose ?: r0.dose)
-            PickLine(r.name, listOf("${r.dose.n()} → ${r.pourWater.n()}g", r.tempText, r.end).filter { it.isNotEmpty() }.joinToString(" · "), r.key in vm.book.fav) { onBrew(r) }
+        fun line(r0: Recipe, k: String) = item(k + r0.key) {
+            val r = if (r0.ratio || attach) r0 else r0.of(vm.dose ?: r0.dose)
+            val goal = if (r0.cut) book.band(r0)?.let { (a, b) -> "커피액 ${a.n()}${if (b > a) "~${b.n()}" else ""}g 빼기" } else null
+            PickLine(r.name, listOf("${r.dose.n()} → ${r.pourWater.n()}g", r.tempText, goal ?: r.end).filter { it.isNotEmpty() }.joinToString(" · "), r.key in book.fav) { onBrew(r) }
         }
-        if (list.isEmpty()) item { Note("찾는 레시피가 없어요") }
+        fun head(t: String, sub: String = "") = item("h$t") {
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), Arrangement.spacedBy(8.dp)) { Text(t, Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.labelLarge); if (sub.isNotEmpty()) Text(sub, Modifier.alignByBaseline(), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+        }
+        if (q.isNotBlank()) { hits.forEach { line(it, "s") }; if (hits.isEmpty()) item { Note("찾는 레시피가 없어요") }; return@LazyColumn }
+        item("none") { PickLine(if (attach) "레시피 붙이지 않기" else "레시피 없이", if (attach) "" else "무게 · 시간 · 유량만 재요", false) { onBrew(null) } }
+        if (!attach && curves.isNotEmpty()) {
+            item("follow") { PickLine("내 기록 따라 내리기", "그 곡선을 따라 부으면 비슷한 정도를 점수로 알려 줘요", false, if (past) Ico.up else Ico.down) { past = !past } }
+            if (past) curves.forEach { r -> item("f" + r.id) { Box(Modifier.padding(start = 14.dp)) { PickLine(r.name, listOfNotNull(day(r.date), amount(r), r.score?.let { "${it}점" }, r.follow?.let { "따라 ${it.second}점" }).joinToString(" · "), false) { more.follow(r) } } } }
+        }
+        if (!attach && more.cup && dual.isNotEmpty()) { head("듀얼 모드 레시피"); dual.forEach { line(it, "d") } }
+        if (top.isNotEmpty()) { head("최근 · 즐겨찾기"); top.forEach { line(it, "t") } }
+        if (!attach && !more.cup && dual.isNotEmpty()) { head("듀얼 모드 레시피", "컵 저울을 연결하면 목표 커피액을 알려 줘요"); dual.forEach { line(it, "d") } }
+        head("전체"); all.forEach { line(it, "a") }
     }
 }
 
 @Composable
-private fun PickLine(a: String, b: String, fav: Boolean, f: () -> Unit) = Surface(f, Modifier.fillMaxWidth(), color = pour.card, contentColor = pour.txt) {
+private fun PickLine(a: String, b: String, fav: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, f: () -> Unit) = Surface(f, Modifier.fillMaxWidth(), color = pour.card, contentColor = pour.txt) {
     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(a, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(b, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (b.isNotEmpty()) Text(b, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (icon != null) Glyph(icon, null, 20.dp, pour.sub)
         if (fav) Glyph(Ico.starOn, "즐겨찾기", 18.dp, pour.acc)
     }
 }

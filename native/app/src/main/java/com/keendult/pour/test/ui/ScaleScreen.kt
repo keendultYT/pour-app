@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,8 +66,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
+import com.keendult.pour.test.Duo
 import com.keendult.pour.test.ScaleUi
 import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.data.Step
 import com.keendult.pour.test.data.Water
 import com.keendult.pour.test.data.clock
@@ -79,6 +84,8 @@ import com.keendult.pour.test.scale.ScaleState
 class ScaleActions(
     val startStop: () -> Unit = {}, val tare: () -> Unit = {}, val reset: () -> Unit = {},
     val auto: (Boolean) -> Unit = {}, val openScale: () -> Unit = {}, val recipe: () -> Unit = {},
+    /** 이 화면의 기록 보기. [count] = 기록 수 */ val history: () -> Unit = {}, val count: Int = 0, /** 컵 저울 고르기 */ val cup: () -> Unit = {},
+    /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null,
 )
 
 /** 반쯤 접어 세운 폴드의 접힌 줄 위치(창 기준 px). 펼쳐져 있거나 폴드가 아니면 null */
@@ -104,7 +111,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Header(ui, scale, act)
                     Row(Modifier.weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
                         Dial(ui, time, Modifier.fillMaxHeight())
-                        CurveCard(ui.samples, recipe = ui.recipe, modifier = Modifier.weight(1f).fillMaxHeight())
+                        CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.weight(1f).fillMaxHeight())
                     }
                 }
                 Spacer(Modifier.height(with(den) { (hinge!!.bottom - hinge.top).toDp() }))
@@ -118,13 +125,13 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Dial(ui, time, Modifier.fillMaxHeight().align(Alignment.CenterVertically))
                     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                         Header(ui, scale, act)
-                        CurveCard(ui.samples, recipe = ui.recipe, modifier = Modifier.fillMaxWidth().weight(1f))
-                        Hint(ui, scale, Modifier.align(Alignment.CenterHorizontally))
-                        Controls(ui, act, Modifier.align(Alignment.CenterHorizontally), labels = false)
+                        CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
+                        if (ui.dual != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
+                        else { Hint(ui, scale, Modifier.align(Alignment.CenterHorizontally)); Controls(ui, act, Modifier.align(Alignment.CenterHorizontally), labels = false) }
                     }
                 } else {
                     Column(Modifier.weight(.46f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Title(ui, act, Modifier.align(Alignment.Start))
+                        Title(ui, scale, act, Modifier.align(Alignment.Start))
                         Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                             Dial(ui, time, Modifier.size(min(w * .42f, h - 330.dp).coerceIn(200.dp, 440.dp)))
                             Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
@@ -132,7 +139,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     }
                     Column(Modifier.weight(.54f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
                         ScaleChip(scale, act.openScale, Modifier.align(Alignment.End))
-                        CurveCard(ui.samples, recipe = ui.recipe, modifier = Modifier.fillMaxWidth().weight(1f))
+                        CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
                     }
                 }
             }
@@ -143,11 +150,11 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Dial(ui, time, Modifier.size(min(w - pad * 2 - 216.dp, h - 100.dp)))
                     Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale); Controls(ui, act, labels = false, gap = 14.dp) }
                 }
-                if (h > 370.dp) CurveCard(ui.samples, recipe = ui.recipe, modifier = Modifier.fillMaxWidth().height(h - 275.dp))
+                if (h > 370.dp) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().height(h - 275.dp))
             }
             else -> {
                 // 작은 폰에서는 곡선 자리를 남기고 원을 줄임. 대기 중에는 자동 시작, 재는 중에는 그 자리까지 곡선이 씀
-                val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + if (ui.guide != null) 36.dp else 16.dp
+                val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + (if (ui.guide != null) 36.dp else 16.dp) + if (ui.dual != null) 20.dp else 0.dp
                 val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(180.dp, h - 400.dp - more)).coerceAtMost(460.dp)
                 val room = h - dial - more - if (ui.idle && ui.recipe == null) 304.dp else 244.dp
                 val fits = room >= if (ui.idle) 0.dp else 95.dp * den.fontScale
@@ -160,36 +167,56 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Dial(ui, time, Modifier.size(dial))
                     Hint(ui, scale); Controls(ui, act)
                     if (ui.idle) AutoRow(ui, act)
-                    if (!ui.idle || room >= 120.dp * den.fontScale) CurveCard(ui.samples, recipe = ui.recipe, modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(180.dp)))
+                    if (!ui.idle || room >= 120.dp * den.fontScale) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(180.dp)))
                 }
             }
         }
     }
 }
 
+/** 이름과 '저울 · 기록' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
-private fun Name(modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(8.dp)) {
-    Text("POUR", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = pour.txt, modifier = Modifier.alignByBaseline())
-    Text("베타테스트", style = MaterialTheme.typography.bodySmall, color = pour.sub, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline())
+fun ScaleTabs(history: Boolean, count: Int, onPick: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+    // 글자를 크게 쓰면 갈래와 저울 칩에 자리를 내줌
+    if (onPick == null || LocalDensity.current.fontScale < 1.25f) Text("POUR", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = pour.txt, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 6.dp))
+    if (onPick != null) listOf(false to "저울", true to if (count > 0) "기록 $count" else "기록").forEach { (k, t) ->
+        val on = k == history
+        Text(
+            t, Modifier.clip(RoundedCornerShape(8.dp)).selectable(on, role = Role.Tab) { onPick(k) }.heightIn(min = 40.dp).wrapContentHeight().padding(horizontal = 6.dp),
+            color = if (on) pour.acc else pour.sub, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
+        )
+    }
+}
+@Composable
+private fun Name(ui: ScaleUi, act: ScaleActions, modifier: Modifier = Modifier) = ScaleTabs(false, act.count, if (ui.running) null else { h -> if (h) act.history() }, modifier)
+
+/** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기 */
+@Composable
+private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(
+        Modifier.weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 36.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) {
+        Text(
+            (if (ui.dual != null) "듀얼 모드 · " else "") + (ui.recipe?.name ?: ui.ghost?.let { "따라 내리기 · ${it.name}" } ?: "레시피 없이"),
+            Modifier.weight(1f, fill = false), color = pour.t2, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (!ui.running) Glyph(Ico.down, null, 18.dp, pour.sub)
+    }
+    if (!ui.running && scale.link == Link.ON && scale.mug?.link != Link.ON) {
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = act.cup).heightIn(min = 36.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+            Glyph(Ico.plus, null, 16.dp, pour.sub); Text(if (scale.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+        }
+    }
 }
 
-/** 고른 레시피. 누르면 고르는 창 */
 @Composable
-private fun RecipeLine(ui: ScaleUi, act: ScaleActions) = Row(
-    Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 32.dp),
-    Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
-) {
-    Text(ui.recipe?.name ?: "레시피 없이", Modifier.weight(1f, fill = false), color = pour.t2, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (!ui.running) Glyph(Ico.down, null, 18.dp, pour.sub)
-}
-
-@Composable
-private fun Title(ui: ScaleUi, act: ScaleActions, modifier: Modifier = Modifier) = Column(modifier) { Name(); RecipeLine(ui, act) }
+private fun Title(ui: ScaleUi, scale: ScaleState, act: ScaleActions, modifier: Modifier = Modifier) = Column(modifier) { Name(ui, act); RecipeLine(ui, scale, act) }
 
 @Composable
 private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Name(Modifier.weight(1f)); ScaleChip(scale, act.openScale) }
-    RecipeLine(ui, act)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Name(ui, act); Box(Modifier.weight(1f), Alignment.CenterEnd) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) } }
+    RecipeLine(ui, scale, act)
 }
 
 @Composable
@@ -209,29 +236,41 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
                 Link.CONNECTING -> "연결 중"
                 Link.OFF -> "저울 연결"
             }
-            Text(t, color = if (on) c.t2 else c.acc, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val m = s.mug?.takeIf { on && it.link == Link.ON }
+            if (m == null) Text(t, color = if (on) c.t2 else c.acc, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else Column { // 아래 저울(초록) · 컵 저울(노랑)
+                Text(t, color = c.t2, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c.amber, CircleShape)); Text(m.label + (m.battery?.let { " · $it%" } ?: ""), Modifier.padding(start = 5.dp), color = c.t2, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
         }
     }
 }
 
 @Composable
 fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
+    val off = ui.ghost?.takeIf { ui.running }?.let { ui.weight - it.at(ui.seconds) }
+    val near = off != null && kotlin.math.abs(off) <= 3
     val t = when {
         s.link == Link.CONNECTING -> "저울에 연결하고 있어요"
         s.link == Link.OFF -> if (s.searching) "저울을 켜면 저절로 연결돼요" else "오른쪽 위에서 저울을 연결해요"
         ui.guide != null -> ui.guide.hint
         ui.signalLost -> "저울 신호가 잠깐 끊겼어요"
-        ui.idle -> if (ui.autoStart) "물이 닿으면 시작해요" else "도징과 린싱이 끝나면 시작을 눌러요"
-        ui.running -> "다 내리면 드리퍼를 들어요"
+        ui.idle -> (if (ui.autoStart) "물이 닿으면 시작해요" else "도징과 린싱이 끝나면 시작을 눌러요") + (if (ui.ghost != null) " · 흐린 선을 따라 부어요" else "")
+        off != null -> if (near) "기록과 딱 맞아요" else "기록보다 ${Math.round(kotlin.math.abs(off))}g ${if (off > 0) "많아요" else "적어요"}"
+        ui.running -> if (ui.dual != null) "다 내리면 드리퍼나 컵을 빼요" else "다 내리면 드리퍼를 들어요"
         else -> "멈췄어요"
     }
     val g = ui.guide?.takeIf { s.link == Link.ON }
-    val col = when (g?.tone) { null, Tone.PLAIN -> pour.t2; Tone.GO, Tone.AMBER -> pour.acc; Tone.GOOD -> pour.green; Tone.WARN -> pour.red }
+    val col = if (near) pour.green else when (g?.tone) { null, Tone.PLAIN -> pour.t2; Tone.GO, Tone.AMBER -> pour.acc; Tone.GOOD -> pour.green; Tone.WARN -> pour.red }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Crossfade(t, Modifier.heightIn(min = 22.dp), label = "hint") {
             Text(it, color = if (ui.signalLost) pour.red else col, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
-        if (g != null && ui.running) Text(g.next.ifEmpty { " " }, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
+        // 저울이 둘이면 원 안에 글자가 없어서 지금 목표를 여기에
+        if (g != null && ui.dual != null && g.duo.isNotEmpty()) Text(g.duo, color = if (g.over) pour.red else pour.acc, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
+        else if (g != null && ui.running) Text(g.next.ifEmpty { " " }, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
+        val est = LocalEst.current
+        ui.dual?.now?.let { c -> est(c)?.let { Text(nowText(c, it), color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center) } }
     }
 }
 
@@ -274,7 +313,7 @@ fun RoundButton(i: ImageVector, s: String, size: Dp, on: Boolean, label: Boolean
 }
 
 @Composable
-private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (ui.recipe != null) Unit else Row(
+private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (act.noScale != null) TextButton(act.noScale) { Text("블루투스 저울이 없어요", color = pour.t2) } else if (ui.recipe != null) Unit else Row(
     Modifier.clip(RoundedCornerShape(12.dp)).toggleable(ui.autoStart, enabled = !ui.running, role = Role.Switch, onValueChange = act.auto)
         .alpha(if (ui.running) 0f else 1f).padding(horizontal = 10.dp).heightIn(min = 48.dp),
     Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
@@ -287,6 +326,7 @@ private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (ui.recipe != null) Uni
 @Composable
 fun ResultPanel(
     f: Finished?, bean: Bean? = null, pack: Int = 0, water: Water? = null, hasWater: Boolean = false, onBean: () -> Unit = {}, onWater: () -> Unit = {},
+    recipe: Recipe? = null, onRecipe: () -> Unit = {}, /** 지난번에 적은 원두 양 */ last: Double? = null,
     onSave: (Double?) -> Unit, onDiscard: () -> Unit,
 ) {
     var kept by remember { mutableStateOf(f) }
@@ -294,15 +334,17 @@ fun ResultPanel(
     BottomPanel(f != null, onDismiss = null) {
         val r = kept ?: return@BottomPanel
         val re = r.recipe
-        var dose by rememberSaveable(r.seconds, r.water) { mutableStateOf((r.grounds ?: r.dose)?.n().orEmpty()) }
+        var dose by rememberSaveable(r.seconds, r.water, recipe?.key) { mutableStateOf((recipe?.dose ?: r.grounds ?: r.dose ?: last)?.n().orEmpty()) }
         val d = dose.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 200 }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Text(re?.name ?: "저울 추출", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             r.score?.let { Score(it) }
         }
+        r.follow?.let { n -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(n); Text("기록과 비슷한 정도 · ${r.ghost?.name.orEmpty()}", color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 2) } }
         if (re != null && re.endMin != null && re.endMax != null) EndNote(r.seconds, re.endMin, re.endMax)
         Stats(r.seconds, r.poured, d, Modifier.padding(top = 14.dp))
-        if (LocalConfiguration.current.screenHeightDp >= 480) Curve(r.samples, Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp), recipe = re)
+        if (LocalConfiguration.current.screenHeightDp >= 480) Curve(r.samples, Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp), recipe = re, duo = r.dual?.let { u -> Duo(u.cs, (d ?: 0.0) * 2) }, ghost = r.ghost)
+        r.cup?.takeIf { r.cupReal }?.let { Note("컵 저울로 잰 커피 ${it.g()}g") }
         if (r.steps.isNotEmpty()) StepTable(r.steps, Modifier.padding(top = 12.dp))
         if (r.bypass > 0) Note("서버에 더한 물 ${r.bypass.n()}g")
         Row(
@@ -318,9 +360,10 @@ fun ResultPanel(
             Text("g", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
         }
         Text(
-            if (re != null && r.grounds == null) "레시피 양으로 채웠어요. 다르면 고쳐 주세요." else if (r.dose != null) "영점을 누르기 전 가루 무게로 채웠어요. 다르면 고쳐 주세요." else "적으면 비율이 나와요.",
+            if (re != null && r.grounds == null) "레시피 양으로 채웠어요. 다르면 고쳐 주세요." else if (recipe != null) "붙인 레시피의 양으로 채웠어요. 다르면 고쳐 주세요." else if (r.dose == null && last != null) "지난번에 적은 양으로 채웠어요. 다르면 고쳐 주세요." else if (r.dose != null) "영점을 누르기 전 가루 무게로 채웠어요. 다르면 고쳐 주세요." else "적으면 비율이 나와요.",
             Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall,
         )
+        if (re == null) PickRow(recipe?.name ?: "레시피 붙이기", if (recipe == null) "무슨 레시피로 내렸는지 적어 두면 레시피별로 모여요" else "레시피", recipe == null, onRecipe, Modifier.padding(top = 10.dp))
         val x = bean?.pack(pack)
         PickRow(
             bean?.label ?: "원두 고르기", when { bean == null -> "고르면 쓴 만큼 남은 양에서 빠져요"; x != null -> "얼린 봉지 ${x.no}번 · ${x.g.n()}g · 저장하면 이 봉지가 빠져요"
@@ -385,21 +428,33 @@ fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Mo
 }
 
 // ---------- 저울 고르기 ----------
+/** 컵 저울로 할 수 있는 것 */
+class CupActs(val add: () -> Unit = {}, val check: () -> Unit = {}, val off: () -> Unit = {})
+
+/** [forCup] = 서버 밑에 둘 컵 저울을 고르는 중. [book] = 앱을 열면 레시피북부터 (켜 둔 사람에게만 보임) */
 @Composable
 fun ScalePanel(
     open: Boolean, s: ScaleState, known: Map<String, String>, onDismiss: () -> Unit,
     onPick: (String, String) -> Unit, onDisconnect: () -> Unit, onForget: (String) -> Unit, onDemo: () -> Unit,
+    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {},
 ) = BottomPanel(open, onDismiss) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text(if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
+        Text(if (forCup) "컵 저울 고르기" else if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
         if (s.searching && s.link == Link.OFF) CircularProgressIndicator(Modifier.size(18.dp), pour.acc, 2.dp)
     }
-    if (s.link == Link.ON) {
-        Text(s.label + (s.battery?.let { " · 배터리 $it%" } ?: ""), Modifier.padding(vertical = 14.dp), color = pour.t2, style = MaterialTheme.typography.bodyLarge)
-        LineButton(if (s.demo) "체험 끝내기" else "연결 끊기", { onDisconnect(); onDismiss() }, Modifier.fillMaxWidth())
+    if (s.link == Link.ON && !forCup) {
+        val m = s.mug?.takeIf { it.link == Link.ON }
+        Linked(if (m != null) "아래 저울 · 부은 물" else "", s, pour.green, if (s.demo) "체험 끝내기" else "연결 끊기") { onDisconnect(); onDismiss() }
+        if (m != null) {
+            Linked("컵 저울 · 커피액", m, pour.amber, "컵 저울 끊기", cup.off)
+            if (!m.demo) LineButton("컵 저울이 맞는지 확인", cup.check, Modifier.fillMaxWidth().padding(top = 12.dp))
+        } else {
+            Note("저울이 하나 더 있으면 서버 밑에 두세요. 부은 물과 커피액을 같이 보여 주고, 목표 커피액에 닿으면 알려 줘요.")
+            LineButton(if (s.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울 연결", { onDismiss(); cup.add() }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = s.mug?.link != Link.CONNECTING)
+        }
         return@BottomPanel
     }
-    Text("저울을 켜면 여기에 나타나요. 한 번 연결한 저울은 다음부터 저절로 연결돼요.", Modifier.padding(top = 6.dp, bottom = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+    Text(if (forCup) "서버 밑에 둘 저울을 켜고 골라요. 지금 연결된 저울은 맨 아래에 그대로 두세요." else "저울을 켜면 여기에 나타나요. 한 번 연결한 저울은 다음부터 저절로 연결돼요.", Modifier.padding(top = 6.dp, bottom = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     val near = s.found.sortedWith(compareByDescending<com.keendult.pour.test.scale.Found> { it.known }.thenBy { it.name })
     near.forEach { f -> ScaleRow(f.name, if (f.known) "연결했던 저울" else "새 저울", true) { onPick(f.address, f.name) } }
     known.filterKeys { a -> near.none { it.address == a } }.forEach { (a, n) ->
@@ -408,7 +463,21 @@ fun ScalePanel(
             TextButton({ onForget(a) }) { Text("지우기", color = pour.sub) }
         }
     }
-    LineButton("저울 없이 체험하기", { onDemo(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    if (!forCup) LineButton("저울 없이 체험하기", { onDemo(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    if (book && !forCup) Row(Modifier.fillMaxWidth().toggleable(true, role = Role.Switch, onValueChange = onBook).padding(top = 8.dp).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("앱을 열면 레시피북부터", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+        Switch(true, null, colors = SwitchDefaults.colors(checkedTrackColor = pour.btn, checkedThumbColor = pour.btnInk))
+    }
+}
+
+@Composable
+private fun Linked(role: String, s: ScaleState, dot: androidx.compose.ui.graphics.Color, off: String, f: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Box(Modifier.size(8.dp).background(dot, CircleShape))
+    Column(Modifier.weight(1f)) {
+        if (role.isNotEmpty()) Text(role, color = pour.sub, style = MaterialTheme.typography.bodySmall)
+        Text(s.label + (s.battery?.let { " · 배터리 $it%" } ?: ""), color = pour.txt, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    LineButton(off, f)
 }
 
 @Composable

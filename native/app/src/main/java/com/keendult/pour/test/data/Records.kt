@@ -64,6 +64,32 @@ data class Record(
     val body get() = x.optJSONObject("taste")?.optString("body")?.ifEmpty { null }
     val flavors: List<String> get() = x.optJSONArray("flavors")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     val baseDose get() = d("baseDose")
+    // ---------- 듀얼 저울 · 따라 내리기 ----------
+    /** 커피액 곡선 */
+    val cs: List<Sample> by lazy { x.optJSONArray("cs")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.takeIf { it.length() > 1 }?.let { Sample(it.optDouble(0), it.optDouble(1)) } } }.orEmpty() }
+    val beansIn get() = d("beansIn") ?: 0.0
+    val dual get() = x.optInt("dual") > 0
+    val bevCup get() = x.optJSONObject("bev")?.optBoolean("cup") == true
+    val ret get() = d("ret")
+    val cupTg get() = d("cupTg")
+    val hitT get() = d("tgHitT")
+    val openT get() = d("openT")
+    /** 저울 화면에서 내린 기록 */
+    val fromScale get() = more.isEmpty() || x.optString("src") == "scale" || x.optString("via") == "scm"
+    val rid get() = s("rid")
+    /** 따라 내린 기록의 이름과 비슷한 정도 */
+    val follow: Pair<String, Int>? get() = x.optJSONObject("follow")?.let { it.optString("name") to it.optInt("score") }
+    fun ghost() = if (samples.size < 3) null else com.keendult.pour.test.scale.Ghost(id, name, rid, seconds, water, com.keendult.pour.test.scale.monotone(com.keendult.pour.test.scale.smooth(samples)))
+    /** 저장하기 전에 레시피를 붙임 (웹 scSave) */
+    fun attach(r: Recipe) = with {
+        put("rid", r.id); put("total", r.total); put("endMin", r.endMin ?: JSONObject.NULL); put("endMax", r.endMax ?: JSONObject.NULL); put("beansIn", r.beansIn)
+    }.copy(name = r.name)
+    /** 어떻게 끝났는지 */
+    val ending: String get() = listOfNotNull(
+        when (endKind) { "dripper" -> "드리퍼를 빼서 끝났어요"; "cup" -> "컵을 빼서 끝났어요"; "all" -> "서버째 빼서 끝났어요"; else -> null },
+        hitT?.let { "목표 커피액 ${(cupTg ?: 0.0).n()}g은 ${clock(it)}에 닿았어요" },
+        openT?.let { "밸브를 ${clock(it)}에 열었어요" + if (immersed) " · 다 붓고 열어서 수율은 부은 물 기준이에요" else "" },
+    ).joinToString(" · ")
     /** 듀얼 저울: 목표 커피액에서 컵을 일찍 뺐으면 시간으로 판단하지 않음 */
     val atCup get() = span.let { it != null && seconds > 0 && seconds < it.first - 10 && (endKind == "cup" || !x.isNull("tgHitT")) }
     /** 마지막 푸어 앞과 뒤의 물 */
@@ -129,8 +155,17 @@ fun Finished.toRecord(now: Long, dose: Double?, book: Boolean = false): Record {
     val thin = if (step > 1) samples.filterIndexed { i, _ -> i % step == 0 || i == samples.lastIndex } else samples
     fun r1(v: Double) = Math.round(v * 10) / 10.0
     val r = recipe
+    fun JSONObject.two() {
+        dual?.let { u ->
+            val k = (u.cs.size + 449) / 450; val l = if (k > 1) u.cs.filterIndexed { i, _ -> i % k == 0 || i == u.cs.lastIndex } else u.cs
+            put("bev", JSONObject().put("g", r1(cup ?: 0.0)).put("est", false).put("cup", true)); put("dual", 1)
+            put("cs", JSONArray().apply { l.forEach { put(JSONArray().put(r1(it.t)).put(r1(it.w))) } })
+            u.ret?.let { put("ret", it) }; u.target?.let { put("cupTg", it) }; u.hitT?.let { put("tgHitT", r1(it)) }; u.openT?.let { put("openT", r1(it)) }; if (u.immersed) put("imm", 1)
+        }
+        ghost?.let { g -> follow?.let { put("follow", JSONObject().put("of", g.id).put("name", g.name).put("score", it)) } }
+    }
     // 레시피로 내린 기록은 웹 makeRecord와 같은 항목
-    val more = if (r == null) "" else JSONObject().apply {
+    val more = if (r == null) (if (dual == null && follow == null) "" else JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()).apply { two() }.toString()) else JSONObject().apply {
         fun JSONObject.num1(k: String, v: Double?) = put(k, v?.let(::r1) ?: JSONObject.NULL)
         put("rid", r.id); put("total", r.total); num1("endMin", r.endMin); num1("endMax", r.endMax)
         put("beansIn", r.beansIn); put("bypass", bypass); put("bev", if (cup == null) JSONObject.NULL else JSONObject().put("g", r1(cup)).put("est", !cupReal))
@@ -140,9 +175,15 @@ fun Finished.toRecord(now: Long, dose: Double?, book: Boolean = false): Record {
             steps.forEach { s -> put(JSONObject().put("name", s.name).put("target", s.target).apply { if (s.targetMax != null) put("targetMax", s.targetMax); num1("at", s.at); num1("endW", s.endW); num1("startT", s.startT); num1("endT", s.endT) }) }
         })
         if (r.free) put("noScore", true)
-        put("score", score ?: JSONObject.NULL)
+        put("score", score ?: JSONObject.NULL); two()
     }.toString()
     return Record("h$now", now, r?.name ?: "저울 추출", r1(seconds), r1(water), dose ?: r?.dose, kind, thin.map { Sample(r1(it.t), r1(it.w)) }, more)
+}
+
+/** 가루 1g이 머금는 물: 다 빠질 때까지 잰 듀얼 기록 최근 5개의 가운데 값, 없으면 2.0 (웹 absK) */
+fun absorbOf(all: List<Record>): Double {
+    val v = all.filter { it.dual }.mapNotNull { it.ret }.filter { it > 1 && it < 3.2 }.take(5).sorted()
+    return if (v.isEmpty()) 2.0 else v[v.size / 2].coerceIn(1.5, 2.6)
 }
 
 class Records(private val file: File) {
