@@ -91,7 +91,10 @@ fun RecordDetail(r: Record?, showBack: Boolean, onBack: () -> Unit, onDelete: (S
                 Text(day(r.date), color = pour.sub, style = MaterialTheme.typography.bodySmall)
             }
         }
+        r.score?.let { Score(it) }
         Stats(r.seconds, r.poured, r.dose)
+        r.span?.takeIf { r.seconds > 0 }?.let { (a, b) -> EndNote(r.seconds, a, b) }
+        r.steps.takeIf { l -> l.any { it.endW != null } }?.let { StepTable(it) }
         if (r.facts.isNotEmpty()) Column(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
             r.facts.forEach { (k, v) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(16.dp)) {

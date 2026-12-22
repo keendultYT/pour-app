@@ -1,5 +1,8 @@
 package com.keendult.pour.test.scale
 
+import com.keendult.pour.test.data.Recipe
+import com.keendult.pour.test.data.Step
+import com.keendult.pour.test.data.scoreOf
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -7,7 +10,14 @@ import kotlin.math.max
 data class Sample(val t: Double, val w: Double)
 
 /** 끝낸 추출 (저장 전) */
-data class Finished(val seconds: Double, val water: Double, val samples: List<Sample>, val dose: Double?, val kind: String)
+data class Finished(
+    val seconds: Double, val water: Double, val samples: List<Sample>, val dose: Double?, val kind: String,
+    /** 레시피로 내렸을 때만: 푸어별 결과 · 더한 물 · 커피액(어림) · 잰 가루 */
+    val recipe: Recipe? = null, val steps: List<Step> = emptyList(), val bypass: Double = 0.0, val cup: Double? = null, val grounds: Double? = null,
+) {
+    val poured get() = water - (recipe?.beansIn ?: 0.0)
+    val score by lazy { recipe?.let { scoreOf(steps, samples, seconds, it.endMin, it.endMax) } }
+}
 
 fun median(v: List<Double>): Double {
     if (v.isEmpty()) return 0.0
@@ -103,7 +113,7 @@ class Meter {
     var finished: Finished? = null; private set
     val samples = ArrayList<Sample>()
 
-    private var offset = 0.0
+    var offset = 0.0
     private var acc = 0.0
     private var t0 = 0.0
     private var arm = 0.0

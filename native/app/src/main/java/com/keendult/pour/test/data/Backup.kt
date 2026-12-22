@@ -30,7 +30,7 @@ private fun countsOf(o: JSONObject, records: Int): Counts {
 }
 
 /**
- * 웹 앱 백업(v3)과 주고받기. 추출 기록은 [Records], 원두·물은 [Shelf]로 가고, 아직 화면이 없는 나머지(레시피·커핑·입자 분석·설정)는
+ * 웹 앱 백업(v3)과 주고받기. 추출 기록은 [Records], 원두·물은 [Shelf]로 가고, 아직 화면이 없는 나머지(커핑·입자 분석·설정)는
  * 받은 모양 그대로 보관했다가 내보낼 때 다시 넣음 → 새 앱을 거쳐도 잃는 게 없음.
  */
 class Backup(private val file: File, private val records: Records, private val shelf: Shelf) {
@@ -39,11 +39,20 @@ class Backup(private val file: File, private val records: Records, private val s
     private val lock = Mutex()
     private var rest: JSONObject? = null
     private val _kept = MutableStateFlow(Counts())
+    private val _rev = MutableStateFlow(0)
+    /** 보관한 내용이 바뀔 때마다 늘어남 (레시피북이 다시 읽음) */
+    val rev = _rev.asStateFlow()
     val kept = _kept.asStateFlow()
 
     suspend fun load() = lock.withLock { loadLocked(); Unit }
-    /** 보관한 레시피 (읽기만) */
-    suspend fun recipes(): JSONArray = lock.withLock { loadLocked().optJSONArray("recipes") ?: JSONArray() }
+    /** 보관한 레시피·순서·숨김·즐겨찾기 읽기 */
+    suspend fun <T> book(f: (JSONObject) -> T): T = lock.withLock { f(loadLocked()) }
+    /** 레시피북 고치기. 고친 때를 적어 두어 그 전에 저장한 백업이 덮지 못하게 함 */
+    suspend fun change(now: Long, f: (JSONObject) -> Unit) = lock.withLock {
+        val o = JSONObject(loadLocked().toString()); f(o); o.put(BOOK_AT, now)
+        withContext(Dispatchers.IO) { write(o) }
+        rest = o; _kept.value = countsOf(o, 0); _rev.value++
+    }
 
     suspend fun read(text: String): Incoming = shelf.load().let { withContext(Dispatchers.Default) {
         val o = try { JSONObject(text.removePrefix("\uFEFF")) } catch (_: Exception) { throw BadBackup("백업 파일을 읽지 못했어요") }
@@ -59,10 +68,24 @@ class Backup(private val file: File, private val records: Records, private val s
     suspend fun apply(n: Incoming, keepMine: Boolean = true): Int = lock.withLock {
         val old = loadLocked()
         val newer = n.saved >= old.optLong("saved")
-        val out = withContext(Dispatchers.Default) { mergeRest(old, n.rest, newer) }
+        val bookNewer = n.saved >= maxOf(old.optLong("saved"), old.optLong(BOOK_AT))
+        val out = withContext(Dispatchers.Default) {
+            mergeRest(old, n.rest, newer).also { m ->
+                if (bookNewer != newer) {
+                    val b = mergeRest(old, n.rest, bookNewer)
+                    for (k in listOf("recipes", "order", "hidden")) if (b.has(k)) m.put(k, b.get(k))
+                    val f = b.optJSONObject("flags"); if (f != null) for (k in listOf("fav", "ratioR")) if (f.has(k)) m.getJSONObject("flags").put(k, f.get(k))
+                }
+                // 이 앱에서 지운 레시피도 백업을 일부러 불러오면 되살아남 (웹과 같음)
+                m.optJSONObject("gone")?.optJSONArray("r")?.let { g ->
+                    val back = m.optJSONArray("recipes"); val ids = (0 until (back?.length() ?: 0)).map { back!!.optJSONObject(it)?.optString("id") }.toSet()
+                    m.getJSONObject("gone").put("r", JSONArray((0 until g.length()).map { g.optString(it) }.filter { it !in ids }))
+                }
+            }
+        }
         shelf.merge(n.rest, newer, keepMine); out.remove("beans"); out.remove("waters")
         withContext(Dispatchers.IO) { write(out) }
-        rest = out; _kept.value = countsOf(out, 0)
+        rest = out; _kept.value = countsOf(out, 0); _rev.value++
         records.merge(n.records, newer)
     }
 
@@ -71,7 +94,7 @@ class Backup(private val file: File, private val records: Records, private val s
         records.load(); shelf.load()
         withContext(Dispatchers.Default) {
             val o = JSONObject().put("app", "pour-guide").put("v", 3).put("saved", now)
-            for (k in base.keys()) if (!o.has(k)) o.put(k, base.get(k))
+            for (k in base.keys()) if (!o.has(k) && k != BOOK_AT) o.put(k, base.get(k))
             shelf.into(o)
             o.put("history", JSONArray().apply { records.list.value.forEach { put(it.toJson()) } }).toString()
         }
@@ -93,6 +116,8 @@ class Backup(private val file: File, private val records: Records, private val s
         if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }
     }
 }
+
+private const val BOOK_AT = "bookAt"
 
 private fun mergeRest(old: JSONObject, new: JSONObject, newer: Boolean): JSONObject {
     val out = JSONObject()

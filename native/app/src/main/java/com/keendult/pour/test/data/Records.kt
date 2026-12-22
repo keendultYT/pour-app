@@ -34,6 +34,13 @@ data class Record(
     /** 이 기록이 원두에서 뺀 것 */
     val uses: List<Use> get() = x.optJSONArray("beanUse")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Use(it.optString("id"), it.optDouble("g", 0.0), it.optInt("pack")) } }.orEmpty()
     val temp get() = if (x.isNull("tempC")) null else x.optDouble("tempC").takeIf { !it.isNaN() }
+    val score get() = if (x.isNull("score")) null else x.optInt("score")
+    val bypass get() = x.optDouble("bypass", 0.0).let { if (it.isNaN()) 0.0 else it }
+    val span: Pair<Double, Double>? get() = if (x.isNull("endMin") || x.isNull("endMax")) null else x.optDouble("endMin") to x.optDouble("endMax")
+    val steps: List<Step> get() = x.optJSONArray("steps")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty().filter { it.optDouble("target", 0.0) > 0 }.map { o ->
+        fun d(k: String) = if (o.isNull(k)) null else o.optDouble(k).takeIf { !it.isNaN() }
+        Step(o.optString("name"), o.optDouble("target"), d("targetMax"), if (o.optBoolean("free")) null else d("at")?.takeIf { it < 9999 }, d("startT"), d("endT"), d("endW"))
+    }
     /** 푸어 (시각 초 또는 null, 누적 g) */
     val pours: List<Pair<Double?, Double>> get() = x.optJSONArray("steps")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
         .filter { it.optDouble("target", 0.0) > 0 }.map { (if (it.isNull("at") || it.optBoolean("free")) null else it.optDouble("at")) to it.optDouble("target") }
@@ -54,6 +61,7 @@ data class Record(
         listOfNotNull(s("grinder"), s("setting")).joinToString(" ").ifEmpty { null }?.let { add("분쇄도" to it) }
         x.optJSONObject("water")?.optString("name")?.ifEmpty { null }?.let { add("물" to it) }
         if (!x.isNull("tempC")) add("물 온도" to "${x.optDouble("tempC").g().removeSuffix(".0")}℃")
+        if (bypass > 0) add("더한 물" to "${bypass.n()}g")
         if (rating > 0) add("평가" to "$rating / 5")
         if (!x.isNull("tds") && x.optDouble("tds") > 0) add("TDS" to "%.2f%%".format(Locale.US, x.optDouble("tds")))
         memo?.let { add("메모" to it) }
@@ -90,7 +98,21 @@ fun Finished.toRecord(now: Long, dose: Double?): Record {
     val step = (samples.size + 449) / 450
     val thin = if (step > 1) samples.filterIndexed { i, _ -> i % step == 0 || i == samples.lastIndex } else samples
     fun r1(v: Double) = Math.round(v * 10) / 10.0
-    return Record("h$now", now, "저울 추출", r1(seconds), r1(water), dose, kind, thin.map { Sample(r1(it.t), r1(it.w)) })
+    val r = recipe
+    // 레시피로 내린 기록은 웹 makeRecord와 같은 항목
+    val more = if (r == null) "" else JSONObject().apply {
+        fun JSONObject.num1(k: String, v: Double?) = put(k, v?.let(::r1) ?: JSONObject.NULL)
+        put("rid", r.id); put("total", r.total); num1("endMin", r.endMin); num1("endMax", r.endMax)
+        put("beansIn", r.beansIn); put("bypass", bypass); put("bev", if (cup == null) JSONObject.NULL else JSONObject().put("g", r1(cup)).put("est", true))
+        put("src", "dot"); put("via", "scm"); put("baseDose", r.baseDose); put("baseTotal", r.baseTotal)
+        if (grounds != null) put("grounds", if (dose != null) dose else grounds)
+        put("steps", JSONArray().apply {
+            steps.forEach { s -> put(JSONObject().put("name", s.name).put("target", s.target).apply { if (s.targetMax != null) put("targetMax", s.targetMax); num1("at", s.at); num1("endW", s.endW); num1("startT", s.startT); num1("endT", s.endT) }) }
+        })
+        if (r.free) put("noScore", true)
+        put("score", score ?: JSONObject.NULL)
+    }.toString()
+    return Record("h$now", now, r?.name ?: "저울 추출", r1(seconds), r1(water), dose ?: r?.dose, kind, thin.map { Sample(r1(it.t), r1(it.w)) }, more)
 }
 
 class Records(private val file: File) {

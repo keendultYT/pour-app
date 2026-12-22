@@ -1,6 +1,7 @@
 package com.keendult.pour.test.ui
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -60,9 +61,11 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     if (!ui.running) t = ui.seconds
     val ink by animateFloatAsState(if (ui.connected) 1f else .38f, tween(300), label = "ink")
 
+    val guide = ui.guide
+    val ring by animateFloatAsState((guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
     BoxWithConstraints(
         modifier.aspectRatio(1f).clearAndSetSemantics {
-            contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램"
+            contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "")
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -71,27 +74,29 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             val k = size.width / 300f
             val o = center
             drawCircle(c.ring, 149 * k)
-            val turn = if (ui.idle) 0.0 else t % 60 / 60
+            val turn = guide?.let { if (it.phase == com.keendult.pour.test.scale.Phase.READY) 0.0 else ring.toDouble() } ?: if (ui.idle) 0.0 else t % 60 / 60
             val lit = floor(turn * N).toInt()
             for (i in 0 until N) {
                 val a = i.toDouble() / N * 2 * PI - PI / 2
                 val p = o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat())
                 val r = (if (i % 6 == 0) 2.6f else 1.7f) * k
                 drawCircle(c.dotOff, r, p)
-                val on = if (i < lit) 1f else if (i == lit && !ui.idle) (turn * N - lit).toFloat() else 0f
+                val on = if (i < lit) 1f else if (i == lit && (guide != null || !ui.idle)) (turn * N - lit).toFloat() else 0f
                 if (on > 0.02f) drawCircle(c.dotOn, r, p, alpha = on)
             }
             if (turn > 0.003) {
                 val a = turn * 2 * PI - PI / 2
-                drawCircle(c.acc, 6.5f * k, o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat()))
+                drawCircle(if (guide?.over == true) c.red else c.acc, 6.5f * k, o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat()))
             }
             drawCircle(c.disc, 122 * k)
             drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (guide != null) DialText(guide.lab, d * .05f, c.dialText2, FontWeight.SemiBold)
             DialText(shown(ui.weight), d * .205f, c.dialText.copy(alpha = ink), FontWeight.SemiBold)
-            DialText("무게(g)", d * .044f, c.dialText2)
-            Spacer(Modifier.height(d * .045f))
+            DialText(guide?.unit ?: "무게(g)", d * .044f, c.dialText2)
+            if (guide != null) DialText(guide.sub.ifEmpty { " " }, d * .062f, if (guide.over) c.red else c.acc, FontWeight.SemiBold)
+            Spacer(Modifier.height(d * if (guide != null) .015f else .045f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d * .05f)) {
                 Column(Modifier.size(d * .25f, d * .15f), Arrangement.Center, Alignment.CenterHorizontally) {
                     DialText(clock2(ui.seconds), d * .085f, c.dialText.copy(alpha = ink))

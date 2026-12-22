@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** 웹 앱의 선 아이콘(ICO)과 같은 그림 */
+private const val STAR = "M12 4l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.6-5 2.6.9-5.6-4-4 5.6-.8z"
+
 object Ico {
     private fun line(name: String, d: String, w: Float = 2.1f, fill: Boolean = false) =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {
@@ -46,6 +48,12 @@ object Ico {
     val next = line("next", "M9.5 5.5 16 12l-6.5 6.5")
     val plus = line("plus", "M12 5v14M5 12h14")
     val minus = line("minus", "M5 12h14")
+    val recipes = line("recipes", "M12 6.6C10.4 5.3 8.2 4.8 4 5v13c4.2-.2 6.4.3 8 1.6 1.6-1.3 3.8-1.8 8-1.6V5c-4.2-.2-6.4.3-8 1.6zM12 6.6V19.6")
+    val shuffle = line("shuffle", "M3 7h3.5c2.2 0 3.6 1 4.8 3l1.4 4c1.2 2 2.6 3 4.8 3H21M3 17h3.5c1.6 0 2.8-.5 3.8-1.6M13.7 8.6c1-1.1 2.2-1.6 3.8-1.6H21M18 4l3 3-3 3M18 14l3 3-3 3")
+    val star = line("star", STAR, 1.8f)
+    val starOn = line("starOn", STAR, fill = true)
+    val down = line("down", "M6 9.5l6 6 6-6")
+    val up = line("up", "M6 14.5l6-6 6 6")
     val play = line("play", "M8 5.5v13l10-6.5z", fill = true)
     val stop = line("stop", "M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z", fill = true)
 }

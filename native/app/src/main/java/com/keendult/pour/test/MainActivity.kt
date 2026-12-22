@@ -63,6 +63,7 @@ import com.keendult.pour.test.ui.Ico
 import com.keendult.pour.test.ui.PortionActions
 import com.keendult.pour.test.ui.PortionScreen
 import com.keendult.pour.test.ui.PourTheme
+import com.keendult.pour.test.ui.RecipePanels
 import com.keendult.pour.test.ui.RecordDetail
 import com.keendult.pour.test.ui.RecordList
 import com.keendult.pour.test.ui.ResultPanel
@@ -80,12 +81,13 @@ class MainActivity : ComponentActivity() {
     private val vm by viewModels<ScaleViewModel>()
     private val bk by viewModels<BackupViewModel>()
     private val sh by viewModels<ShelfViewModel>()
+    private val rc by viewModels<RecipeViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, sh, opened) } }
+        setContent { PourTheme { App(vm, bk, sh, rc, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -93,7 +95,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var record by rememberSaveable { mutableStateOf<String?>(null) }   // 원두에서 눌러 열 기록
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -122,6 +124,10 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, opened: Int
         onStopOrDispose { vm.visible = false; if (!picking && scale.link == Link.OFF) vm.scale.stopScan() }
     }
 
+    fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r)) { rc.sheet = null; tab = 0 } }
+    val buzzer = LocalHapticFeedback.current
+    LaunchedEffect(vm.buzz) { if (vm.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
+
     val info = currentWindowAdaptiveInfoV2()
     val hinge = info.windowPosture.takeIf { it.isTabletop }?.hingeList?.firstOrNull { !it.isVertical }?.bounds?.let { Hinge(it.top, it.bottom) }
     val c = pour
@@ -131,10 +137,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, opened: Int
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale,
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick },
                 ), hinge,
             )
-            1 -> ShelfTab(sh, records) { record = it; tab = 2 }
+            1 -> RecipeTab(rc, records) { brew(it) }
+            2 -> ShelfTab(sh, records) { record = it; tab = 3 }
             else -> RecordsTab(records, { bk.open = true }, record, { record = null }, { r -> pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) } }, { r -> pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) } }) { vm.delete(it) }
             }
         }
@@ -143,6 +150,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, opened: Int
             picking, scale, vm.scale.known(), { picking = false; vm.scale.stopPicking() },
             { a, n -> picking = false; vm.scale.connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
         )
+        RecipePanels(rc, ::brew)
         val kept by bk.kept.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
         val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
@@ -169,7 +177,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val c = pour
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            listOf("저울" to Ico.scale, "원두/물" to Ico.beans, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
+            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "기록" to Ico.records).forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Text(l) })
             }
         },

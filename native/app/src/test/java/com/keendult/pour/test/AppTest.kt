@@ -57,6 +57,30 @@ class AppTest {
         rule.onNodeWithContentDescription("뒤로").performClick(); pass(1)
     }
 
+    /** 레시피북 → 고르기 → 안내대로 (체험 저울) → 저장 → 기록. 중간에 접었다 펴도 이어짐 */
+    @Test fun recipeFromBookToRecord() {
+        rule.mainClock.autoAdvance = false
+        vm().scale.startDemo(); pass(1)
+        val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]
+        for (i in 0..200) { if (rc.ready) break; Thread.sleep(20); pass(1) }
+        rule.onNodeWithText("레시피북").performClick(); pass(1)
+        rc.search = "랜스 더블"; pass(1)
+        rule.onNodeWithText("랜스 더블블룸 · 15g", substring = false, useUnmergedTree = true).performClick(); pass(1)
+        rule.onNodeWithText("15g으로 내리기").performClick(); pass(7)
+        assertTrue("${vm().ui.guide}", vm().ui.guide!!.hint.contains("15.0g"))
+        rule.onNodeWithContentDescription("영점").performClick(); pass(8)
+        assertTrue("${vm().ui.guide}", vm().ui.running)
+        assertTrue(!vm().pick(null))                          // 내리는 중에는 못 바꿈
+        rule.activityRule.scenario.recreate(); pass(1); assertTrue(vm().ui.running)
+        for (i in 0..300) { if (vm().ui.finished != null) break; pass(1) }
+        rule.onNodeWithText("기록 저장").performClick(); pass(3)
+        val r = vm().records.list.value.first()
+        assertEquals("랜스 더블블룸 · 15g", r.name); assertTrue("${r.score}", r.score!! >= 80); assertTrue("${r.steps}", r.steps.all { it.hit == true })
+        assertEquals("준비", vm().ui.guide!!.lab)               // 다시 내릴 준비
+        assertTrue(vm().pick(null)); pass(1); assertEquals(null, vm().ui.guide)
+        vm().delete(r.id); vm().scale.disconnect(); pass(1)
+    }
+
     /** 화면에서 백업 열기 → 확인 → 목록에 나옴 → 저장 */
     @Test fun backupOnScreen() {
         rule.mainClock.autoAdvance = false
