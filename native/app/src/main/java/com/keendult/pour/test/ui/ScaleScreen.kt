@@ -293,13 +293,13 @@ fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Mo
     modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(vertical = 12.dp),
 ) {
     val items = listOf(
-        "시간" to clock(seconds), "부은 물" to "${water.g()}g",
-        "평균 유량" to "${(if (seconds > 0) water / seconds else 0.0).g()}g/s", "비율" to (dose?.let { "1:${(water / it).g()}" } ?: "-"),
+        "시간" to if (seconds > 0) clock(seconds) else "-", "부은 물" to "${water.g()}g",
+        "평균 유량" to if (seconds > 0) "${(water / seconds).g()}g/s" else "-", "비율" to (dose?.let { "1:${(water / it).g()}" } ?: "-"),
     )
     items.forEach { (k, v) ->
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            Text(v, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+            Text(v, color = pour.txt, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
         }
     }
 }

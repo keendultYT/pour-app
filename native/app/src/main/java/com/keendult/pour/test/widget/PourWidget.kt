@@ -42,8 +42,7 @@ import com.keendult.pour.test.MainActivity
 import com.keendult.pour.test.PourApp
 import com.keendult.pour.test.R
 import com.keendult.pour.test.data.Record
-import com.keendult.pour.test.data.clock
-import com.keendult.pour.test.data.g
+import com.keendult.pour.test.ui.amount
 import com.keendult.pour.test.ui.day
 
 /** 홈 화면 위젯: 마지막 추출 + 저울 바로 열기 */
@@ -76,11 +75,11 @@ fun WidgetBody(last: Record?) {
     if (small) Column(box, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
         Go(48)
         Spacer(GlanceModifier.height(6.dp))
-        Text(last?.let { "${it.water.g()}g · ${clock(it.seconds)}" } ?: "저울 열기", style = TextStyle(txt, 13.sp, FontWeight.Medium), maxLines = 1)
+        Text(last?.let { amount(it) } ?: "저울 열기", style = TextStyle(txt, 13.sp, FontWeight.Medium), maxLines = 1)
     } else Row(box, verticalAlignment = Alignment.CenterVertically) {
         Column(GlanceModifier.defaultWeight()) {
             Text(if (last == null) "POUR" else "마지막 추출", style = TextStyle(sub, 12.sp), maxLines = 1)
-            Text(last?.let { "${it.water.g()}g · ${clock(it.seconds)}" } ?: "저울 열기", style = TextStyle(txt, 20.sp, FontWeight.Bold), maxLines = 1)
+            Text(last?.let { amount(it) } ?: "저울 열기", style = TextStyle(txt, 20.sp, FontWeight.Bold), maxLines = 1)
             Text(last?.let { day(it.date) } ?: "누르면 저울 화면이 열려요", style = TextStyle(sub, 12.sp), maxLines = 1)
         }
         Spacer(GlanceModifier.width(10.dp))

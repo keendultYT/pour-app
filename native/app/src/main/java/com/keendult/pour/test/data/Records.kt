@@ -17,28 +17,54 @@ import java.util.Locale
 data class Record(
     val id: String, val date: Long, val name: String, val seconds: Double, val water: Double,
     val dose: Double?, val endKind: String, val samples: List<Sample>,
+    /** 웹에서 온 나머지 항목(원두·분쇄도·단계·맛 …)을 JSON 그대로. 아직 안 쓰는 것도 잃지 않게 */
+    val more: String = "",
 ) {
-    val ratio get() = dose?.takeIf { it > 0 }?.let { water / it }
-    val avgFlow get() = if (seconds > 0) water / seconds else 0.0
+    private val x by lazy { if (more.isEmpty()) JSONObject() else JSONObject(more) }
+    private fun s(k: String) = if (x.isNull(k)) null else x.optString(k).trim().ifEmpty { null }
+    /** 부은 물 (리버스 레시피는 저울 무게에 원두가 들어 있음) */
+    val poured get() = (water - x.optDouble("beansIn", 0.0).let { if (it.isNaN()) 0.0 else it }).coerceAtLeast(0.0)
+    val fromBook get() = x.optString("src") == "book"
+    val bean get() = s("beanName")
+    val memo get() = s("memo")
+    val rating get() = x.optJSONObject("taste")?.optInt("rating") ?: 0
+    /** 상세에 보여 줄 줄들 */
+    val facts: List<Pair<String, String>> get() = buildList {
+        bean?.let { add("원두" to it) }
+        listOfNotNull(s("grinder"), s("setting")).joinToString(" ").ifEmpty { null }?.let { add("분쇄도" to it) }
+        x.optJSONObject("water")?.optString("name")?.ifEmpty { null }?.let { add("물" to it) }
+        if (!x.isNull("tempC")) add("물 온도" to "${x.optDouble("tempC").g().removeSuffix(".0")}℃")
+        if (rating > 0) add("평가" to "$rating / 5")
+        if (!x.isNull("tds") && x.optDouble("tds") > 0) add("TDS" to "%.2f%%".format(Locale.US, x.optDouble("tds")))
+        memo?.let { add("메모" to it) }
+    }
 }
 
 fun Double.g(): String = String.format(Locale.US, "%.1f", this)
 fun clock(t: Double): String = t.toInt().coerceAtLeast(0).let { "%d:%02d".format(Locale.US, it / 60, it % 60) }
 
 /** 웹 앱 기록(DB.history)과 같은 이름을 써서 나중에 백업 파일로 서로 옮길 수 있게 함 */
-fun Record.toJson(): JSONObject = JSONObject()
-    .put("id", id).put("date", date).put("name", name).put("t", seconds).put("w", water)
-    .put("dose", dose ?: JSONObject.NULL).put("endKind", endKind).put("src", "scale").put("noScore", true)
+fun Record.toJson(): JSONObject = (if (more.isEmpty()) JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()) else JSONObject(more))
+    .put("id", id).put("date", date).put("name", name).put("t", if (seconds > 0) seconds else JSONObject.NULL).put("w", water)
+    .put("dose", dose ?: JSONObject.NULL).put("endKind", endKind)
     .put("samples", JSONArray().apply { samples.forEach { put(JSONArray().put(it.t).put(it.w)) } })
 
 fun recordFrom(o: JSONObject): Record {
     val s = o.optJSONArray("samples") ?: JSONArray()
+    fun num(k: String) = if (o.isNull(k)) null else o.optDouble(k).takeIf { !it.isNaN() }
+    val more = JSONObject()
+    for (k in o.keys()) if (k !in OWN) more.put(k, o.get(k))
+    // 이 앱이 만든 기록이면 덧붙일 게 없음
+    val plain = more.length() == 3 && more.optString("src") == "scale" && more.optBoolean("noScore") && more.optJSONArray("steps")?.length() == 0
     return Record(
-        o.getString("id"), o.getLong("date"), o.optString("name", "저울 추출"), o.getDouble("t"), o.getDouble("w"),
-        if (o.isNull("dose")) null else o.getDouble("dose"), o.optString("endKind", "manual"),
-        List(s.length()) { i -> s.getJSONArray(i).let { Sample(it.getDouble(0), it.getDouble(1)) } },
+        o.getString("id"), o.getLong("date"), o.optString("name").ifEmpty { "저울 추출" }, num("t") ?: 0.0, num("w") ?: num("total") ?: 0.0,
+        num("dose"), if (o.isNull("endKind")) "" else o.optString("endKind"),
+        (0 until s.length()).mapNotNull { i -> s.optJSONArray(i)?.takeIf { it.length() > 1 }?.let { Sample(it.getDouble(0), it.getDouble(1)) } },
+        if (plain) "" else more.toString(),
     )
 }
+
+private val OWN = setOf("id", "date", "name", "t", "w", "dose", "endKind", "samples")
 
 fun Finished.toRecord(now: Long, dose: Double?): Record {
     val step = (samples.size + 449) / 450
@@ -59,6 +85,17 @@ class Records(private val file: File) {
 
     suspend fun add(r: Record) = lock.withLock { loadLocked(); save(listOf(r) + _list.value) }
     suspend fun remove(id: String) = lock.withLock { loadLocked(); save(_list.value.filter { it.id != id }) }
+
+    /** 같은 id는 [replace]면 새 것으로, 아니면 있던 것을 그대로. 새로 들어온 개수를 돌려줌 */
+    suspend fun merge(more: List<Record>, replace: Boolean): Int = lock.withLock {
+        loadLocked()
+        val all = LinkedHashMap<String, Record>()
+        _list.value.forEach { all[it.id] = it }
+        val fresh = more.map { it.id }.toSet().count { it !in all }
+        more.forEach { if (replace || it.id !in all) all[it.id] = it }
+        save(all.values.sortedByDescending { it.date })
+        fresh
+    }
 
     private suspend fun loadLocked() {
         if (loaded) return

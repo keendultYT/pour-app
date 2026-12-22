@@ -53,6 +53,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.scale.Link
+import com.keendult.pour.test.ui.BackupPanel
 import com.keendult.pour.test.ui.Empty
 import com.keendult.pour.test.ui.Glyph
 import com.keendult.pour.test.ui.Hinge
@@ -73,12 +74,13 @@ val BLE_PERMS: Array<String> =
 
 class MainActivity : ComponentActivity() {
     private val vm by viewModels<ScaleViewModel>()
+    private val bk by viewModels<BackupViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, opened) } }
+        setContent { PourTheme { App(vm, bk, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -86,7 +88,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val scale by vm.scale.state.collectAsStateWithLifecycle()
@@ -124,12 +126,16 @@ fun App(vm: ScaleViewModel, opened: Int) {
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
                     openScale = { picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } },
                 ), hinge,
-            ) else RecordsTab(records) { vm.delete(it) }
+            ) else RecordsTab(records, { bk.open = true }) { vm.delete(it) }
         }
         ScalePanel(
             picking, scale, vm.scale.known(), { picking = false; vm.scale.stopPicking() },
             { a, n -> picking = false; vm.scale.connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
         )
+        val kept by bk.kept.collectAsStateWithLifecycle()
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
+        val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
+        BackupPanel(bk.open, bk.busy, records.size, kept, bk.incoming, { pick.launch(arrayOf("*/*")) }, bk::apply, { save.launch(bk.fileName()) }, bk::close)
         ResultPanel(vm.ui.finished, vm::save, vm::discard)
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     }
@@ -158,7 +164,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
 /** 좁으면 목록 → 상세로 넘어가고, 넓으면 나란히 (구글 android/skills 적응형 안내의 목록-상세) */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun RecordsTab(records: List<Record>, onDelete: (String) -> Unit) {
+fun RecordsTab(records: List<Record>, onBackup: () -> Unit, onDelete: (String) -> Unit) {
     val stack = rememberNavBackStack(ListKey)
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
     val two = directive.maxHorizontalPartitions > 1
@@ -168,7 +174,7 @@ fun RecordsTab(records: List<Record>, onDelete: (String) -> Unit) {
         sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
             entry<ListKey>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("기록을 고르면 여기에 나와요") })) {
-                RecordList(records, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) })
+                RecordList(records, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup)
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
                 RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) })

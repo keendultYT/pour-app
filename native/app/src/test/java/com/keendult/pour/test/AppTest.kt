@@ -57,6 +57,23 @@ class AppTest {
         rule.onNodeWithContentDescription("뒤로").performClick(); pass(1)
     }
 
+    /** 화면에서 백업 열기 → 확인 → 목록에 나옴 → 저장 */
+    @Test fun backupOnScreen() {
+        rule.mainClock.autoAdvance = false
+        fun wait(what: String, ok: () -> Boolean) { for (i in 0..200) { if (ok()) return; Thread.sleep(20); pass(1) }; error(what) }
+        val bk = ViewModelProvider(rule.activity)[BackupViewModel::class.java]
+        rule.onNodeWithText("기록").performClick(); pass(1)
+        rule.onNodeWithText("백업").performClick(); pass(1)
+        rule.onNodeWithText("백업 불러오기").assertExists()
+        val f = File.createTempFile("input", ".json").apply { writeText(AppTest::class.java.getResource("/web-backup.json")!!.readText()) }
+        bk.read(android.net.Uri.fromFile(f)); wait("read") { bk.incoming != null }; pass(1)
+        rule.onNodeWithText("불러오기").performClick(); wait("apply") { !bk.busy && !bk.open }
+        rule.onNodeWithText("리버스").assertExists()
+        val out = File.createTempFile("out", ".json")
+        bk.write(android.net.Uri.fromFile(out)); wait("write") { !bk.busy }
+        assertTrue(out.readText().contains("\"grindscope\"")); assertTrue(out.readText().contains("산뜻하고"))
+    }
+
     @Test fun recordsReload() = runBlocking {
         val f = File.createTempFile("rec", ".json").also { it.delete() }
         val r = Record("h1", 1, "저울 추출", 165.2, 250.1, null, "dripper", listOf(Sample(0.0, 0.0), Sample(1.0, 5.5)))
