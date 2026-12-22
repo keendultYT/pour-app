@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,8 +48,8 @@ private val TAGS = listOf("" to "전체", "nocomp" to "대회 빼고", "공식" 
 
 @Composable
 fun RecipeList(vm: RecipeViewModel, open: String?, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("레시피북", Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+    TopBar("레시피북", endPad = 4.dp) {
+        Spacer(Modifier.weight(1f))
         IconButton(vm::spin) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
         IconButton({ vm.search = if (vm.search == null) "" else null }) { Glyph(if (vm.search == null) Ico.search else Ico.close, if (vm.search == null) "찾기" else "찾기 닫기", tint = pour.t2) }
         IconButton({ vm.sheet = RecipeSheet.Form(null, false) }) { Glyph(Ico.plus, "레시피 추가", tint = pour.t2) }

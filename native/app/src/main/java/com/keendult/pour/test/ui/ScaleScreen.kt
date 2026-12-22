@@ -104,10 +104,10 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
         val w = maxWidth; val h = maxHeight
         val den = LocalDensity.current
         val foldTop = hinge?.let { with(den) { (it.top - topPx).toDp() } }?.takeIf { it > 220.dp && it < h - 140.dp }
-        val pad = if (w >= 600.dp) 24.dp else 16.dp
+        val pad = EDGE // 큰 화면에서도 제목 자리가 다른 탭과 같게
         when {
             foldTop != null -> Column(Modifier.fillMaxSize()) {
-                Column(Modifier.height(foldTop).padding(horizontal = pad).padding(top = 12.dp, bottom = 12.dp)) {
+                Column(Modifier.height(foldTop).padding(horizontal = pad).padding(bottom = 12.dp)) {
                     Header(ui, scale, act)
                     Row(Modifier.weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
                         Dial(ui, time, Modifier.fillMaxHeight())
@@ -119,32 +119,27 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
                 }
             }
-            w > h && w >= 560.dp -> Row(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 12.dp), Arrangement.spacedBy(20.dp)) {
-                val short = h < 480.dp
-                if (short) {
-                    Dial(ui, time, Modifier.fillMaxHeight().align(Alignment.CenterVertically))
-                    Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
-                        Header(ui, scale, act)
-                        CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
-                        if (ui.dual != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
-                        else { Hint(ui, scale, Modifier.align(Alignment.CenterHorizontally)); Controls(ui, act, Modifier.align(Alignment.CenterHorizontally), labels = false) }
+            w > h && w >= 560.dp && h < 480.dp -> Row(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 10.dp), Arrangement.spacedBy(20.dp)) {
+                // 눕힌 폰: 높이가 모자라 원이 왼쪽을 다 쓰고 제목 줄은 오른쪽 칸 위에
+                Dial(ui, time, Modifier.padding(top = 10.dp).fillMaxHeight().align(Alignment.CenterVertically))
+                Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+                    Header(ui, scale, act)
+                    CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
+                }
+            }
+            w > h && w >= 560.dp -> Column(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 12.dp)) {
+                Header(ui, scale, act)
+                Row(Modifier.weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
+                    Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                        Dial(ui, time, Modifier.size(min(w * .42f, h - 356.dp).coerceIn(200.dp, 460.dp)))
+                        Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
                     }
-                } else {
-                    Column(Modifier.weight(.46f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Title(ui, scale, act, Modifier.align(Alignment.Start))
-                        Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                            Dial(ui, time, Modifier.size(min(w * .42f, h - 330.dp).coerceIn(200.dp, 440.dp)))
-                            Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
-                        }
-                    }
-                    Column(Modifier.weight(.54f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
-                        ScaleChip(scale, act.openScale, Modifier.align(Alignment.End))
-                        CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
-                    }
+                    CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.weight(.54f).fillMaxHeight())
                 }
             }
             // 화면 분할처럼 아주 낮은 창: 원과 버튼을 나란히
-            h < 460.dp && w >= 340.dp -> Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+            h < 460.dp && w >= 340.dp -> Column(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
                 Header(ui, scale, act)
                 Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Dial(ui, time, Modifier.size(min(w - pad * 2 - 216.dp, h - 100.dp)))
@@ -154,18 +149,19 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
             }
             else -> {
                 // 작은 폰에서는 곡선 자리를 남기고 원을 줄임. 대기 중에는 자동 시작, 재는 중에는 그 자리까지 곡선이 씀
-                val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + (if (ui.guide != null) 36.dp else 16.dp) + if (ui.dual != null) 20.dp else 0.dp
+                val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + (if (ui.guide != null) 64.dp else 16.dp) + if (ui.dual != null) 20.dp else 0.dp
                 val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(180.dp, h - 400.dp - more)).coerceAtMost(460.dp)
-                val room = h - dial - more - if (ui.idle && ui.recipe == null) 304.dp else 244.dp
+                val names = h >= 600.dp // 낮은 폰은 버튼 이름을 빼고 곡선 자리를 남김
+                val room = h - dial - more - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
                 val fits = room >= if (ui.idle) 0.dp else 95.dp * den.fontScale
                 Column(
                     Modifier.fillMaxSize().then(if (fits) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                        .padding(horizontal = pad).padding(top = 12.dp, bottom = 12.dp),
+                        .padding(horizontal = pad).padding(bottom = 12.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
                 ) {
                     Header(ui, scale, act)
                     Dial(ui, time, Modifier.size(dial))
-                    Hint(ui, scale); Controls(ui, act)
+                    Hint(ui, scale); Controls(ui, act, labels = names)
                     if (ui.idle) AutoRow(ui, act)
                     if (!ui.idle || room >= 120.dp * den.fontScale) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(180.dp)))
                 }
@@ -174,27 +170,19 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
     }
 }
 
-/** 이름과 '저울 · 기록' 갈래. 재는 중에는 갈래를 숨김 */
+/** 저울 탭 제목 줄: 이름과 '저울 · 기록' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
-fun ScaleTabs(history: Boolean, count: Int, onPick: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+fun ScaleBar(history: Boolean, count: Int, onPick: ((Boolean) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
     // 글자를 크게 쓰면 갈래와 저울 칩에 자리를 내줌
-    if (onPick == null || LocalDensity.current.fontScale < 1.25f) Text("POUR", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = pour.txt, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 6.dp))
-    if (onPick != null) listOf(false to "저울", true to if (count > 0) "기록 $count" else "기록").forEach { (k, t) ->
-        val on = k == history
-        Text(
-            t, Modifier.clip(RoundedCornerShape(8.dp)).selectable(on, role = Role.Tab) { onPick(k) }.heightIn(min = 40.dp).wrapContentHeight().padding(horizontal = 6.dp),
-            color = if (on) pour.acc else pour.sub, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
-        )
-    }
-}
-@Composable
-private fun Name(ui: ScaleUi, act: ScaleActions, modifier: Modifier = Modifier) = ScaleTabs(false, act.count, if (ui.running) null else { h -> if (h) act.history() }, modifier)
+    if (onPick == null || LocalDensity.current.fontScale < 1.25f) "POUR" else null,
+    { if (onPick != null) SubTabs(listOf(false to "저울", true to if (count > 0) "기록 $count" else "기록"), history, onPick) }, start,
+) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 
 /** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기 */
 @Composable
 private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     Row(
-        Modifier.weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 36.dp),
+        Modifier.weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 40.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
         Text(
@@ -204,18 +192,15 @@ private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(
         if (!ui.running) Glyph(Ico.down, null, 18.dp, pour.sub)
     }
     if (!ui.running && scale.link == Link.ON && scale.mug?.link != Link.ON) {
-        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = act.cup).heightIn(min = 36.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = act.cup).heightIn(min = 40.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
             Glyph(Ico.plus, null, 16.dp, pour.sub); Text(if (scale.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
         }
     }
 }
 
 @Composable
-private fun Title(ui: ScaleUi, scale: ScaleState, act: ScaleActions, modifier: Modifier = Modifier) = Column(modifier) { Name(ui, act); RecipeLine(ui, scale, act) }
-
-@Composable
 private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Name(ui, act); Box(Modifier.weight(1f), Alignment.CenterEnd) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) } }
+    ScaleBar(false, act.count, if (ui.running) null else { h -> if (h) act.history() }, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) }
     RecipeLine(ui, scale, act)
 }
 
@@ -262,15 +247,20 @@ fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
     }
     val g = ui.guide?.takeIf { s.link == Link.ON }
     val col = if (near) pour.green else when (g?.tone) { null, Tone.PLAIN -> pour.t2; Tone.GO, Tone.AMBER -> pour.acc; Tone.GOOD -> pour.green; Tone.WARN -> pour.red }
+    // 원 바로 아래 크게: 지금 할 일의 양. 그 밑에 할 일, 그다음 (저울이 하나든 둘이든 같은 자리)
+    val todo = g?.let { if (it.phase == Phase.DRAW || ui.dual != null && (it.phase == Phase.PREP || it.phase == Phase.BYPASS)) it.duo else it.sub }
+    val small = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (todo != null) Text(todo.ifBlank { " " }, color = if (g.over) pour.red else pour.acc, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
         Crossfade(t, Modifier.heightIn(min = 22.dp), label = "hint") {
             Text(it, color = if (ui.signalLost) pour.red else col, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
-        // 저울이 둘이면 원 안에 글자가 없어서 지금 목표를 여기에
-        if (g != null && ui.dual != null && g.duo.isNotEmpty()) Text(g.duo, color = if (g.over) pour.red else pour.acc, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
-        else if (g != null && ui.running) Text(g.next.ifEmpty { " " }, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
+        if (g != null && ui.running) Text(g.next.ifEmpty { " " }, color = pour.sub, style = small, textAlign = TextAlign.Center)
         val est = LocalEst.current
-        ui.dual?.now?.let { c -> est(c)?.let { Text(nowText(c, it), color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center) } }
+        ui.dual?.let { u ->
+            val line = listOfNotNull(u.inside?.let { "드리퍼 안의 물 ${shown(it)}g" }, u.now?.let { n -> est(n)?.let { nowText(n, it) } }).joinToString(" · ")
+            if (ui.running || line.isNotEmpty()) Text(line.ifEmpty { " " }, color = pour.sub, style = small, textAlign = TextAlign.Center)
+        }
     }
 }
 

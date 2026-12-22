@@ -31,10 +31,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.keendult.pour.test.ScaleUi
@@ -44,6 +47,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val N = 72
@@ -51,7 +55,7 @@ private const val N = 72
 fun clock2(t: Double): String = t.toInt().coerceAtLeast(0).let { "%02d:%02d".format(it / 60, it % 60) }
 fun shown(w: Double): String = (if (abs(w) < 0.05) 0.0 else w).g()
 
-/** 원형 계기판: 바깥 점 72개(1분에 한 바퀴), 안은 숫자만. 글자는 원 크기에 맞춰 커지고 폰 글자 크기 설정에 깨지지 않음 */
+/** 원형 계기판: 바깥 점 72개(1분에 한 바퀴), 안은 숫자와 이름. 글자는 원 크기에 맞춰 커지고 폰 글자 크기 설정에 깨지지 않음 */
 @Composable
 fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     val c = pour
@@ -92,44 +96,52 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         val dual = ui.dual
-        if (dual != null) DualFace(ui, dual, d, ink) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (guide != null) DialText(guide.lab, d * .05f, c.dialText2, FontWeight.SemiBold)
-            DialText(if (ui.count > 0) "${ui.count}" else shown(ui.weight), d * .205f, if (ui.count > 0) c.acc else c.dialText.copy(alpha = ink), FontWeight.SemiBold)
-            DialText(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d * .044f, c.dialText2)
-            if (guide != null) DialText(guide.sub.ifEmpty { " " }, d * .062f, if (guide.over) c.red else c.acc, FontWeight.SemiBold)
-            Spacer(Modifier.height(d * if (guide != null) .015f else .045f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d * .05f)) {
-                Column(Modifier.size(d * .25f, d * .15f), Arrangement.Center, Alignment.CenterHorizontally) {
-                    DialText(clock2(ui.seconds), d * .085f, c.dialText.copy(alpha = ink))
-                    DialText("시간", d * .042f, c.dialText2)
-                }
-                Box(Modifier.size(1.dp, d * .09f).background(c.dialLine))
-                Column(Modifier.size(d * .25f, d * .15f), Arrangement.Center, Alignment.CenterHorizontally) {
-                    DialText(max(0.0, ui.flow).g(), d * .085f, c.water.copy(alpha = ink))
-                    DialText("유량(g/s)", d * .042f, c.dialText2)
-                }
+        val num = c.dialText.copy(alpha = ink)
+        if (dual != null) {
+            // 시간 · 컵 저울(노랑) · 드리퍼 저울(파랑). 유량은 왼쪽 칸, 무게는 오른쪽 칸에 소수점 줄을 맞춤
+            if (ui.count > 0) Spot("${ui.count}", d, .5f, .335f, .1f, c.acc, FontWeight.SemiBold) else Spot(clock2(ui.seconds), d, .5f, .335f, .1f, num, FontWeight.SemiBold)
+            DUAL_ROWS.forEachIndexed { i, y ->
+                val col = (if (i == 0) c.amber else c.water).copy(alpha = ink)
+                Spot(max(0.0, if (i == 0) dual.flow else ui.flow).g(), d, DUAL_FLOW, y, .1f, col, FontWeight.SemiBold, Side.RIGHT)
+                Spot(shown(if (i == 0) dual.cup else ui.weight), d, DUAL_WEIGHT, y, .13f, col, FontWeight.SemiBold, Side.RIGHT)
+                Spot("유량(g/s)", d, DUAL_FLOW, y + .052f, .042f, c.dialText2, side = Side.RIGHT)
+                Spot(if (i == 0) "커피액(g)" else if (guide?.unit == "더한 물(g)") guide.unit else "부은 물(g)", d, DUAL_WEIGHT, y + .052f, .042f, c.dialText2, side = Side.RIGHT)
             }
+            Rule(d, .19f, .565f, .81f, .565f)
+        } else {
+            if (guide != null) Spot(guide.lab, d, .5f, .275f, .05f, c.dialText2, FontWeight.SemiBold)
+            Spot(if (ui.count > 0) "${ui.count}" else shown(ui.weight), d, .5f, .475f, .215f, if (ui.count > 0) c.acc else num, FontWeight.SemiBold)
+            Spot(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d, .5f, .54f, .046f, c.dialText2)
+            Spot(clock2(ui.seconds), d, .315f, .69f, .105f, num, FontWeight.SemiBold)
+            Spot("시간", d, .315f, .75f, .044f, c.dialText2)
+            Rule(d, .5f, .61f, .5f, .755f)
+            Spot(max(0.0, ui.flow).g(), d, .68f, .69f, .105f, num, FontWeight.SemiBold)
+            Spot("유량(g/s)", d, .68f, .75f, .044f, c.dialText2)
         }
     }
 }
 
-/** 저울이 둘일 때: 숫자만 (DESIGN.md). 위에서부터 시간 · 컵 유량과 커피액(노랑) · 드리퍼 안의 물 · 붓는 유량과 부은 물 */
+// 원 안 자리는 모두 원 지름에 대한 비율. 원이 커지거나 작아지면 글자·간격이 통째로 같이 커짐 (DESIGN.md 앱 화면 규칙)
+private val DUAL_ROWS = listOf(.475f, .68f)
+private const val DUAL_FLOW = .37f
+private const val DUAL_WEIGHT = .81f
+
+private enum class Side { CENTER, RIGHT }
+
+/** 글자 하나를 원 안 (x, y)에. [x]는 글자 가운데 또는 오른쪽 끝, [y]는 글자 밑줄, [size]는 글자 크기. 모두 지름 [d]의 비율 */
 @Composable
-private fun DualFace(ui: ScaleUi, u: com.keendult.pour.test.DualUi, d: Dp, ink: Float) {
-    val c = pour
-    @Composable fun line(small: String, sc: Color, big: String, bc: Color) = Row(Modifier.fillMaxWidth(.66f), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(.36f), Alignment.CenterStart) { DialText(small, d * .07f, sc.copy(alpha = ink)) }
-        Box(Modifier.weight(.64f), Alignment.CenterEnd) { DialText(big, d * .125f, bc.copy(alpha = ink), FontWeight.SemiBold) }
-    }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        DialText(if (ui.count > 0) "${ui.count}" else clock2(ui.seconds), d * .085f, if (ui.count > 0) c.acc else c.dialText.copy(alpha = ink))
-        Spacer(Modifier.height(d * .03f))
-        line(max(0.0, u.flow).g(), c.flow, shown(u.cup), c.amber)
-        Box(Modifier.height(d * .13f), Alignment.Center) { DialText(u.inside?.let { shown(it) } ?: " ", d * .085f, c.dialText2) }
-        line(max(0.0, ui.flow).g(), c.water, shown(ui.weight), c.dialText)
-        Spacer(Modifier.height(d * .07f))
-    }
-}
+private fun Spot(s: String, d: Dp, x: Float, y: Float, size: Float, color: Color, w: FontWeight = FontWeight.Medium, side: Side = Side.CENTER) = Box(
+    Modifier.fillMaxSize().layout { m, c ->
+        val t = m.measure(Constraints())
+        layout(c.maxWidth, c.maxHeight) {
+            val left = x * c.maxWidth - if (side == Side.RIGHT) t.width.toFloat() else t.width / 2f
+            t.place(left.roundToInt(), (y * c.maxHeight - t[FirstBaseline]).roundToInt())
+        }
+    },
+) { DialText(s, d * size, color, w) }
+
+@Composable
+private fun Rule(d: Dp, x0: Float, y0: Float, x1: Float, y1: Float) { val col = pour.dialLine; Canvas(Modifier.size(d)) { drawLine(col, Offset(x0 * size.width, y0 * size.height), Offset(x1 * size.width, y1 * size.height), size.width / 300f) } }
 
 /** 숫자 하나만 크게 보여 주는 원 (준비·소분) */
 @Composable

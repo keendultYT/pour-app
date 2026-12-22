@@ -44,6 +44,8 @@ import com.keendult.pour.test.ui.WaterDetail
 import com.keendult.pour.test.ui.WaterFormPanel
 import com.keendult.pour.test.ui.WaterList
 import com.keendult.pour.test.ui.WaterPickPanel
+import com.keendult.pour.test.ui.SubTabs
+import com.keendult.pour.test.ui.TopBar
 import com.keendult.pour.test.ui.pour
 import kotlinx.serialization.Serializable
 
@@ -73,10 +75,7 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
         entryProvider = entryProvider {
             entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("고르면 여기에 자세히 나와요") })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                        Text("원두/물", color = pour.txt, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                        ChipRow(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part, { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) }, Modifier.weight(1f))
-                    }
+                    TopBar("원두/물", { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } })
                     if (ready) when (vm.part) {
                         0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
                         1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }

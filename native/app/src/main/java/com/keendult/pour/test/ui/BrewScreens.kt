@@ -322,7 +322,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                         }
                     } else {
                         Column(Modifier.weight(.46f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                            Dial(ui, time, Modifier.size(min(w * .42f, h - 230.dp).coerceIn(200.dp, 440.dp))); Hint(ui, scale); PourControls(ui, act)
+                            Dial(ui, time, Modifier.size(min(w * .42f, h - 256.dp).coerceIn(200.dp, 440.dp))); Hint(ui, scale); PourControls(ui, act)
                         }
                         Column(Modifier.weight(.54f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
                             head()
@@ -340,7 +340,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
             }
             else -> {
                 val big = 90.dp * (den.fontScale - 1).coerceAtLeast(0f)
-                val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(170.dp, h - 440.dp - big)).coerceAtMost(460.dp)
+                val dial = min(min(w - pad * 2 - 24.dp, h * .4f), maxOf(170.dp, h - 466.dp - big)).coerceAtMost(460.dp)
                 Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                     head(); Dial(ui, time, Modifier.size(dial)); Hint(ui, scale); PourControls(ui, act, h > 600.dp && den.fontScale < 1.4f)
                     if (h > 820.dp && w >= 600.dp) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) } else swap(Modifier.fillMaxWidth().weight(1f))

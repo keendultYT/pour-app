@@ -64,7 +64,7 @@ import com.keendult.pour.test.ui.CupActs
 import com.keendult.pour.test.ui.CupCheck
 import com.keendult.pour.test.ui.LocalEst
 import com.keendult.pour.test.ui.PickMore
-import com.keendult.pour.test.ui.ScaleTabs
+import com.keendult.pour.test.ui.ScaleBar
 import com.keendult.pour.test.ui.RecordActs
 import com.keendult.pour.test.ui.Empty
 import com.keendult.pour.test.ui.Glyph
@@ -164,7 +164,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         Shell(tab, { tab = it }) {
             when (tab) { 0 -> if (history && vm.ui.idle) Column(Modifier.fillMaxSize()) {
                 androidx.activity.compose.BackHandler { history = false }
-                ScaleTabs(true, scaleOnes.size, { history = it }, Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp))
+                ScaleBar(true, scaleOnes.size, { history = it })
                 RecordsTab(scaleOnes, {}, null, {}, ::bean, ::water, acts, true) { vm.delete(it) }
             } else ScaleScreen(
                 vm.ui, scale, vm::time,

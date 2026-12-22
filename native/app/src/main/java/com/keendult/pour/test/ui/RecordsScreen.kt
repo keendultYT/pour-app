@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -68,10 +69,7 @@ fun day(ms: Long): String = SimpleDateFormat("M월 d일 (E) a h:mm", Locale.KORE
 
 @Composable
 fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier, /** 저울 화면 안의 기록: 제목 대신 갈래가 위에 있음 */ inScale: Boolean = false) = Column(modifier.fillMaxSize().background(pour.bg)) {
-    if (!inScale) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text("기록", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = pour.txt)
-        LineButton("백업", onBackup)
-    }
+    if (!inScale) TopBar("기록") { Spacer(Modifier.weight(1f)); LineButton("백업", onBackup) }
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
             Text(if (inScale) "아직 저울 화면에서 내린 기록이 없어요.\n재고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요." else "아직 기록이 없어요.\n저울 화면에서 내리고 저장하면 여기에 모여요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)

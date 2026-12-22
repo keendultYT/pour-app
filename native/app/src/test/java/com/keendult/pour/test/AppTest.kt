@@ -22,6 +22,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,6 +42,14 @@ class AppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private fun pass(sec: Int) = repeat(sec * 10) { ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
     private fun vm() = ViewModelProvider(rule.activity)[ScaleViewModel::class.java]
+
+    /** 어느 탭을 눌러도 제목이 같은 자리 (DESIGN.md 앱 화면 규칙 1) */
+    @Test fun titleStaysPut() {
+        rule.mainClock.autoAdvance = false; pass(2)
+        fun at() = rule.onNodeWithTag("title").fetchSemanticsNode().boundsInWindow.let { listOf(it.left, it.top, it.bottom) }
+        val a = at(); rule.onAllNodesWithText("기록").onFirst().performClick(); pass(1); assertEquals("저울 > 기록", a, at())
+        listOf("레시피북", "원두/물", "기록").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
+    }
 
     @Test fun brewSurvivesFoldAndIsSaved() {
         rule.mainClock.autoAdvance = false

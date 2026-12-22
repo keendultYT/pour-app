@@ -32,6 +32,11 @@ import com.keendult.pour.test.ui.ResultPanel
 import com.keendult.pour.test.ui.ScaleActions
 import com.keendult.pour.test.ui.ScaleScreen
 import com.keendult.pour.test.ui.pour
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,6 +82,7 @@ class RecipeShotTest {
     private val waiting: (Brew) -> Boolean = { it.phase == Phase.WAIT && it.time() > 25 && it.guide(true).hint.startsWith("기다") }
 
     @Test fun prep() = brew(lance) { it.dosed && it.weight > 14.9 }.let { shot("b_prep", "w412dp-h892dp-port") { scale(it) } }
+    @Test fun pourSmall() = brew(lance, pouring).let { shot("b_pour_small", "w360dp-h640dp-port") { scale(it) } }
     @Test fun ready() = brew(lance) { it.phase == Phase.READY }.let { shot("b_ready", "w412dp-h892dp-port", dark = false) { scale(it) } }
     @Test fun pour1() = brew(lance, pouring).let { shot("b_pour", "w412dp-h892dp-port") { scale(it) } }
     @Test fun wait1() = brew(lance, waiting).let { shot("b_wait_small", "w360dp-h640dp-port", dark = false) { scale(it) } }
@@ -176,4 +182,24 @@ class RecipeShotTest {
     @Test fun noScale() = shot("d_noscale", "w360dp-h640dp-port") { Shell(0, {}) { ScaleScreen(ScaleUi(), ScaleState(), { 0.0 }, ScaleActions(noScale = {})) } }
     @Test fun oneScale() = shot("d_one", "w345dp-h840dp-port", 1.3f) { Shell(0, {}) { ScaleScreen(ScaleUi(true, 15.2, recipe = null), on, { 0.0 }, ScaleActions(count = 128)) } }
     @Test fun pickDual() = vm { sheet = RecipeSheet.Pick }.let { v -> val rs = listOf(done(lance).toRecord(1_766_400_000_000, null)); shot("d_pick", "w412dp-h892dp-port") { RecipePanels(v, PickMore(rs, true)) {} } }
+
+    /** 원 크기가 달라도 원 안 글자 자리와 크기의 비율이 그대로 (DESIGN.md 앱 화면 규칙) */
+    @Test fun dialKeepsRatio() {
+        val u = duo(lance, 180.0 to 180.0, late); val one = brew(lance, pouring)
+        RuntimeEnvironment.setQualifiers("w900dp-h1300dp-port-xhdpi"); rule.mainClock.autoAdvance = false
+        val size = androidx.compose.runtime.mutableStateOf(180); val ui = androidx.compose.runtime.mutableStateOf(u)
+        rule.setContent { PourTheme(true) { com.keendult.pour.test.ui.Dial(ui.value, { ui.value.seconds }, Modifier.testTag("dial").then(Modifier.size(size.value.dp))) } }
+        fun pic(x: ScaleUi, d: Int): android.graphics.Bitmap {
+            ui.value = x; size.value = d; rule.mainClock.advanceTimeBy(3000)
+            val v = rule.onRoot().captureToImage().asAndroidBitmap(); val n = d * 2
+            return android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createBitmap(v.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 0, 0, n, n), 90, 90, true)
+        }
+        /** 밝은 글자가 있는 가로·세로 끝 (90칸 기준) */
+        fun box(b: android.graphics.Bitmap): List<Int> {
+            val xs = ArrayList<Int>(); val ys = ArrayList<Int>()
+            for (y in 14..76) for (x in 14..76) if (kotlin.math.hypot(x - 45.0, y - 45.0) < 34 && android.graphics.Color.luminance(b.getPixel(x, y)) > .12f) { xs += x; ys += y }
+            return listOf(xs.min(), xs.max(), ys.min(), ys.max())
+        }
+        for (x in listOf(u, one)) { val a = box(pic(x, 180)); for (d in listOf(300, 440)) box(pic(x, d)).zip(a).forEach { (p, q) -> org.junit.Assert.assertTrue("$d: $p $q", kotlin.math.abs(p - q) <= 1) } }
+    }
 }
