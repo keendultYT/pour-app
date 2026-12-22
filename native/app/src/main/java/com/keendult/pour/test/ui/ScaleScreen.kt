@@ -82,7 +82,7 @@ import com.keendult.pour.test.scale.ScaleState
 class ScaleActions(
     val startStop: () -> Unit = {}, val tare: () -> Unit = {}, val reset: () -> Unit = {},
     val auto: (Boolean) -> Unit = {}, val openScale: () -> Unit = {}, val recipe: () -> Unit = {},
-    /** 이 화면의 기록 보기. [count] = 기록 수 */ val history: () -> Unit = {}, val count: Int = 0, /** 컵 저울 고르기 */ val cup: () -> Unit = {},
+    /** 이 화면의 기록 보기. [count] = 기록 수 */ val part: (Int) -> Unit = {}, val count: Int = 0, /** 컵 저울 고르기 */ val cup: () -> Unit = {},
     /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null,
 )
 
@@ -168,12 +168,12 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
     }
 }
 
-/** 저울 탭 제목 줄: 이름과 '저울 · 기록' 갈래. 재는 중에는 갈래를 숨김 */
+/** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 연습' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
-fun ScaleBar(history: Boolean, count: Int, onPick: ((Boolean) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
+fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
     // 글자를 크게 쓰면 갈래와 저울 칩에 자리를 내줌
     if (onPick == null || LocalDensity.current.fontScale < 1.25f) "POUR" else null,
-    { if (onPick != null) SubTabs(listOf(false to "저울", true to if (count > 0) "기록 $count" else "기록"), history, onPick) }, start,
+    { if (onPick != null) SubTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습"), at, onPick) }, start,
 ) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 
 /** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기 */
@@ -198,7 +198,7 @@ private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(
 
 @Composable
 private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(Modifier.fillMaxWidth()) {
-    ScaleBar(false, act.count, if (ui.running) null else { h -> if (h) act.history() }, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) }
+    ScaleBar(0, act.count, if (ui.running) null else act.part, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) }
     RecipeLine(ui, scale, act)
 }
 

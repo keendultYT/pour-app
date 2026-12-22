@@ -20,8 +20,8 @@ android {
         applicationId = "com.keendult.pour.test"
         minSdk = 29
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.16"
+        versionCode = 17
+        versionName = "0.17"
     }
     buildFeatures { compose = true }
     signingConfigs {
@@ -40,7 +40,7 @@ android {
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 3 } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.maxParallelForks = 3; it.systemProperty("sun.net.http.allowRestrictedHeaders", "true") } } }
 }
 
 dependencies {

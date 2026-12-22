@@ -44,9 +44,15 @@ import com.keendult.pour.test.scale.smooth
 import kotlin.math.ceil
 import kotlin.math.max
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.ui.input.pointer.pointerInput
+
 /** 무게(파랑)·유량(청록) 곡선. 축이 바뀔 때 뚝 끊기지 않고 부드럽게 늘어남 */
 @Composable
-fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null) {
+fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, /** 짚은 시각과, 끌 때 부를 것 */ at: Double? = null, onAt: ((Double) -> Unit)? = null) {
     val c = pour
     val s = remember(samples) { smooth(samples) }
     val f = remember(samples) { flows(s) }
@@ -68,7 +74,11 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
 
     Box(modifier, contentAlignment = Alignment.Center) {
         if (s.size < 2 && recipe == null && ghost == null) { Text(empty, color = c.sub, style = MaterialTheme.typography.bodySmall); return@Box }
-        Canvas(Modifier.fillMaxSize()) {
+        val touch = if (onAt == null) Modifier else Modifier.pointerInput(tTo) {
+            fun go(px: Float) { val l = 34.dp.toPx(); onAt(((px - l) / (size.width - l - 26.dp.toPx()) * tTo).toDouble().coerceIn(0.0, last)) }
+            awaitEachGesture { val d = awaitFirstDown(); go(d.position.x); val m = awaitHorizontalTouchSlopOrCancellation(d.id) { x, _ -> x.consume(); go(x.position.x) }; if (m != null) horizontalDrag(m.id) { go(it.position.x); it.consume() } }
+        }
+        Canvas(Modifier.fillMaxSize().then(touch)) {
             val l = 34.dp.toPx(); val r = 26.dp.toPx(); val top = 8.dp.toPx(); val b = 20.dp.toPx()
             val pw = size.width - l - r; val ph = size.height - top - b
             if (pw <= 0 || ph <= 0) return@Canvas
@@ -115,6 +125,7 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
                 drawPath(Path().apply { s.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), v(i)) else lineTo(x(p.t), v(i)) } }, col, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             line(c.flow, 1.5.dp.toPx()) { yf(f[it]) }
             line(c.water, 2.4.dp.toPx()) { y(s[it].w) }
+            if (at != null) { drawLine(c.txt, Offset(x(at), top), Offset(x(at), top + ph), 1.dp.toPx()); drawCircle(c.txt, 4.5.dp.toPx(), Offset(x(at), y(weightAt(s, at)))) }
         }
     }
 }

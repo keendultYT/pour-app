@@ -212,7 +212,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     private fun save(b: Brew) {
         val f = b.finished ?: return; val p = prep ?: return; val s = setup
         val dose = b.recipe.dose
-        var r = f.toRecord(System.currentTimeMillis(), dose, book = true)
+        var r = f.toRecord(System.currentTimeMillis(), dose, book = true).tried(pour.scale.state.value.demo)
         r = r.with {
             put("serverW", p.serverW ?: org.json.JSONObject.NULL); put("dripperW", p.dripperW ?: org.json.JSONObject.NULL)
             p.bean?.let { put("bean", it) }

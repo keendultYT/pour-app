@@ -144,7 +144,7 @@ private fun Rule(d: Dp, x0: Float, y0: Float, x1: Float, y1: Float) { val col = 
 
 /** 숫자 하나만 크게 보여 주는 원 (준비·소분) */
 @Composable
-fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier, /** 아래에 나란히 놓을 둘 (값, 이름) */ two: List<Pair<String, String>> = emptyList(), /** 읽어 줄 말 */ says: String? = null) {
+fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier, /** 아래에 나란히 놓을 둘 (값, 이름) */ two: List<Pair<String, String>> = emptyList(), /** 읽어 줄 말 */ says: String? = null, /** 목표 칸 (0~1). 있으면 점을 채우지 않고 이 칸만 주황 */ band: ClosedFloatingPointRange<Double>? = null) {
     val c = pour
     BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { testTag = "dial"; contentDescription = says ?: listOf(top, "${big}그램", under).filter { it.isNotEmpty() }.joinToString(", ") }, Alignment.Center) {
         val d = maxWidth
@@ -152,8 +152,8 @@ fun NumberDial(top: String, big: String, unit: String, under: String, turn: Doub
             val k = size.width / 300f; val lit = floor(turn * N).toInt()
             fun at(a: Double) = center + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat())
             drawCircle(c.ring, 149 * k)
-            for (i in 0 until N) drawCircle(if (i < lit) c.dotOn else c.dotOff, (if (i % 6 == 0) 2.6f else 1.7f) * k, at(i.toDouble() / N * 2 * PI - PI / 2))
-            if (turn > .003) drawCircle(c.acc, 6.5f * k, at(turn * 2 * PI - PI / 2))
+            for (i in 0 until N) drawCircle(if (band != null && i.toDouble() / N in band) c.acc else if (band == null && i < lit) c.dotOn else c.dotOff, (if (band != null && i.toDouble() / N in band) 3.4f else if (i % 6 == 0) 2.6f else 1.7f) * k, at(i.toDouble() / N * 2 * PI - PI / 2))
+            if (turn > .003) drawCircle(if (band != null) c.dotOn else c.acc, 6.5f * k, at(turn * 2 * PI - PI / 2))
             drawCircle(c.disc, 122 * k); drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         if (two.size == 2) {

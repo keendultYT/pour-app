@@ -213,7 +213,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 레시피로 내린 것은 바로 저장 (웹과 같음) */
     private fun keep(b: Brew) {
-        val r = b.finished!!.toRecord(System.currentTimeMillis(), null); result = r.id
+        val r = b.finished!!.toRecord(System.currentTimeMillis(), null).tried(scale.state.value.demo); result = r.id
         viewModelScope.launch { records.add(r); PourWidget().updateAll(getApplication()) }
     }
     /** 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
@@ -232,7 +232,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         if (dose != null) { lastDose = dose; prefs.edit { putFloat("dose", dose.toFloat()) } }
         clearDone()
         var r = f.toRecord(System.currentTimeMillis(), dose ?: useRecipe?.dose)
-        useRecipe?.let { r = r.attach(it) }
+        useRecipe?.let { r = r.attach(it) }; if (r.more.isNotEmpty()) r = r.tried(scale.state.value.demo)
         useBean?.let { (id, no) -> shelf.bean(id)?.let { b -> r = r.withBean(b, shelf.take(id, no, dose)) } }
         shelf.water(useWater)?.let { r = r.withWater(it, shelf.waters.value) }
         useBean = null; useWater = null; useRecipe = null

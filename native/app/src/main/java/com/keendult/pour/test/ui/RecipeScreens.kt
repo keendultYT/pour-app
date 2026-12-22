@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,22 +48,23 @@ private val TAGS = listOf("" to "전체", "nocomp" to "대회 빼고", "공식" 
 
 /** 레시피북 제목 줄. 좁거나 글자를 크게 쓰면 개수와 제목부터 줄여 아이콘 자리를 지킴 */
 @Composable
-fun BookBar(history: Boolean, count: Int, onPick: (Boolean) -> Unit, end: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) {
+fun BookBar(at: Int, count: Int, onPick: (Int) -> Unit, end: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) {
     val k = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    androidx.compose.foundation.layout.BoxWithConstraints { val w = maxWidth / k; TopBar(if (w >= 350.dp) "레시피북" else null, { SubTabs(listOf(false to "레시피", true to if (count > 0 && w >= 400.dp) "기록 $count" else "기록"), history, onPick) }, endPad = 4.dp, end = end) }
+    androidx.compose.foundation.layout.BoxWithConstraints { val w = maxWidth / k; TopBar(if (w >= 350.dp) "레시피북" else null, { SubTabs(listOf(0 to "레시피", 1 to if (count > 0 && w >= 400.dp) "기록 $count" else "기록", 2 to "커뮤니티"), at, onPick) }, endPad = 4.dp, end = end) }
 }
 
 @Composable
-fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onHistory: () -> Unit = {}, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
-    BookBar(false, count, { if (it) onHistory() }) {
+fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int) -> Unit = {}, /** 이번 주 챌린지 레시피 이름과 남은 날 */ challenge: Pair<String, String>? = null, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
+    BookBar(0, count, { if (it != 0) onPart(it) }) {
         Spacer(Modifier.weight(1f))
-        IconButton(vm::spin) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
-        IconButton({ vm.search = if (vm.search == null) "" else null }) { Glyph(if (vm.search == null) Ico.search else Ico.close, if (vm.search == null) "찾기" else "찾기 닫기", tint = pour.t2) }
         IconButton({ vm.sheet = RecipeSheet.Form(null, false) }) { Glyph(Ico.plus, "레시피 추가", tint = pour.t2) }
     }
     vm.search?.let { Field("", it, { v -> vm.search = v }, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "레시피 · 드리퍼 · 사람 이름 찾기") }
     val searching = !vm.search.isNullOrBlank()
-    if (!searching) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+        IconChip(if (vm.search == null) Ico.search else Ico.close, if (vm.search == null) "찾기" else "찾기 닫기") { vm.search = if (vm.search == null) "" else null }
+        if (searching) return@Row
+        IconChip(Ico.shuffle, "오늘의 레시피 뽑기", vm::spin)
         PickChip("드리퍼", vm.drip, { vm.sheet = RecipeSheet.Drippers }) { vm.drip = null }
         PickChip("원두 g", vm.dose?.let { "원두 ${it.n()}g" }, { vm.sheet = RecipeSheet.Dose }) { vm.dose = null }
         if (vm.book.fav.isNotEmpty()) Chip("즐겨찾기 ${vm.book.shown.count { it.key in vm.book.fav }}", vm.favOnly, { vm.favOnly = !vm.favOnly })
@@ -72,6 +75,8 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onHistory: ()
     val groups = if (searching || vm.favOnly) listOf(list) else vm.book.grouped(list)
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (list.isEmpty()) item { Text(if (searching) "찾는 레시피가 없어요" else "이 조건의 레시피가 없어요", Modifier.fillMaxWidth().padding(40.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+        val hot = challenge?.takeIf { !searching && !vm.favOnly && vm.drip == null && vm.tag.isEmpty() }?.let { (n, d) -> vm.book.all.find { it.name == n }?.to(d) }
+        if (hot != null) item(key = "challenge") { RecipeCard(hot.first, vm.dose, hot.first.key in vm.book.fav, hot.first.id == open, { vm.fav(hot.first) }, Modifier.animateItem(), hot.second) { onOpen(hot.first) } }
         groups.forEachIndexed { i, l ->
             if (i > 0) item { HorizontalDivider(Modifier.padding(vertical = 4.dp), color = pour.line) }
             items(l, key = { it.key }) { r -> RecipeCard(r, vm.dose, r.key in vm.book.fav, r.id == open, { vm.fav(r) }, Modifier.animateItem()) { onOpen(r) } }
@@ -83,6 +88,12 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onHistory: ()
             }
         }
     }
+}
+
+/** 거르기 줄 맨 앞의 둥근 단추 */
+@Composable
+private fun IconChip(v: androidx.compose.ui.graphics.vector.ImageVector, name: String, onClick: () -> Unit) = Surface(onClick, shape = androidx.compose.foundation.shape.CircleShape, color = pour.card, contentColor = pour.t2, border = BorderStroke(1.dp, pour.line)) {
+    Box(Modifier.size(38.dp), Alignment.Center) { Glyph(v, name, 20.dp) }
 }
 
 /** 고르기 전에는 '드리퍼 ▾', 고른 뒤에는 값과 ✕ */
@@ -98,12 +109,13 @@ private fun PickChip(name: String, value: String?, onPick: () -> Unit, onClear: 
 }
 
 @Composable
-private fun RecipeCard(r0: Recipe, vd: Double?, fav: Boolean, on: Boolean, onFav: () -> Unit, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun RecipeCard(r0: Recipe, vd: Double?, fav: Boolean, on: Boolean, onFav: () -> Unit, modifier: Modifier = Modifier, /** 이번 주 챌린지면 남은 날 */ left: String? = null, onClick: () -> Unit) {
     val r = if (vd != null && !r0.ratio) r0.of(vd) else r0
     Surface(
-        onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
+        onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (on || left != null) 1.5.dp else 1.dp, if (on || left != null) pour.acc else pour.line),
     ) {
         Column(Modifier.padding(start = 14.dp, bottom = 12.dp)) {
+            if (left != null) Row(Modifier.fillMaxWidth().padding(end = 14.dp, top = 12.dp), Arrangement.SpaceBetween) { Text("이번 주 챌린지", color = pour.acc, style = MaterialTheme.typography.labelLarge); Text(left, color = pour.acc, style = MaterialTheme.typography.labelLarge) }
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(top = 12.dp)) {
                     Text(r0.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)

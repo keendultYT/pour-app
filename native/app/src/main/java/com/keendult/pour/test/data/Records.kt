@@ -45,7 +45,7 @@ data class Record(
     val pours: List<Pair<Double?, Double>> get() = x.optJSONArray("steps")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
         .filter { it.optDouble("target", 0.0) > 0 }.map { (if (it.isNull("at") || it.optBoolean("free")) null else it.optDouble("at")) to it.optDouble("target") }
     /** 커뮤니티에 공유한 기록의 주소 */
-    val url get() = x.optJSONObject("shared")?.let { if (it.optString("id").isEmpty() || it.optString("week").isEmpty()) null else "https://pour.keendult.com/r/${it.optString("id")}" }
+    val url get() = shared?.url
     fun with(f: JSONObject.() -> Unit) = copy(more = base().apply(f).toString())
     private fun d(k: String) = if (x.isNull(k)) null else x.optDouble(k).takeIf { !it.isNaN() }
     val grinder get() = s("grinder")
@@ -81,6 +81,8 @@ data class Record(
     /** 따라 내린 기록의 이름과 비슷한 정도 */
     val follow: Pair<String, Int>? get() = x.optJSONObject("follow")?.let { it.optString("name") to it.optInt("score") }
     fun ghost() = if (samples.size < 3) null else com.keendult.pour.test.scale.Ghost(id, name, rid, seconds, water, com.keendult.pour.test.scale.monotone(com.keendult.pour.test.scale.smooth(samples)))
+    /** 체험 저울로 내렸으면 표시해 둠: 커뮤니티에 올리거나 실력에 넣지 않음 */
+    fun tried(demo: Boolean) = if (demo) with { put("demo", true) } else this
     /** 저장하기 전에 레시피를 붙임 (웹 scSave) */
     fun attach(r: Recipe) = with {
         put("rid", r.id); put("total", r.total); put("endMin", r.endMin ?: JSONObject.NULL); put("endMax", r.endMax ?: JSONObject.NULL); put("beansIn", r.beansIn)

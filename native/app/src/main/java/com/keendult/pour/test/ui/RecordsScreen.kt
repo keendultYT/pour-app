@@ -60,6 +60,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import com.keendult.pour.test.data.shared
+import com.keendult.pour.test.data.sharable
+
 fun amount(r: Record) = "${r.poured.g()}g" + (if (r.seconds > 0) " · ${clock(r.seconds)}" else "") + (if (r.fromBook) " · 책 보기" else "")
 
 fun day(ms: Long): String = SimpleDateFormat("M월 d일 (E) a h:mm", Locale.KOREAN).format(Date(ms))
@@ -99,7 +102,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
 /** 기록에서 고치고 이어 갈 것들. [change]가 없으면 보기만 */
 class RecordActs(
     val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
-    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "목록으로",
+    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "목록으로", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
 )
 
 /** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
@@ -135,6 +138,16 @@ fun RecordDetail(
                 if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(260.dp), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null)
                 if (r.ending.isNotEmpty()) Text(r.ending, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
                 r.follow?.let { (n, v) -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(v); Text("기록과 비슷한 정도 · $n", color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
+                if (acts.share != null && (r.shared != null || r.sharable)) {
+                    val done = r.shared
+                    Surface({ acts.share!!(r) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = if (done == null) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (done == null) pour.acc else pour.txt, border = BorderStroke(if (done == null) 1.5.dp else 1.dp, if (done == null) pour.acc else pour.line)) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                            Glyph(Ico.people, null, 22.dp)
+                            Text(if (done == null) "커뮤니티 기록 등록" else if (done.listed) "커뮤니티에 등록한 기록 보기" else "주소로 나눈 기록 보기", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Glyph(Ico.next, null, 18.dp)
+                        }
+                    }
+                }
                 if (set != null) Section("맛 방향") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (i in 1..5) IconButton({ set { it.taste("rating", if (r.rating == i) null else i) } }, Modifier.size(40.dp)) { Glyph(if (r.rating >= i) Ico.starOn else Ico.star, "평가 $i", 24.dp, if (r.rating >= i) pour.acc else pour.sub) }
@@ -179,7 +192,7 @@ fun RecordDetail(
         }
     }
     if (ask) AlertDialog(
-        { ask = false }, containerColor = pour.card, title = { Text("이 기록을 지울까요?") }, text = { Text("지우면 되돌릴 수 없어요." + if (r.uses.isNotEmpty()) " 이 추출에 쓴 원두는 남은 양에 다시 더해요." else "") },
+        { ask = false }, containerColor = pour.card, title = { Text("이 기록을 지울까요?") }, text = { Text("지우면 되돌릴 수 없어요." + (if (r.uses.isNotEmpty()) " 이 추출에 쓴 원두는 남은 양에 다시 더해요." else "") + if (r.shared != null) " 커뮤니티에 등록한 것은 그대로 남아 있어요." else "") },
         confirmButton = { TextButton({ ask = false; onDelete(r.id) }) { Text("지우기", color = pour.red) } },
         dismissButton = { TextButton({ ask = false }) { Text("취소", color = pour.t2) } },
     )
@@ -235,6 +248,6 @@ fun NoteDialog(f0: List<String>, m0: String, fl: Flavors?, onDone: (List<String>
 }
 
 @Composable
-fun Empty(s: String) = Box(Modifier.fillMaxSize().background(pour.bg).padding(24.dp), Alignment.Center) {
+fun Empty(s: String, modifier: Modifier = Modifier.fillMaxSize()) = Box(modifier.background(pour.bg).padding(24.dp), Alignment.Center) {
     Text(s, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
 }

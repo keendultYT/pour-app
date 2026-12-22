@@ -56,7 +56,16 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.scale.Link
+import com.keendult.pour.test.data.shared
 import com.keendult.pour.test.ui.BackupPanel
+import com.keendult.pour.test.ui.CmActs
+import com.keendult.pour.test.ui.CommunityPanels
+import com.keendult.pour.test.ui.CommunityScreens
+import com.keendult.pour.test.ui.CommunityTab
+import com.keendult.pour.test.ui.MillOthers
+import com.keendult.pour.test.ui.PracticePanels
+import com.keendult.pour.test.ui.PracticeScreens
+import com.keendult.pour.test.ui.PracticeTab
 import com.keendult.pour.test.ui.BookBar
 import com.keendult.pour.test.ui.BookScreen
 import com.keendult.pour.test.ui.GrindActs
@@ -91,6 +100,7 @@ import com.keendult.pour.test.ui.ScaleActions
 import com.keendult.pour.test.ui.ScalePanel
 import com.keendult.pour.test.ui.ScaleScreen
 import com.keendult.pour.test.ui.pour
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 val BLE_PERMS: Array<String> =
@@ -105,12 +115,14 @@ class MainActivity : ComponentActivity() {
     private val br by viewModels<BrewViewModel>()
     private val cv by viewModels<CuppingViewModel>()
     private val gv by viewModels<GrindViewModel>()
+    private val cm by viewModels<CommunityViewModel>()
+    private val pr by viewModels<PracticeViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, sh, rc, br, cv, gv, opened) } }
+        setContent { PourTheme { App(vm, bk, sh, rc, br, cv, gv, cm, pr, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -118,10 +130,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
-    var history by rememberSaveable { mutableStateOf(false) }          // 저울 화면 안의 기록
-    var bookHistory by rememberSaveable { mutableStateOf(false) }      // 레시피북 안의 기록
+    var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
+    var bookPart by rememberSaveable { mutableIntStateOf(0) }          // 레시피 · 기록 · 커뮤니티
     var forCup by rememberSaveable { mutableStateOf(false) }           // 컵 저울을 고르는 중
     var record by rememberSaveable { mutableStateOf<String?>(null) }   // 원두에서 눌러 열 기록
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -133,9 +145,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val snack = remember { SnackbarHostState() }
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
-    LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full) tab = 0 }
-    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open }
-    LaunchedEffect(scale.message) { scale.message?.let { snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); snack.showSnackbar(it) } }
+    LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full && !pr.open && cm.step == null) tab = 0 }
+    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open || pr.open }
+    // 읽었다고 표시하면 scale.message가 비면서 이 효과가 끊기므로, 띄우는 일은 따로 돌림
+    val notices = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(scale.message) { scale.message?.let { m -> snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); notices.launch { snack.showSnackbar(m) } } }
 
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (vm.scale.bluetoothOn) { if (picking) (if (forCup) cup else vm.scale).startPicking() } else vm.scale.say("블루투스를 켜야 저울을 찾을 수 있어요")
@@ -154,7 +168,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         onStopOrDispose { vm.visible = false; vm.scale.rest() }
     }
 
-    fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r, r?.let(rc.book::band))) { rc.sheet = null; tab = 0; history = false } }
+    fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r, r?.let(rc.book::band))) { rc.sheet = null; tab = 0; part = 0 } }
     /** 레시피북에서 내리기: 준비부터 */
     fun cook(r: com.keendult.pour.test.data.Recipe, from: Record? = null) { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else { rc.sheet = null; br.start(r, from, rc.book.band(r)) } }
     fun again(r: Record) {
@@ -162,7 +176,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         if (b == null) vm.scale.say("이 레시피를 목록에서 찾지 못했어요") else { val d = r.dose; cook(if (d != null && kotlin.math.abs(d - (r.baseDose ?: d)) >= 1 && kotlin.math.abs(r.poured / d - b.pourWater / b.dose) < .5) (if (b.ratio) rc.book.ratio.recipe(d) else b.of(d)) else b, r) }
     }
     val est = remember(records, rc.book, sh.shelf.beans.collectAsStateWithLifecycle().value) { br.model(rc.book) }
-    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors)
+    fun share(r: Record) { if (r.shared != null) cm.openMine(r) else cm.register(r) }
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share)
     fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
     fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
@@ -170,6 +185,12 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     LaunchedEffect(br.alarm, vm.alarm) { if (br.alarm + vm.alarm > 0) repeat(6) { buzzer.performHapticFeedback(HapticFeedbackType.LongPress); kotlinx.coroutines.delay(90) } }
     LaunchedEffect(vm.buzz) { if (vm.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
 
+    LaunchedEffect(pr.buzz) { if (pr.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
+    // 켤 때 이번 주 챌린지와 지난주 결과를 받아 둠. 못 받아도 조용히
+    LaunchedEffect(Unit) { cm.refresh() }
+    LaunchedEffect(cm.onList) { if (cm.onList > 0) { if (br.open) br.close(); vm.closeResult(); tab = 1; bookPart = 2 } }
+    val hot = cm.week?.takeIf { it.to > System.currentTimeMillis() }?.recipe?.let { n -> rc.book.all.find { it.name == n } }
+    fun fromBook(r: com.keendult.pour.test.data.Recipe) { val off = scale.link == Link.OFF; cook(r); if (off && br.open) openScale() }
     LaunchedEffect(cv.buzz) { if (cv.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
     val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else cv.start() }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
 
@@ -179,7 +200,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val scaleOnes = remember(records) { records.filter { it.fromScale } }
     val bookOnes = remember(records) { records.count { !it.fromScale } }
     /** 다른 화면에서 누른 기록: 그 기록을 내린 메뉴에서 열기 */
-    fun openRecord(id: String) { record = id; if (vm.ui.idle && records.find { it.id == id }?.fromScale == true) { tab = 0; history = true } else { tab = 1; bookHistory = true } }
+    fun openRecord(id: String) { record = id; if (vm.ui.idle && records.find { it.id == id }?.fromScale == true) { tab = 0; part = 1 } else { tab = 1; bookPart = 1 } }
     val grindShot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { gv.shot(it) }
     val grindPick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(gv::open) }
     val sheetSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { it?.let(gv::writeSheet) }
@@ -194,29 +215,35 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val linkable = scale.link == Link.OFF && vm.scale.known().isEmpty()
     androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }) { Box(Modifier.fillMaxSize().background(c.bg)) {
         Shell(tab, { tab = it }) {
-            when (tab) { 0 -> if (history && vm.ui.idle) Column(Modifier.fillMaxSize()) {
-                androidx.activity.compose.BackHandler { history = false }
-                ScaleBar(true, scaleOnes.size, { history = it })
+            when (tab) { 0 -> if (part == 2 && vm.ui.idle) {
+                androidx.activity.compose.BackHandler { part = 0 }
+                PracticeTab(pr, records, scale, scaleOnes.size, { part = it }, ::openScale)
+            } else if (part == 1 && vm.ui.idle) Column(Modifier.fillMaxSize()) {
+                androidx.activity.compose.BackHandler { part = 0 }
+                ScaleBar(1, scaleOnes.size, { part = it })
                 RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "s") { vm.delete(it) }
             } else ScaleScreen(
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, history = { history = true }, count = scaleOnes.size, cup = ::addCup,
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = ::addCup,
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울 화면은 아래 저울 칸에 있어요") }) else null,
                 ), hinge,
             )
-            1 -> if (bookHistory) Column(Modifier.fillMaxSize()) {
-                androidx.activity.compose.BackHandler { bookHistory = false }
-                BookBar(true, bookOnes, { bookHistory = it })
+            1 -> if (bookPart == 2) {
+                androidx.activity.compose.BackHandler { bookPart = 0 }
+                CommunityTab(cm, hot, bookOnes, { bookPart = it }, ::fromBook)
+            } else if (bookPart == 1) Column(Modifier.fillMaxSize()) {
+                androidx.activity.compose.BackHandler { bookPart = 0 }
+                BookBar(1, bookOnes, { bookPart = it })
                 RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "b") { vm.delete(it) }
-            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookHistory = true }, { rc.reading = it }) { val off = scale.link == Link.OFF; cook(it); if (off && br.open) openScale() }
+            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookPart = it }, hot?.let { it.name to cm.week!!.left(System.currentTimeMillis()) }, { rc.reading = it }) { fromBook(it) }
             2 -> ShelfTab(sh, records) { openRecord(it) }
-            3 -> GrindTab(gv, records, grindActs)
+            3 -> GrindTab(gv, records, grindActs) { g, um -> MillOthers(cm, g, um) }
             else -> CuppingTab(cv, scale, cupActs)
             }
         }
-        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 1; bookHistory = true; vm.scale.say("책 기록을 남겼어요") } } }
+        rc.reading?.let { r -> BookScreen(r, records, { rc.reading = null }) { a, t, g, s, d -> rc.keepBook(r, a, t, g, s, d) { record = it; tab = 1; bookPart = 1; vm.scale.say("책 기록을 남겼어요") } } }
         sh.portion?.let { PortionScreen(it, scale, PortionActions(sh::portionRecord, sh::portionZero, sh::portionUndo, sh::portionClose, ::openScale)) }
         if (br.open) {
             val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()
@@ -234,9 +261,13 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult() }
             Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                RecordDetail(r, false, { vm.closeResult(); vm.pick(null) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, "저울로"), fresh = true)
+                RecordDetail(r, false, { vm.closeResult(); vm.pick(null) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, "저울로", ::share), fresh = true)
             }
         }
+        CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
+        CommunityPanels(cm, records, CmActs({ e -> if (vm.follow(e.record())) { cm.close(); tab = 0; part = 0 } }, vm.scale::say))
+        PracticeScreens(pr, records, ::openScale)
+        PracticePanels(pr, records, cm.week?.ranks?.firstOrNull())
         ScalePanel(
             picking, if (forCup) mug else scale, if (forCup) emptyMap() else vm.scale.known(), { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect() },
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
@@ -260,7 +291,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         )
         RecipePanels(rc, PickMore(records, scale.link == Link.ON && mug.link == Link.ON, { if (vm.follow(it)) { rc.sheet = null; tab = 0 } }) { vm.useRecipe = it }, ::brew)
         val hap = LocalHapticFeedback.current
-        ShelfPanels(sh, { !vm.ui.idle || br.open || cv.open }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
+        ShelfPanels(sh, { !vm.ui.idle || br.open || cv.open || pr.open }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     } }
 }

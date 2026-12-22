@@ -68,12 +68,12 @@ private val WIDE = 640.dp
 
 /** 측정 · 기록 · 그라인더 */
 @Composable
-fun GrindTab(vm: GrindViewModel, records: List<Record>, acts: GrindActs) = Column(Modifier.fillMaxSize().background(pour.bg)) {
+fun GrindTab(vm: GrindViewModel, records: List<Record>, acts: GrindActs, /** 그라인더 화면 아래: 다른 사람의 분쇄도 */ others: @Composable (String?, Double) -> Unit = { _, _ -> }) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     val shown = Measured.shown
     BackHandler(vm.view != GrindView.MEASURE) { vm.view = GrindView.MEASURE }
     TopBar(if (LocalDensity.current.fontScale < 1.15f) "입자 분석" else null, { SubTabs(listOf(GrindView.MEASURE to "측정", GrindView.RECORDS to if (shown.isEmpty()) "기록" else "기록 ${shown.size}", GrindView.MILL to "그라인더"), vm.view) { vm.view = it } })
     if (!vm.ready) return@Column
-    when (vm.view) { GrindView.MEASURE -> Measure(vm, acts); GrindView.RECORDS -> Kept(vm, shown); GrindView.MILL -> Mill(vm, records) }
+    when (vm.view) { GrindView.MEASURE -> Measure(vm, acts); GrindView.RECORDS -> Kept(vm, shown); GrindView.MILL -> Mill(vm, records, others) }
 }
 
 /** 화면을 덮는 결과 · 등록 · 저장 뒤 · 비교 */
@@ -351,9 +351,9 @@ private fun Cells(dot: Color?, name: String, l: List<String>, head: Boolean = fa
 
 // ---------- 그라인더 ----------
 @Composable
-private fun Mill(vm: GrindViewModel, records: List<Record>) {
+private fun Mill(vm: GrindViewModel, records: List<Record>, others: @Composable (String?, Double) -> Unit) {
     val gs = Measured.shown.filter { it.grinder.isNotEmpty() && it.number != null }.map { it.grinder }.distinctBy { it.lowercase() }
-    if (gs.isEmpty()) { Empty("아직 잰 그라인더가 없어요.\n그라인더와 분쇄도를 적어 저장하면\n원하는 크기의 분쇄도를 알려 줘요."); return }
+    if (gs.isEmpty()) { Page(Modifier.fillMaxSize()) { Empty("아직 잰 그라인더가 없어요.\n그라인더와 분쇄도를 적어 저장하면\n원하는 크기의 분쇄도를 알려 줘요.", Modifier.fillMaxWidth().heightIn(min = 220.dp)); others(null, vm.target.toDouble()) }; return }
     val g = vm.mill?.takeIf { it in gs } ?: gs[0]; val k = remember(g, Measured.all) { Calib(records, g) }; val t = vm.target.toDouble(); val at = k.set(t)?.takeIf { it > 0 }; val inside = k.pts.size > 1 && t in k.pts.minOf { it.second }..k.pts.maxOf { it.second }
     Page(Modifier.fillMaxSize()) {
         if (gs.size > 1) ChipRow(gs.map { it to it }, g, { vm.mill = it }, Modifier.padding(bottom = 8.dp))
@@ -365,6 +365,7 @@ private fun Mill(vm: GrindViewModel, records: List<Record>) {
         MillGraph(k.pts, t, at, Modifier.fillMaxWidth().padding(top = 8.dp).height(200.dp))
         Text(if (k.pts.size < 2) "한 가지 분쇄도만 쟀어요. 다른 분쇄도로 한 번 더 재면 숫자를 알려 줄 수 있어요." else if (at == null) "잰 값이 서로 비슷해서 숫자를 구하지 못했어요." else if (!inside) "잰 적 없는 범위라 대략이에요. 한 번 재면 정확해져요." else "잰 분쇄도 ${k.pts.size}가지 사이를 이어서 구했어요.", Modifier.padding(top = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
         Text("이 숫자는 레시피 준비와 커핑의 분쇄도 추천에도 쓰여요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+        others(g, t)
     }
 }
 

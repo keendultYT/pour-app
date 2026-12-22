@@ -17,6 +17,8 @@ class PourApp : Application() {
     /** 서버 밑 컵 저울 (듀얼) */
     val cup get() = scale.other!!
     val mug by lazy { com.keendult.pour.test.scale.CupReader(cup) }
+    /** 커뮤니티 서버. 시험에서는 가짜로 바꿈 */
+    var net: com.keendult.pour.test.data.Net = com.keendult.pour.test.data.HttpNet()
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
     val records by lazy { Records(this) }
