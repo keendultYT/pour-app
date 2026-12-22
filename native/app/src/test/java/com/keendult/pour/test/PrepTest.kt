@@ -50,7 +50,7 @@ class PrepTest {
         x.load = 0.0; x.wait(3.0); assertEquals(Key.RINSE, x.p.key); x.load = 285.0; x.wait(5.0); assertEquals(Key.DOSE, x.p.key)
         assertEquals(0.0, x.p.weight, .05)
         x.ramp(300.0, 2.0); x.wait(2.0); assertEquals(Key.WDT, x.p.key); assertEquals(15.0, x.p.grounds!!, .05)
-        x.load = 170.0; x.wait(1.5); assertEquals(Key.WDT, x.p.key); x.load = 300.0; x.wait(1.5); assertTrue(x.p.done); assertEquals(15.2, x.p.dose, .05)
+        x.load = 170.0; x.wait(1.5); assertEquals(Key.WDT, x.p.key); x.load = 300.0; x.wait(1.5); assertTrue(x.p.done); assertEquals(15.0, x.p.dose, .05)
         x.go(); x.wait(3.0); val b = x.b!!; assertEquals(Phase.READY, b.phase); assertEquals(0.0, b.weight, .05)
         // 붓기 → 드리퍼를 들면 서버에 남은 무게로 커피 양
         for (q in b.recipe.pours) { while (b.time() < (q.at ?: 0.0) + .5 && b.phase != Phase.READY) x.wait(.1); x.ramp(300 + q.target, (q.target - (b.weight)) / 5); x.wait(1.0) }
@@ -79,7 +79,7 @@ class PrepTest {
     }
 
     /** 목표를 바꿔도 실제로 담은 양은 저울이 잰 값 */
-    @Test fun goalIsNotTheMeasure() { val x = Rig(); x.p.recipe = x.p.recipe.of(18.0); assertEquals(18.0, x.p.dose, 0.0); x.beans(17.6); assertEquals(17.6, x.p.dose, .05); assertEquals(Key.SERVER, x.p.key) }
+    @Test fun goalIsNotTheMeasure() { val x = Rig(); x.p.goal = 18.0; assertEquals(18.0, x.p.dose, 0.0); x.beans(17.6); assertEquals(17.6, x.p.dose, .05); assertEquals(225.0, x.p.recipe.total, 0.0); assertEquals(Key.SERVER, x.p.key) }
     @Test fun pauseStopsClock() {
         val x = Rig(); x.p.skipAll(); x.go(); x.wait(1.0); x.ramp(40.0, 6.0); val b = x.b!!; b.pause(true); val t = b.time(); x.wait(5.0); assertEquals(t, b.time(), .01); assertTrue(b.paused)
         b.pause(false); x.wait(5.0); assertEquals(t + 5, b.time(), .2); assertEquals(Phase.WAIT, b.phase)

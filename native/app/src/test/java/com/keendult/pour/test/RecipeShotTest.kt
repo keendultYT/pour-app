@@ -132,7 +132,7 @@ class RecipeShotTest {
     @Test fun n2() = go("n_none_rinse", "w360dp-h740dp-port", until = rinse)
     @Test fun n3() = go("n_bean", "w360dp-h740dp-port", dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); grind("코만단테 C40", "24") }, until = beans)
     @Test fun n4() = go("n_bean_dose", P, dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); grind("코만단테 C40", "24") }, until = dose)
-    @Test fun n5() = go("n_odd", "w360dp-h780dp-port", dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); temp(92.0) }) { v -> v.prepUi.let { it != null && it.bean != null && it.key == com.keendult.pour.test.scale.Prep.Key.BEANS }.also { if (it) v.goal(13.0) } }
+    @Test fun n5() = go("n_goal", "w360dp-h780dp-port", dark = false, bs = shelfBeans, fill = { pickBean("b1", 0); temp(92.0) }) { v -> v.prepUi.let { it != null && it.bean != null && it.key == com.keendult.pour.test.scale.Prep.Key.BEANS }.also { if (it) v.goal(13.0) } }
     private fun pop(name: String, q: String, none: Boolean, dark: Boolean, font: Float = 1f) {
         val v = BrewViewModel(app); app.scale.startDemo(); v.start(lance); if (!none) { v.pickBean("b1", 0); v.grind("코만단테 C40", "24") }
         for (i in 0..9000) { if (beans(v)) break; ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }
@@ -143,6 +143,20 @@ class RecipeShotTest {
         rule.mainClock.advanceTimeBy(140); rule.onRoot().captureRoboImage("build/shots/${name}_a.png"); rule.mainClock.advanceTimeBy(1500); rule.onRoot().captureRoboImage("build/shots/${name}_b.png")
         rule.onNodeWithText("확인").performClick(); rule.mainClock.advanceTimeBy(150); rule.onRoot().captureRoboImage("build/shots/${name}_c.png"); v.close(); app.scale.disconnect()
     }
+    /** 물 양은 레시피대로. 가루까지 넣고 1g 넘게 다르면 묻고, 고른 대로 붓기로 */
+    private fun updose(yes: Boolean): Double {
+        val v = BrewViewModel(app); app.scale.startDemo(); v.start(lance)
+        fun until(w: String, f: () -> Boolean) { for (i in 0..9000) { if (f()) return; ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }; error(w) }
+        v.goal(18.0); until("bean") { v.prepUi?.bean != null }; org.junit.Assert.assertEquals(null, v.askDose); org.junit.Assert.assertEquals(225.0, v.plan(v.prepUi!!.dose)!!.total, 0.0)
+        until("ask") { v.askDose != null }; org.junit.Assert.assertEquals(18.0, v.askDose!!, .1); org.junit.Assert.assertTrue(v.prepUi!!.grounds != null)
+        ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.SECONDS); org.junit.Assert.assertEquals(null, v.ui)   // 정하기 전에는 붓기로 안 넘어감
+        if (yes) { RuntimeEnvironment.setQualifiers("$P-xhdpi"); rule.mainClock.autoAdvance = false
+            rule.setContent { PourTheme(false) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
+            rule.mainClock.advanceTimeBy(800); com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/n_ask.png"); rule.onNodeWithText("비율에 맞춰 270g").performClick() } else v.ratio(false)
+        until("pour") { v.ui != null }; val t = v.ui!!.recipe!!; org.junit.Assert.assertEquals(18.0, t.dose, .1); v.close(); app.scale.disconnect(); return t.total
+    }
+    @Test fun askKeepsWater() = org.junit.Assert.assertEquals(225.0, updose(false), 0.0)
+    @Test fun askScalesWater() = org.junit.Assert.assertEquals(270.0, updose(true), 2.0)
     @Test fun p1() = pop("p_pop", P, false, false)
     @Test fun p2() = pop("p_pop_none", "w360dp-h740dp-port", true, true)
     @Test fun p3() = pop("p_pop_big", "w360dp-h740dp-port", false, false, 1.5f)

@@ -10,7 +10,7 @@ import kotlin.math.min
  * 붓기 전 준비 (웹 '모든 기능'의 updatePrep과 같은 규칙): 원두 계량 → 서버 → 드리퍼 → 린싱 → 가루 → WDT.
  * 무게가 멈추면 스스로 다음으로 넘어감. [send] = 저울에도 영점을 보내고, 보냈으면 true.
  */
-class Prep(var recipe: Recipe, rinse: Boolean, zero: Double, private val send: () -> Boolean) {
+class Prep(val recipe: Recipe, rinse: Boolean, zero: Double, private val send: () -> Boolean) {
     enum class Key(val title: String, /** 단계 줄에 쓰는 이름 */ val short: String) { BEANS("원두 계량", "계량"), SERVER("서버 올리기", "서버"), DRIPPER("드리퍼 올리기", "드리퍼"), RINSE("필터 린싱", "린싱"), DOSE("가루 넣기", "가루"), WDT("WDT · 베드 정리", "WDT") }
 
     /** 리버스는 물을 먼저 부으니 가루를 넣는 단계가 없음 */
@@ -30,7 +30,10 @@ class Prep(var recipe: Recipe, rinse: Boolean, zero: Double, private val send: (
     var grounds: Double? = null; private set
     var serverW: Double? = null; private set
     var dripperW: Double? = null; private set
-    val dose get() = bean ?: grounds ?: recipe.dose
+    /** 이번에 내리는 원두 양. 갈면서 줄고 채프를 거르기도 하니 드리퍼에 넣은 가루가 확정 */
+    val dose get() = grounds ?: bean ?: goal
+    /** 계량하려는 양. 물 양과는 상관없음 */
+    var goal = recipe.dose
     var buzz = 0; private set
     /** 한 번 보여 줄 말 */
     var say: String? = null
@@ -86,7 +89,7 @@ class Prep(var recipe: Recipe, rinse: Boolean, zero: Double, private val send: (
         val still = now - since; val k = key
         // 원두 컵을 내려놓는 등 무게가 줄어 가만하면 기준도 따라 내려감
         if ((k == Key.SERVER || k == Key.DRIPPER) && still >= .8 && w < stepW - 3) { if (k == Key.SERVER) empty() else stepW = w; return }
-        val d = added; val want = recipe.dose
+        val d = added; val want = goal
         when (k) {
             Key.BEANS -> {
                 if (!seen && still >= .8 && d > min(60.0, want * 2) + 5) { zero(); return }          // 컵 → 0

@@ -20,8 +20,8 @@ android {
         applicationId = "com.keendult.pour.test"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.12"
+        versionCode = 13
+        versionName = "0.13"
     }
     buildFeatures { compose = true }
     signingConfigs {

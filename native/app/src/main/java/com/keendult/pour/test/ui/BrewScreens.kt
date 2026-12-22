@@ -100,6 +100,7 @@ fun BrewScreen(vm: BrewViewModel, book: Book, scale: ScaleState, beans: List<Bea
         else if (p != null) PrepScreen(vm, r, book, p, scale, beans, waters, records, picks, ::leave)
         else if (u != null) PourScreen(u, scale, vm.at, vm::time, PourActions(vm::zero, vm::pause, vm::stop, vm::back, ::leave, picks.scale), hinge, vm.setup.temp, listOfNotNull(beans.find { it.id == vm.setup.bean }?.label, listOf(vm.setup.grinder, vm.setup.setting).filter { it.isNotEmpty() }.joinToString(" ").takeIf { vm.setup.setting.isNotEmpty() }, waters.find { it.id == vm.setup.water }?.name).joinToString(" · ").ifEmpty { "원두와 분쇄도는 끝나고 넣어도 돼요" })
     }
+    vm.askDose?.let { d -> if (!quit) DoseDialog(r, d, vm::ratio) }
     if (quit) AskDialog("그만 내릴까요?", if (vm.active) "지금까지 부은 것은 기록하지 않아요." else "준비하면서 잰 무게는 지워져요.", "그만두기", vm::close) { quit = false }
 }
 
@@ -109,17 +110,17 @@ private class PrepSay(val text: String, val unit: String, val under: String, val
 private fun saying(p: PrepUi, r: Recipe): PrepSay {
     val w = p.weight; val got = p.bean?.let { "원두 ${it.g()}g" }.orEmpty()
     return when (p.key) {
-        Key.BEANS -> PrepSay("다 담고 컵을 내리면 넘어가요", "원두(g)", "목표 ${r.dose.n()}g", (w / r.dose).coerceIn(0.0, 1.0), "")
+        Key.BEANS -> PrepSay("다 담고 컵을 내리면 넘어가요", "원두(g)", "목표 ${p.goal.n()}g", (w / p.goal).coerceIn(0.0, 1.0), "")
         Key.SERVER -> PrepSay(if (r.ice > 0) "얼음 ${r.ice.n()}g을 넣은 서버를 올려요." else "빈 서버를 올려요.", "무게(g)", "서버", 0.0, got)
         Key.DRIPPER -> PrepSay("필터를 끼운 드리퍼를 서버 위에 올려요.", "무게(g)", "드리퍼", 0.0, p.serverW?.let { "서버 ${it.g()}g" }.orEmpty())
         Key.RINSE -> PrepSay("뜨거운 물로 필터를 적시고 물은 버려요. 다시 올리면 0으로 맞춰요.", "무게(g)", "린싱", 0.0, p.dripperW?.let { "드리퍼 ${it.g()}g" }.orEmpty())
-        Key.DOSE -> PrepSay("갈린 가루를 드리퍼에 넣어요. 무게가 멈추면 넘어가요.", "가루(g)", "목표 ${(p.bean ?: r.dose).n()}g", (w / (p.bean ?: r.dose)).coerceIn(0.0, 1.0), "")
+        Key.DOSE -> PrepSay("갈린 가루를 드리퍼에 넣어요. 무게가 멈추면 넘어가요.", "가루(g)", "목표 ${(p.bean ?: p.goal).n()}g", (w / (p.bean ?: p.goal)).coerceIn(0.0, 1.0), "")
         Key.WDT -> PrepSay("저은 뒤 드리퍼를 살짝 들어 탁탁 쳐요. 내려놓으면 넘어가요.", "무게(g)", "베드 정리", 0.0, p.grounds?.let { "가루 ${it.g()}g" + (p.bean?.let { b -> if (abs(b - it) >= .1) " · 원두보다 ${abs(b - it).g()}g ${if (it < b) "적어요" else "많아요"}" else "" } ?: "") }.orEmpty())
     }
 }
 
 /** 이번에 고른 것과 거기서 나온 값 */
-private class Look(val b: Bean?, val x: Pack?, val w: Water?, val set: Setup, val rec: GrindRec?, val um: Int?, val est: Tds?, val short: Double, val mix: Bean?, val odd: Double) {
+private class Look(val b: Bean?, val x: Pack?, val w: Water?, val set: Setup, val rec: GrindRec?, val um: Int?, val est: Tds?, val short: Double, val mix: Bean?) {
     val grind = listOf(set.grinder, set.setting).filter { it.isNotEmpty() }.joinToString(" ")
     val none get() = b == null && w == null && set.setting.isEmpty()
 }
@@ -129,7 +130,7 @@ private fun look(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, beans: Lis
     val s = vm.setup; val b = beans.find { it.id == s.bean }; val x = b?.pack(s.pack); val w = waters.find { it.id == s.water }; val um = vm.um()
     val full = s.grinder.isNotEmpty() && s.setting.isNotEmpty() && s.temp != null && w != null
     val e = remember(s, p.dose, r, records.size, beans, waters) { if (full) vm.forecast(p.dose)?.let { vm.model(book).est(it) } else null }
-    return Look(b, x, w, s, vm.advice(), um, e, if (b != null && x == null) vm.shortOf(b, p.dose) else 0.0, beans.find { it.id == s.mix }, p.bean?.let { it - r.dose } ?: 0.0)
+    return Look(b, x, w, s, vm.advice(), um, e, if (b != null && x == null) vm.shortOf(b, p.dose) else 0.0, beans.find { it.id == s.mix })
 }
 
 @Composable
@@ -144,8 +145,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
         Column(Modifier.fillMaxWidth().widthIn(max = 520.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
             val m = if (!p.connected) "저울이 없으면 아래 버튼으로 넘어가요" else if (!p.alive) "저울에서 무게가 안 와요" else s.live
             if (first) {
-                if (abs(k.odd) >= 1 && !vm.setup.keepRatio) Alert("원두가 ${abs(k.odd).n()}g ${if (k.odd > 0) "많아요" else "적어요"}", "물도 맞추기") { vm.keepRatio(true) }
-                else if (k.short > 0 && k.mix == null) Alert("원두가 ${k.short.n()}g 모자라요", "섞을 원두 고르기") { picks.mix(k.short) }
+                if (k.short > 0 && k.mix == null) Alert("원두가 ${k.short.n()}g 모자라요", "섞을 원두 고르기") { picks.mix(k.short) }
                 else Text(m.ifEmpty { s.text }, color = pour.txt, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
             } else {
                 Text(p.key.title, color = pour.txt, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
@@ -154,14 +154,14 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
             }
         }
     }
-    val amount = @Composable { m: Modifier -> Stepper("원두 양 ${r.dose.n()}g", "원두 양", { vm.goal(ceil(r.dose) - 1) }, { vm.goal(floor(r.dose) + 1) }, m.fillMaxWidth().widthIn(max = 520.dp), card = true) { typing = true } }
+    val amount = @Composable { m: Modifier -> Stepper("원두 양 ${p.goal.n()}g", "원두 양", { vm.goal(ceil(p.goal) - 1) }, { vm.goal(floor(p.goal) + 1) }, m.fillMaxWidth().widthIn(max = 520.dp), card = true) { typing = true } }
     val low = @Composable {
         Column(Modifier.fillMaxWidth().widthIn(max = 520.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LineButton("이전", { if (p.step > 0) vm.back() else leave() }, Modifier.weight(1f))
                 LineButton("영점", vm::zero, Modifier.weight(1f), enabled = p.alive)
                 if (p.key == Key.DOSE || p.key == Key.SERVER || p.key == Key.DRIPPER) LineButton("건너뛰기", vm::next, Modifier.weight(1.6f))
-                else MainButton(when (p.key) { Key.BEANS -> "원두 확정"; Key.RINSE -> "린싱 끝"; else -> if (p.step == p.count - 1) "붓기로" else "다음" }, vm::next, Modifier.weight(1.6f))
+                else MainButton(when (p.key) { Key.RINSE -> "린싱 끝"; else -> if (p.step == p.count - 1) "붓기로" else "다음" }, vm::next, Modifier.weight(1.6f))
             }
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                 TextButton({ guide = true }) { Text("레시피 보기", color = pour.t2) }
@@ -169,7 +169,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
             }
         }
     }
-    val head = @Composable { StageHead(r.name, vm.plan(p.dose).let { q -> listOf("원두 ${r.dose.n()}g", "물 ${(q ?: r).pourWater.n()}g", vm.setup.temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ") }, leave) { ScaleChip(scale, picks.scale, Modifier.widthIn(max = 170.dp)) } }
+    val head = @Composable { StageHead(r.name, vm.plan(p.dose).let { q -> listOf("원두 ${(p.grounds ?: p.goal).n()}g", "물 ${(q ?: r).pourWater.n()}g", vm.setup.temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ") }, leave) { ScaleChip(scale, picks.scale, Modifier.widthIn(max = 170.dp)) } }
     val bar = @Composable { StepBar(p.keys.map { it.short }, p.step) }
     val details = @Composable { Details(vm, r, p, k, records, beans, picks, duo) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -218,8 +218,20 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
         PanelTitle(r.name); cardsOf(r).forEach { StepCard(it, "", Modifier.padding(top = 14.dp)) }
         LineButton("닫기", { guide = false }, Modifier.fillMaxWidth().padding(top = 16.dp))
     }
-    if (typing) NumberDialog("원두 양", r.dose.n(), "g", "물도 비율대로 바뀌어요.", { v -> if (v != null && v > 0) vm.goal(v) }, { typing = false })
+    if (typing) NumberDialog("원두 양", p.goal.n(), "g", "물은 레시피대로예요. 가루를 넣고 1g 넘게 다르면 물을 어떻게 할지 물어봐요.", { v -> if (v != null && v > 0) vm.goal(v) }, { typing = false })
 }
+
+/** 확정된 원두 양이 레시피와 다를 때. 물을 정해야 붓기로 넘어가서 바깥을 눌러도 안 닫힘 */
+@Composable
+private fun DoseDialog(r: Recipe, d: Double, f: (Boolean) -> Unit) = androidx.compose.material3.AlertDialog(
+    {}, containerColor = pour.card, title = { Text("원두가 ${d.n()}g이에요", style = MaterialTheme.typography.titleMedium) },
+    text = { Text("레시피보다 ${abs(d - r.dose).n()}g ${if (d > r.dose) "많아요" else "적어요"}. 물을 어떻게 할까요?", color = pour.t2, style = MaterialTheme.typography.bodyLarge) },
+    confirmButton = {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            MainButton("레시피대로 ${r.pourWater.n()}g", { f(false) }, Modifier.fillMaxWidth()); LineButton("비율에 맞춰 ${r.of(d).pourWater.n()}g", { f(true) }, Modifier.fillMaxWidth())
+        }
+    },
+)
 
 @Composable
 private fun Alert(text: String, label: String, f: () -> Unit) = Row(
@@ -294,7 +306,6 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
             Trio(listOfNotNull(e?.let { "농도" to "${it.tds.f2()}%" }, e?.let { "수율" to "${it.ey.g()}%" }, cup?.takeIf { it > 0 }?.let { "커피 양" to "약 ${Math.round(it)}g" }))
             Text(if (e == null) "분쇄도, 물, 물 온도를 넣으면 농도를 미리 보여 줘요." else "농도 ${e.lo.f2()}~${e.hi.f2()}% 사이 · " + (if (e.times > 0) "내 측정 ${e.times}번으로 보정" else "짐작") + if (k.um == null) " · 분쇄도는 입자 분석 기록이 있어야 반영" else "", Modifier.padding(top = 4.dp), color = pour.sub, style = small)
         }
-        Toggle("물도 비율에 맞추기", "담은 원두가 1g 넘게 다르면 1:${(r.total / r.dose).n()}로 물을 바꿔요", s.keepRatio, vm::keepRatio)
         if (duo || vm.band != null) PickRow(vm.band?.let { (a, z) -> "목표 커피액 ${a.n()}${if (z > a) "~${z.n()}" else ""}g" } ?: "목표 커피액 정하기", "컵 저울에 닿으면 진동으로 알려 줘요", vm.band == null, { typing = 3 }, Modifier.padding(vertical = 6.dp))
         Toggle("다음부터 린싱 건너뛰기", "필터를 미리 적셔 두는 경우에 켜요", vm.noRinse, vm::rinseOff)
         Spacer(Modifier.height(10.dp))
@@ -386,12 +397,12 @@ private fun StepCard(c: Card, badge: String, modifier: Modifier = Modifier, on: 
 @Composable
 fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -> Double, act: PourActions, hinge: Hinge? = null, temp: Double? = null, /** 고른 것 한 줄 */ line: String = "") {
     val r = ui.recipe ?: return; val cards = remember(r) { cardsOf(r) }
-    var graph by rememberSaveable { mutableStateOf(true) }; var topPx by remember { mutableFloatStateOf(0f) }
+    var graph by rememberSaveable { mutableStateOf(false) }; var topPx by remember { mutableFloatStateOf(0f) }
     val head = @Composable { StageHead(r.name, listOf("원두 ${r.dose.n()}g", "물 ${r.pourWater.n()}g", temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), act.close) { ScaleChip(scale, act.scale, Modifier.widthIn(max = 170.dp)) } }
     val bar = @Composable { StepBar(r.pours.mapIndexed { i, p -> p.name.removeSuffix("푸어").trim().ifEmpty { "${i + 1}차" } } + "드로다운" + listOfNotNull("가수".takeIf { r.bypass != null }), at.first - 1) }
     val swap = @Composable { m: Modifier ->
         Column(m) {
-            Row { SubTabs(listOf(true to "그래프", false to "단계 설명"), graph) { graph = it } }
+            Row { SubTabs(listOf(false to "단계 설명", true to "그래프"), graph) { graph = it } }
             if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
         }
     }

@@ -39,12 +39,12 @@ import kotlin.math.ceil
 /** 준비 화면에서 고르는 것. [auto] = 분쇄도를 추천값으로 채움 */
 data class Setup(
     val bean: String? = null, val pack: Int = 0, val mix: String? = null, val water: String? = null,
-    val grinder: String = "", val setting: String = "", val auto: Boolean = true, val temp: Double? = null, val keepRatio: Boolean = false,
+    val grinder: String = "", val setting: String = "", val auto: Boolean = true, val temp: Double? = null, /** 가루가 레시피와 다를 때 물을 비율에 맞출지. null = 아직 안 물었거나 안 정함 */ val ratio: Boolean? = null,
 )
 
 data class PrepUi(
     val step: Int, val count: Int, val key: Prep.Key, val weight: Double, val dose: Double, val bean: Double?, val serverW: Double?, val dripperW: Double?, val grounds: Double?,
-    val connected: Boolean, val alive: Boolean, val keys: List<Prep.Key>,
+    val goal: Double, val connected: Boolean, val alive: Boolean, val keys: List<Prep.Key>,
 )
 
 /** 레시피북에서 내리기: 준비 → 붓기 → 결과. 저울 탭과 따로 움직임 */
@@ -70,7 +70,6 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     private var mug: com.keendult.pour.test.scale.CupNow? = null
     var noRinse by mutableStateOf(prefs.getBoolean("noRinse", false)); private set
 
-    private var origin: Recipe? = null
     private var prep: Prep? = null
     private var brew: Brew? = null
     private var session = Any()
@@ -82,8 +81,8 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [from]이 있으면 그 기록의 원두·물·분쇄도(맛을 보고 고친 값)·온도를 넣어 둠 */
     fun start(r: Recipe, from: Record? = null, coffee: Pair<Double, Double>? = null) {
-        val mine = Any(); session = mine; band = coffee; alarm = 0; pour.brewing = true; recipe = r; result = null; ui = null; brew = null; demoOf = null; buzz = 0
-        prep = Prep(r, !noRinse, pour.scale.raw) { pour.scale.tare() }; origin = r
+        val mine = Any(); session = mine; band = coffee; alarm = 0; pour.brewing = true; recipe = r; askDose = null; result = null; ui = null; brew = null; demoOf = null; buzz = 0
+        prep = Prep(r, !noRinse, pour.scale.raw) { pour.scale.tare() }
         val last = records.filter { it.name == r.name && it.tempC != null }.maxByOrNull { it.date }?.tempC
         var s = Setup(temp = from?.tempC ?: last ?: tempOf(r.temp))
         if (from != null) s = s.copy(
@@ -104,7 +103,9 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     fun pickMix(id: String?) { setup = setup.copy(mix = id) }
     fun pickWater(id: String?) { setup = setup.copy(water = id) }
     fun temp(v: Double?) { setup = setup.copy(temp = v?.coerceIn(60.0, 100.0)) }
-    fun keepRatio(on: Boolean) { setup = setup.copy(keepRatio = on) }
+    /** 물을 비율에 맞출지 물어볼 가루 양 */
+    var askDose by mutableStateOf<Double?>(null); private set
+    fun ratio(on: Boolean) { setup = setup.copy(ratio = on); askDose = null; step() }
     fun grind(g: String, set: String) {
         val rec = advice(g)?.set
         setup = setup.copy(grinder = g.trim(), setting = set.trim(), auto = setup.bean != null && (set.isBlank() || set.trim() == rec)); fill()
@@ -119,7 +120,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
 
     fun model(book: Book) = TdsModel(records, { n -> book.all.find { it.name == n } ?: recipe?.takeIf { it.name == n } }) { shelf.bean(it)?.level }
     /** 다 붓고 나면 될 모양 */
-    private fun shaped(d: Double) = recipe!!.let { if (setup.keepRatio && abs(d - it.dose) >= 1) it.of(d) else it.copy(dose = r1(d)) }
+    private fun shaped(d: Double) = recipe!!.let { if (setup.ratio == true) it.of(d) else it.copy(dose = r1(d)) }
     fun forecast(dose: Double): Cup? {
         if (recipe == null) return null; val r = shaped(dose); val w = shelf.water(setup.water)
         val poured = r.total - r.beansIn
@@ -128,9 +129,9 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 준비 버튼 ----------
-    /** 내리려는 원두 양. 물도 비율대로 바뀜. 실제로 담은 양은 저울이 잼 */
-    fun goal(v: Double) { val r = (origin ?: return).of(r1(v.coerceIn(1.0, 100.0))); recipe = r; prep?.recipe = r; publish() }
-    /** 지금 담은 양으로 내릴 모양 (비율 맞추기를 켰으면 물까지) */
+    /** 계량할 원두 양만 바꿈. 물은 레시피대로 */
+    fun goal(v: Double) { prep?.let { it.goal = r1(v.coerceIn(1.0, 100.0)); publish() } }
+    /** 지금 양으로 내릴 모양 (비율에 맞추기로 했으면 물까지) */
     fun plan(dose: Double): Recipe? = recipe?.let { shaped(dose) }
     fun next() { prep?.let { it.next(); step() } }
     fun skipAll() { prep?.let { it.skipAll(); step() } }
@@ -153,7 +154,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         val key = if (r != null) brew to null else p.key to p.step
         if (key == demoOf) return; demoOf = key
         val rinsed = Prep.Key.RINSE in p.steps; val k = p.key
-        if (r != null) pour.scale.demoAs(true) { Prep.demoBrew(r, rinsed, it) } else if (k != null) pour.scale.demoAs(!first) { Prep.demo(k, p.recipe.dose, rinsed, it) }
+        if (r != null) pour.scale.demoAs(true) { Prep.demoBrew(r, rinsed, it) } else if (k != null) pour.scale.demoAs(!first) { Prep.demo(k, p.goal, rinsed, it) }
     }
 
     private fun step() {
@@ -162,7 +163,10 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         var b = brew
         if (b == null) {
             p.tick(t, link.raw, live); p.say?.let { p.say = null; link.say(it) }
-            if (p.done) {
+            // 물 양은 레시피대로. 확정된 양이 1g 넘게 다를 때만 묻고, 정해야 붓기로 넘어감
+            if (setup.ratio != null && p.grounds == null && !p.done) setup = setup.copy(ratio = null)
+            askDose = p.dose.takeIf { setup.ratio == null && (p.grounds != null || p.done) && abs(it - p.recipe.dose) >= .95 }
+            if (p.done && askDose == null) {
                 b = Brew(shaped(p.dose), p.zeroFor(link.raw), p.grounds, p.serverW, p.tared, absorbOf(records), band).also { brew = it }
                 b.tick(t, link.raw, live); b.ready(link.raw, link.tare()); pour.mug.zero(t); demo()
             }
@@ -180,7 +184,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         val p = prep ?: return; val on = pour.scale.isConnected; val b = brew
         if (b == null) {
             val k = p.key ?: return
-            prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, on, live, p.steps); buzz = p.buzz
+            prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, p.goal, on, live, p.steps); buzz = p.buzz
             return
         }
         prepUi = null; buzz = p.buzz + b.buzz; alarm = b.alarm
