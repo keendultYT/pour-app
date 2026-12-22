@@ -1,0 +1,223 @@
+package com.keendult.pour.test
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.Book
+import com.keendult.pour.test.data.Calib
+import com.keendult.pour.test.data.Cup
+import com.keendult.pour.test.data.GrindRec
+import com.keendult.pour.test.data.Recipe
+import com.keendult.pour.test.data.Record
+import com.keendult.pour.test.data.TdsModel
+import com.keendult.pour.test.data.betterGrinder
+import com.keendult.pour.test.data.grindRec
+import com.keendult.pour.test.data.grinders
+import com.keendult.pour.test.data.nextSetting
+import com.keendult.pour.test.data.r1
+import com.keendult.pour.test.data.snap
+import com.keendult.pour.test.data.tempOf
+import com.keendult.pour.test.data.toRecord
+import com.keendult.pour.test.scale.Brew
+import com.keendult.pour.test.scale.Phase
+import com.keendult.pour.test.scale.Prep
+import com.keendult.pour.test.widget.PourWidget
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.ceil
+
+/** 준비 화면에서 고르는 것. [auto] = 분쇄도를 추천값으로 채움 */
+data class Setup(
+    val bean: String? = null, val pack: Int = 0, val mix: String? = null, val water: String? = null,
+    val grinder: String = "", val setting: String = "", val auto: Boolean = true, val temp: Double? = null, val keepRatio: Boolean = false,
+)
+
+data class PrepUi(
+    val step: Int, val count: Int, val key: Prep.Key, val weight: Double, val dose: Double, val bean: Double?, val serverW: Double?, val dripperW: Double?, val grounds: Double?,
+    val connected: Boolean, val alive: Boolean, val manual: Boolean,
+)
+
+/** 레시피북에서 내리기: 준비 → 붓기 → 결과. 저울 탭과 따로 움직임 */
+class BrewViewModel(app: Application) : AndroidViewModel(app) {
+    private val pour = app as PourApp
+    private val shelf = pour.shelf
+    val flavors get() = pour.flavors
+    private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
+
+    /** 열려 있으면 그 레시피 */
+    var recipe by mutableStateOf<Recipe?>(null); private set
+    var setup by mutableStateOf(Setup()); private set
+    var prepUi by mutableStateOf<PrepUi?>(null); private set
+    var ui by mutableStateOf<ScaleUi?>(null); private set
+    /** 지금 단계 번호 (0 준비 · 1.. 푸어 · 드로다운 · 가수)와 거기에 붙는 말 */
+    var at by mutableStateOf(0 to ""); private set
+    /** 끝나서 저장한 기록 */
+    var result by mutableStateOf<String?>(null); private set
+    var buzz by mutableStateOf(0); private set
+    var noRinse by mutableStateOf(prefs.getBoolean("noRinse", false)); private set
+
+    private var prep: Prep? = null
+    private var brew: Brew? = null
+    private var session = Any()
+    private val records get() = pour.records.list.value
+    val open get() = recipe != null
+    val active get() = brew?.active == true
+    fun time() = brew?.time() ?: 0.0
+    private fun now() = SystemClock.elapsedRealtime() / 1000.0
+
+    /** [from]이 있으면 그 기록의 원두·물·분쇄도(맛을 보고 고친 값)·온도를 넣어 둠 */
+    fun start(r: Recipe, from: Record? = null) {
+        val mine = Any(); session = mine; pour.brewing = true; recipe = r; result = null; ui = null; brew = null; demoOf = null; buzz = 0
+        prep = Prep(r, !noRinse, pour.scale.raw) { pour.scale.tare() }.apply { if (r.scaled) manual = r.dose }
+        val last = records.filter { it.name == r.name && it.tempC != null }.maxByOrNull { it.date }?.tempC
+        var s = Setup(temp = from?.tempC ?: last ?: tempOf(r.temp))
+        if (from != null) s = s.copy(
+            bean = from.beanId?.takeIf { id -> (shelf.bean(id)?.left ?: 0.0) > 0 }, water = from.waterId?.takeIf { shelf.water(it) != null },
+            grinder = from.grinder.orEmpty(), setting = from.nextSetting(records).orEmpty(), auto = false,
+        )
+        setup = s; step()
+        viewModelScope.launch { while (session === mine) { step(); delay(33) } }
+    }
+    fun close() { session = Any(); prep = null; brew = null; recipe = null; prepUi = null; ui = null; result = null; pour.brewing = false; pour.scale.demoAs(f = null) }
+    override fun onCleared() { if (open) { pour.brewing = false; pour.scale.demoAs(f = null) } }
+
+    // ---------- 고르기 ----------
+    fun pickBean(id: String?, no: Int) {
+        val g = if (id == null) null else records.filter { it.beanId == id && it.grinder != null }.maxByOrNull { it.date }?.grinder ?: prefs.getString("grinder", null) ?: grinders(records).firstOrNull()
+        setup = setup.copy(bean = id, pack = no, mix = null).let { if (it.auto) it.copy(grinder = g ?: if (id == null) "" else it.grinder, setting = "") else it }; fill()
+    }
+    fun pickMix(id: String?) { setup = setup.copy(mix = id) }
+    fun pickWater(id: String?) { setup = setup.copy(water = id) }
+    fun temp(v: Double?) { setup = setup.copy(temp = v?.coerceIn(60.0, 100.0)) }
+    fun keepRatio(on: Boolean) { setup = setup.copy(keepRatio = on) }
+    fun grind(g: String, set: String) {
+        val rec = advice(g)?.set
+        setup = setup.copy(grinder = g.trim(), setting = set.trim(), auto = setup.bean != null && (set.isBlank() || set.trim() == rec)); fill()
+        if (g.isNotBlank()) prefs.edit { putString("grinder", g.trim()) }
+    }
+    fun rinseOff(on: Boolean) { noRinse = on; prefs.edit { putBoolean("noRinse", on) } }
+    private fun fill() { if (setup.auto && setup.bean != null) setup = setup.copy(setting = advice()?.set.orEmpty()) }
+    /** 고른 원두로 내린 기록을 보고. 원두를 안 골랐으면 없음 */
+    fun advice(g: String = setup.grinder): GrindRec? = recipe?.let { r -> setup.bean?.let { grindRec(r, g, it, records) } }
+    fun better(): Record? = recipe?.let { r -> setup.bean?.let { betterGrinder(r, setup.grinder, it, records) } }
+    fun um() = setup.setting.ifEmpty { null }?.let { Calib(records, setup.grinder).um(it) }
+
+    fun model(book: Book) = TdsModel(records, { n -> book.all.find { it.name == n } ?: recipe?.takeIf { it.name == n } }) { shelf.bean(it)?.level }
+    /** 다 붓고 나면 될 모양 */
+    private fun shaped(d: Double) = recipe!!.let { if (setup.keepRatio && abs(d - it.dose) >= 1) it.of(d) else it.copy(dose = r1(d)) }
+    fun forecast(dose: Double): Cup? {
+        if (recipe == null) return null; val r = shaped(dose); val w = shelf.water(setup.water)
+        val poured = r.total - r.beansIn
+        val add = r.bypass?.let { b -> if (b.total != null) (b.total - (poured - dose * 2)).coerceAtLeast(0.0) else (b.min + b.max) / 2 } ?: 0.0
+        return Cup(r.name, dose, poured, bypass = add, um = um()?.toDouble(), temp = setup.temp, level = shelf.bean(setup.bean)?.level, waterId = w?.id, ppm = w?.snap(shelf.waters.value)?.optDouble("ppm", 0.0) ?: 0.0)
+    }
+
+    // ---------- 준비 버튼 ----------
+    fun dose(by: Double) { prep?.let { it.manual = r1((it.dose + by).coerceIn(1.0, 100.0)); publish() } }
+    fun doseSet(v: Double) { prep?.let { it.manual = r1(v.coerceIn(1.0, 100.0)); publish() } }
+    /** 저울에 올린 원두 무게를 다시 따르게 */
+    fun doseByScale() { prep?.let { it.manual = null; publish() } }
+    fun next() { prep?.let { it.next(); step() } }
+    fun skipAll() { prep?.let { it.skipAll(); step() } }
+    fun back() {
+        val b = brew
+        if (b == null) prep?.back() else if (b.phase == Phase.READY) { prep?.resume(b.offset, b.tared); brew = null; ui = null }
+        step()
+    }
+    fun zero() { val b = brew; if (b == null) prep?.zero() else if (b.canTare) b.tare(pour.scale.raw, pour.scale.tare()); publish() }
+
+    // ---------- 붓는 동안 ----------
+    fun pause() { brew?.let { it.pause(!it.paused); publish() } }
+    fun stop() { brew?.let { it.stop(); step() } }
+
+    private var demoOf: Pair<Any?, Any?>? = null
+    private fun demo() {
+        val p = prep ?: return; val r = brew?.recipe
+        if (!pour.scale.state.value.demo) { demoOf = null; return }
+        val first = demoOf == null
+        val key = if (r != null) brew to null else p.key to p.step
+        if (key == demoOf) return; demoOf = key
+        val rinsed = Prep.Key.RINSE in p.steps; val k = p.key
+        if (r != null) pour.scale.demoAs(true) { Prep.demoBrew(r, rinsed, it) } else if (k != null) pour.scale.demoAs(!first) { Prep.demo(k, p.recipe.dose, rinsed, it) }
+    }
+
+    private fun step() {
+        val p = prep ?: return; val t = now(); val link = pour.scale; val live = link.live
+        demo()
+        var b = brew
+        if (b == null) {
+            p.tick(t, link.raw, live); p.say?.let { p.say = null; link.say(it) }
+            if (p.done) {
+                b = Brew(shaped(p.dose), p.zeroFor(link.raw), p.grounds, p.serverW, p.tared).also { brew = it }
+                b.tick(t, link.raw, live); b.ready(link.raw, link.tare()); demo()
+            }
+        } else {
+            val ended = b.finished
+            if (b.tick(t, link.raw, live, link.rawAt)) { undo(); link.say("이어서 재요") }
+            if (b.finished != null && ended == null) save(b)
+        }
+        if (b?.finished != null && result == null) save(b)
+        publish(live)
+    }
+
+    private fun publish(live: Boolean = pour.scale.live) {
+        val p = prep ?: return; val on = pour.scale.isConnected; val b = brew
+        if (b == null) {
+            val k = p.key ?: return
+            prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, on, live, p.manual != null); buzz = p.buzz
+            return
+        }
+        prepUi = null; buzz = p.buzz + b.buzz
+        val still = b.phase == Phase.DONE || b.phase == Phase.BYPASS
+        val s = ui?.samples?.takeIf { it.size == b.samples.size && !still } ?: b.shownSamples
+        ui = ScaleUi(
+            on, if (on) b.shownWeight else 0.0, b.flowShown, b.time(), b.active && !b.paused, b.phase == Phase.READY, signalLost = on && !live && b.active, samples = s,
+            finished = b.finished, recipe = b.recipe, guide = b.guide(live), canTare = b.canTare, paused = b.paused,
+            count = b.left?.takeIf { it > 0 && it <= 5 && !b.paused && live }?.let { ceil(it).toInt() } ?: 0,
+        )
+        val n = b.recipe.pours.size
+        at = when (b.phase) {
+            Phase.PREP -> 0 to "지금"; Phase.READY -> 1 to "곧 시작"; Phase.POUR -> b.index + 1 to "지금"
+            Phase.WAIT -> if ((b.left ?: 0.0) <= 10) b.index + 2 to "곧 시작" else b.index + 1 to "방금"
+            Phase.DRAW -> n + 1 to "지금"; Phase.BYPASS -> n + 2 to "지금"; Phase.DONE -> n + 1 to "끝"
+        }
+    }
+
+    // ---------- 기록 ----------
+    /** 끝나면 바로 저장하고 결과를 보여 줌 (웹과 같음). 원두도 이때 빠짐 */
+    private fun save(b: Brew) {
+        val f = b.finished ?: return; val p = prep ?: return; val s = setup
+        val dose = b.recipe.dose
+        var r = f.toRecord(System.currentTimeMillis(), dose, book = true)
+        r = r.with {
+            put("serverW", p.serverW ?: org.json.JSONObject.NULL); put("dripperW", p.dripperW ?: org.json.JSONObject.NULL)
+            p.bean?.let { put("bean", it) }
+        }.grind(s.grinder, s.setting, um()).temp(s.temp)
+        shelf.bean(s.bean)?.let { x ->
+            val use = p.bean ?: p.grounds ?: dose
+            var l = shelf.take(x.id, s.pack, use)
+            val short = r1(use - x.left); val m = if (s.pack == 0 && short > 0) shelf.bean(s.mix) else null
+            if (m != null) l = l + shelf.take(m.id, 0, short)
+            r = r.withBean(x, l); if (m != null) r = r.with { put("beanName", "${x.label} + ${m.label}") }
+        }
+        shelf.water(s.water)?.let { r = r.withWater(it, shelf.waters.value) }
+        result = r.id
+        viewModelScope.launch { pour.records.add(r); PourWidget().updateAll(getApplication()) }
+    }
+    /** 드리퍼를 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
+    private fun undo() {
+        val id = result ?: return; result = null
+        viewModelScope.launch { records.find { it.id == id }?.let { shelf.giveBack(it.uses) }; pour.records.remove(id); PourWidget().updateAll(getApplication()) }
+    }
+    fun edit(r: Record, f: (Record) -> Record) = viewModelScope.launch { pour.records.edit(r.id, f) }
+    fun shortOf(b: Bean, dose: Double) = r1(dose - b.left)
+}

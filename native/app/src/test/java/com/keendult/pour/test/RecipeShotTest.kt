@@ -100,4 +100,45 @@ class RecipeShotTest {
     @Test fun form() = panel("r_form", RecipeSheet.Form(lance, true), false)
     @Test fun formNew() = panel("r_form_new", RecipeSheet.Form(null, false))
     @Test fun spin() = panel("r_spin", RecipeSheet.Spin(lib))
+
+    // ---------- 레시피북에서 내리기 ----------
+    private fun go(name: String, q: String, r: Recipe = lance, font: Float = 1f, dark: Boolean = true, demo: Boolean = true, h: Hinge? = null, fill: BrewViewModel.() -> Unit = {}, until: (BrewViewModel) -> Boolean) {
+        val v = BrewViewModel(app); if (demo) app.scale.startDemo(); v.start(r); v.fill()
+        for (i in 0..9000) { if (until(v)) break; ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        check(until(v)) { "$name ${v.prepUi} ${v.ui?.guide}" }
+        val book = Book(lib); val recs = app.records.list.value
+        val m = v.model(book)
+        shot(name, q, font, dark) {
+            com.keendult.pour.test.ui.BrewScreen(v, book, app.scale.state.value, emptyList(), emptyList(), recs, com.keendult.pour.test.ui.BrewPicks(), h) { RecordDetail(it, false, {}, {}, acts = com.keendult.pour.test.ui.RecordActs(recs, { _, _ -> }, {}, { x -> m.est(m.of(x), x.id) }, app.flavors), fresh = true) }
+        }
+        v.close(); app.scale.disconnect()
+    }
+    private val P = "w412dp-h892dp-port"
+    private fun at(k: com.keendult.pour.test.scale.Prep.Key, w: Double = -1.0): (BrewViewModel) -> Boolean = { v -> v.prepUi.let { it != null && it.key == k && it.alive && it.weight > w } }
+    private val setup: BrewViewModel.() -> Unit = { grind("코만단테 C40", "24"); temp(93.0) }
+    private val beans = at(com.keendult.pour.test.scale.Prep.Key.BEANS, 9.0); private val dose = at(com.keendult.pour.test.scale.Prep.Key.DOSE, 9.0)
+    private val rinse = at(com.keendult.pour.test.scale.Prep.Key.RINSE, 30.0)
+    private fun phase(p: Phase, t: Double = 0.0): (BrewViewModel) -> Boolean = { v -> v.ui.let { it?.guide?.phase == p && it.seconds >= t } }
+    @Test fun c1() = go("c_beans", P, fill = setup, until = beans)
+    @Test fun c2() = go("c_beans_off", "w360dp-h640dp-port", dark = false, demo = false) { it.prepUi != null }
+    @Test fun c3() = go("c_beans_big", "w360dp-h740dp-port", font = 1.5f, fill = setup, until = beans)
+    @Test fun c4() = go("c_beans_tablet", "w1280dp-h800dp-land", dark = false, fill = setup, until = beans)
+    @Test fun c5() = go("c_beans_land", "w892dp-h412dp-land", fill = setup, until = beans)
+    @Test fun c6() = go("c_rinse", P, dark = false, until = rinse)
+    @Test fun c7() = go("c_dose_fold", "w841dp-h701dp-land", until = dose)
+    @Test fun c8() = go("c_dose_small", "w360dp-h640dp-port", until = dose)
+    @Test fun d1() = go("d_ready", P, until = phase(Phase.READY))
+    @Test fun d2() = go("d_pour", P, dark = false, until = phase(Phase.POUR, 60.0))
+    @Test fun d3() = go("d_count", P) { (it.ui?.count ?: 0) in 1..3 }
+    @Test fun d4() = go("d_wait_small", "w360dp-h640dp-port", until = phase(Phase.WAIT, 20.0))
+    @Test fun d5() = go("d_wait_big", "w360dp-h740dp-port", font = 1.5f, dark = false, until = phase(Phase.WAIT, 20.0))
+    @Test fun d6() = go("d_fold", "w841dp-h701dp-land", until = phase(Phase.POUR, 60.0))
+    @Test fun d7() = go("d_tablet", "w1280dp-h800dp-land", dark = false, until = phase(Phase.DRAW, 60.0))
+    @Test fun d8() = go("d_tabport", "w800dp-h1280dp-port", until = phase(Phase.POUR, 60.0))
+    @Test fun d9() = go("d_land", "w892dp-h412dp-land", until = phase(Phase.POUR, 60.0))
+    @Test fun da() = go("d_table", "w701dp-h841dp-port", h = Hinge(830f, 850f), until = phase(Phase.POUR, 60.0))
+    @Test fun db() = go("d_split", "w412dp-h420dp-port", until = phase(Phase.POUR, 60.0))
+    @Test fun e1() = go("e_result", "w412dp-h2000dp-port", fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
+    @Test fun e2() = go("e_result_small", "w360dp-h740dp-port", dark = false, font = 1.3f, fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
+    @Test fun e3() = go("e_result_wide", "w1280dp-h800dp-land", fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
 }

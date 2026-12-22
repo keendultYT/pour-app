@@ -23,7 +23,7 @@ data class Guide(
  * 레시피 따라 내리기 (웹 저울 화면의 레시피 모드와 같은 규칙). 시간은 밖에서 초로 넣어 줌 → 기기 없이 시험할 수 있음.
  * 준비(가루) → 붓기 준비 → 푸어 ↔ 대기 → 드로다운 → (가수) → 끝
  */
-class Brew(first: Recipe, zero: Double = 0.0) {
+class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ grounds: Double? = null, private val serverW: Double? = null, tared: Double = 0.0) {
     var recipe = first; private set
     private val p get() = recipe.pours
     var phase = Phase.PREP; private set
@@ -33,7 +33,7 @@ class Brew(first: Recipe, zero: Double = 0.0) {
     val flowShown get() = if (active) rate.shown else 0.0
     val samples = ArrayList<Sample>()
     var finished: Finished? = null; private set
-    var grounds: Double? = null; private set
+    var grounds: Double? = grounds; private set
     /** 진동으로 알릴 때마다 하나씩 늘어남 */
     var buzz = 0; private set
 
@@ -46,7 +46,12 @@ class Brew(first: Recipe, zero: Double = 0.0) {
     var offset = zero; private set
     private var zeroTo = 0.0
     /** 영점으로 지운 무게의 합 = 저울 위 도구들 */
-    private var tared = 0.0
+    var tared = tared; private set
+    var paused = false; private set
+    /** 지금 푸어 번호(0부터) */
+    val index get() = pi
+    /** 다음 푸어까지 남은 초 (정한 시각이 있을 때만) */
+    val left get() = if (phase == Phase.WAIT) p.getOrNull(pi + 1)?.at?.let { max(0.0, it - t) } else null
     private var t = 0.0
     private var lastTick = -1.0
     private var lastSample = -1.0
@@ -86,6 +91,7 @@ class Brew(first: Recipe, zero: Double = 0.0) {
             if (zeroTo > now) { if (abs(raw) < .4) { offset = raw; zeroTo = 0.0 } }
             weight = if (zeroTo > now) 0.0 else raw - offset
         }
+        if (paused) { graceTo = now + .5; recent.clear(); fast.clear(); rate.clear(); stable = 0.0; return false }
         if (!live || now < graceTo) { recent.clear(); fast.clear(); rate.clear(); stable = 0.0; armAt = null; if (clockOn) t += dt; return false }
         val w = weight
         rate.tick(now, min(dt, .5), at, w)
@@ -197,12 +203,17 @@ class Brew(first: Recipe, zero: Double = 0.0) {
     }
 
     private fun finish(at: Double, kind: String, w: Double) {
-        val real = t; endT = at; this.kind = kind; extra = 0.0; buzz++
+        val real = t; endT = at; this.kind = kind; extra = 0.0; buzz++; paused = false
+        val poured = peak - recipe.beansIn; val on = w + tared
+        val got = if (kind != "auto" || serverW == null || on <= serverW * .6) null else (on - serverW).takeIf { it > 0 && it <= poured + 3 }
+        cupReal = got != null; cup = if (kind == "manual") null else got ?: (poured - recipe.dose * 2.1).takeIf { it > 0 }
         undo = if (kind == "manual") null else Drop(now, real)
         // 서버째 들었으면 저울에 서버가 없어 가수를 잴 수 없음
         if (recipe.bypass != null && kind != "all" && phase == Phase.DRAW) { phase = Phase.BYPASS; bypBase = w; bypStable = 0.0 } else done()
     }
     private var kind = ""
+    private var cup: Double? = null
+    private var cupReal = false
     private var extra = 0.0
 
     private fun done() {
@@ -210,8 +221,7 @@ class Brew(first: Recipe, zero: Double = 0.0) {
         val s = smooth(samples.filter { it.t < endT - .05 } + Sample(endT, peak))
         val r = recipe
         val steps = p.mapIndexed { i, q -> val l = log.getOrNull(i); Step(q.name, q.target, q.targetMax, q.at, l?.startT, l?.endT, l?.endW) }
-        val cup = if (kind == "manual") null else (peak - r.beansIn - r.dose * 2.1).takeIf { it > 0 }
-        finished = Finished(endT, peak, s, r.dose, kind, r, steps, extra, cup, grounds)
+        finished = Finished(endT, peak, s, r.dose, kind, r, steps, extra, cup, grounds, cupReal)
     }
 
     private fun resume(u: Drop, now: Double) {
@@ -231,7 +241,7 @@ class Brew(first: Recipe, zero: Double = 0.0) {
     }
     private fun bypGoal(): Double {
         val b = recipe.bypass ?: return 0.0
-        return if (b.total != null) max(5.0, Math.round(b.total - max(1.0, peak - recipe.beansIn - recipe.dose * 2.1)).toDouble()) else Math.round((b.min + b.max) / 2).toDouble()
+        return if (b.total != null) max(5.0, Math.round(b.total - max(1.0, cup ?: (peak - recipe.beansIn - recipe.dose * 2.1))).toDouble()) else Math.round((b.min + b.max) / 2).toDouble()
     }
     private fun bypMin() = recipe.bypass?.let { if (it.total != null) bypGoal() else it.min } ?: 0.0
 
@@ -251,6 +261,10 @@ class Brew(first: Recipe, zero: Double = 0.0) {
     /** 준비 끝 (가루를 안 쟀어도) */
     fun prepared(raw: Double, sentToScale: Boolean) { if (phase != Phase.PREP) return; tare(raw, sentToScale); phase = Phase.READY }
 
+    /** 준비 화면에서 다 재고 온 것: 재거나 묻지 않고 0으로만 맞추고 붓기를 기다림 */
+    fun ready(raw: Double, sentToScale: Boolean) { phase = Phase.READY; tare(raw, sentToScale) }
+    fun pause(on: Boolean) { if (phase == Phase.POUR || phase == Phase.WAIT || phase == Phase.DRAW) { paused = on; buzz++ } }
+
     /** 끝내기 */
     fun stop() {
         when (phase) {
@@ -268,6 +282,7 @@ class Brew(first: Recipe, zero: Double = 0.0) {
     fun guide(live: Boolean): Guide {
         val w = weight; val n = p.size; val nx = p.getOrNull(pi + 1)
         fun addN() = Math.round((nx?.target ?: 0.0) - (log.getOrNull(pi)?.endW ?: p[pi].target))
+        if (paused) return Guide(phase, "일시정지", sub = " ", hint = "이어서를 누르면 타이머가 다시 가요", tone = Tone.AMBER)
         val msg = if (!live && active) "저울 신호가 끊겼어요 · 타이머는 계속 가요" to Tone.WARN else flash?.takeIf { it.third > now }?.let { it.first to it.second }
         val then = if (phase != Phase.POUR && phase != Phase.WAIT) "" else if (nx == null) (if (recipe.end.isEmpty()) "마지막 푸어" else "마지막 푸어 · 끝 ${recipe.end}")
             else if (nx.at == null) "다음 · 물이 거의 빠지면 ${nx.goal}까지" else if (phase == Phase.WAIT) "다음 ${clock(nx.at)} · +${addN()}g 부어 ${nx.goal}까지" else "다음 ${clock(nx.at)} · ${nx.goal}까지"
@@ -326,7 +341,7 @@ class Brew(first: Recipe, zero: Double = 0.0) {
 
     companion object {
         /** 체험 저울: 레시피대로 붓는 사람 흉내. [x] = 붓기 준비가 끝난 뒤 초 */
-        fun demo(r: Recipe, x: Double): Double {
+        fun demo(r: Recipe, x: Double, lift: Double = 130.0): Double {
             var t = x - 3; if (t < 0) return 0.0
             var w = 0.0; var prev = 0.0; var free = 0.0
             for (q in r.pours) {
@@ -337,9 +352,9 @@ class Brew(first: Recipe, zero: Double = 0.0) {
             val end = max(free + 15, if (r.endMin != null && r.endMax != null) (r.endMin + r.endMax) / 2 else free + 40)
             if (t < end) return w
             t -= end + 5
-            val b = r.bypass ?: return w - 130
+            val b = r.bypass ?: return w - lift
             val add = if (b.total != null) max(5.0, b.total - (r.total - r.beansIn - r.dose * 2.1)) else (b.min + b.max) / 2
-            return w - 130 + add * (t / 6).coerceIn(0.0, 1.0)
+            return w - lift + add * (t / 6).coerceIn(0.0, 1.0)
         }
         /** 체험 저울: 가루 넣기 */
         fun demoDose(r: Recipe, x: Double) = if (r.water != null) 0.0 else r.dose * ((x - 2) / 3).coerceIn(0.0, 1.0)

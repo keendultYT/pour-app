@@ -93,8 +93,8 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (guide != null) DialText(guide.lab, d * .05f, c.dialText2, FontWeight.SemiBold)
-            DialText(shown(ui.weight), d * .205f, c.dialText.copy(alpha = ink), FontWeight.SemiBold)
-            DialText(guide?.unit ?: "무게(g)", d * .044f, c.dialText2)
+            DialText(if (ui.count > 0) "${ui.count}" else shown(ui.weight), d * .205f, if (ui.count > 0) c.acc else c.dialText.copy(alpha = ink), FontWeight.SemiBold)
+            DialText(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d * .044f, c.dialText2)
             if (guide != null) DialText(guide.sub.ifEmpty { " " }, d * .062f, if (guide.over) c.red else c.acc, FontWeight.SemiBold)
             Spacer(Modifier.height(d * if (guide != null) .015f else .045f))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d * .05f)) {
@@ -108,6 +108,29 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
                     DialText("유량(g/s)", d * .042f, c.dialText2)
                 }
             }
+        }
+    }
+}
+
+/** 숫자 하나만 크게 보여 주는 원 (준비·소분) */
+@Composable
+fun NumberDial(top: String, big: String, unit: String, under: String, turn: Double, alive: Boolean, modifier: Modifier = Modifier) {
+    val c = pour; val ink = if (alive) 1f else .38f
+    BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = "$top, ${big}그램, $under" }, Alignment.Center) {
+        val d = maxWidth
+        Canvas(Modifier.fillMaxSize()) {
+            val k = size.width / 300f; val lit = floor(turn * N).toInt()
+            fun at(a: Double) = center + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat())
+            drawCircle(c.ring, 149 * k)
+            for (i in 0 until N) drawCircle(if (i < lit) c.dotOn else c.dotOff, (if (i % 6 == 0) 2.6f else 1.7f) * k, at(i.toDouble() / N * 2 * PI - PI / 2))
+            if (turn > .003) drawCircle(c.acc, 6.5f * k, at(turn * 2 * PI - PI / 2))
+            drawCircle(c.disc, 122 * k); drawCircle(c.dialLine, 122 * k, style = Stroke(k))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(d * .012f)) {
+            DialText(top, d * .055f, c.dialText2)
+            DialText(big, d * .205f, c.dialText.copy(alpha = ink), FontWeight.SemiBold)
+            DialText(unit, d * .044f, c.dialText2)
+            DialText(under, d * .06f, c.acc, FontWeight.SemiBold)
         }
     }
 }

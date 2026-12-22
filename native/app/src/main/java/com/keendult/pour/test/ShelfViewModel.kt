@@ -219,10 +219,10 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     fun portionRecord() { engine?.let { if (it.canRecord()) it.record(); publish(it) } }
     fun portionClose() {
         val e = engine ?: return; val p = portion
-        engine = null; portion = null; pour.portioning = false; pour.scale.demoAs(null); showPart(1)
+        engine = null; portion = null; pour.portioning = false; pour.scale.demoAs(f = null); showPart(1)
         if (p != null && e.bags.isNotEmpty()) { say("${e.bags.size}봉 기록했어요"); labels(p.bean, e.bags.map { it.no }) }
     }
-    override fun onCleared() { if (engine != null) { pour.portioning = false; pour.scale.demoAs(null) } }
+    override fun onCleared() { if (engine != null) { pour.portioning = false; pour.scale.demoAs(f = null) } }
 
     fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 봉지를 뺐어요" else "${no}번 봉지를 되살렸어요") }
     fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }

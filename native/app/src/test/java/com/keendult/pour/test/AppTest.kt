@@ -57,28 +57,41 @@ class AppTest {
         rule.onNodeWithContentDescription("뒤로").performClick(); pass(1)
     }
 
-    /** 레시피북 → 고르기 → 안내대로 (체험 저울) → 저장 → 기록. 중간에 접었다 펴도 이어짐 */
+    private fun until(what: String, sec: Int = 300, ok: () -> Boolean) { for (i in 0..sec) { if (ok()) return; Thread.sleep(5); pass(1) }; error(what) }
+
+    /** 레시피북 → 준비 → 붓기 → 결과가 저절로 저장 → 맛 적기 → 다시 해보기 (체험 저울). 중간에 접었다 펴도 이어짐 */
     @Test fun recipeFromBookToRecord() {
         rule.mainClock.autoAdvance = false
         vm().scale.startDemo(); pass(1)
-        val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]
-        for (i in 0..200) { if (rc.ready) break; Thread.sleep(20); pass(1) }
+        val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]; val br = ViewModelProvider(rule.activity)[BrewViewModel::class.java]
+        until("recipes") { rc.ready }
         rule.onNodeWithText("레시피북").performClick(); pass(1)
         rc.search = "랜스 더블"; pass(1)
         rule.onNodeWithText("랜스 더블블룸 · 15g", substring = false, useUnmergedTree = true).performClick(); pass(1)
-        rule.onNodeWithText("15g으로 내리기").performClick(); pass(7)
-        assertTrue("${vm().ui.guide}", vm().ui.guide!!.hint.contains("15.0g"))
-        rule.onNodeWithContentDescription("영점").performClick(); pass(8)
-        assertTrue("${vm().ui.guide}", vm().ui.running)
-        assertTrue(!vm().pick(null))                          // 내리는 중에는 못 바꿈
-        rule.activityRule.scenario.recreate(); pass(1); assertTrue(vm().ui.running)
-        for (i in 0..300) { if (vm().ui.finished != null) break; pass(1) }
-        rule.onNodeWithText("기록 저장").performClick(); pass(3)
-        val r = vm().records.list.value.first()
-        assertEquals("랜스 더블블룸 · 15g", r.name); assertTrue("${r.score}", r.score!! >= 80); assertTrue("${r.steps}", r.steps.all { it.hit == true })
-        assertEquals("준비", vm().ui.guide!!.lab)               // 다시 내릴 준비
-        assertTrue(vm().pick(null)); pass(1); assertEquals(null, vm().ui.guide)
+        rule.onNodeWithText("15g으로 내리기").performClick(); pass(1)
+        rule.onNodeWithText("원두 계량").assertExists(); assertEquals(null, vm().recipe)
+        br.grind("코만단테", "24"); br.temp(93.0)
+        until("prep") { br.ui != null }; assertEquals(15.0, br.ui!!.recipe!!.dose, .06)
+        until("pour") { br.active }; pass(3)
+        rule.onNodeWithContentDescription("일시정지").performClick(); pass(1); val t = br.time(); pass(3); assertEquals(t, br.time(), .01)
+        rule.onNodeWithContentDescription("이어서").performClick(); pass(1)
+        rule.onNodeWithContentDescription("그만두기").performClick(); pass(1); rule.onNodeWithText("그만 내릴까요?").assertExists(); rule.onNodeWithText("취소").performClick(); pass(1)
+        rule.activityRule.scenario.recreate(); pass(1); assertTrue(br.active); assertTrue(vm().ui.idle)
+        until("done") { br.result != null }; pass(1)
+        rule.onNodeWithText("추출 완료").assertExists()
+        var r = vm().records.list.value.first()
+        assertEquals(br.result, r.id); assertEquals("랜스 더블블룸 · 15g", r.name); assertEquals("코만단테", r.grinder); assertEquals(93.0, r.tempC!!, 0.0); assertTrue(!r.bevGuess); assertTrue(r.steps.all { it.endW != null })
+        br.edit(r) { it.taste("acid", "sour") }; pass(2)
+        rule.onNodeWithText("다시 해보기").performClick(); pass(1); assertEquals("코만단테", br.setup.grinder); assertEquals(0, br.prepUi!!.step)
+        rule.onNodeWithContentDescription("그만두기").performClick(); pass(1); assertTrue(!br.open)
+        r = vm().records.list.value.first(); assertEquals("sour", r.acid)
         vm().delete(r.id); vm().scale.disconnect(); pass(1)
+    }
+
+    /** 저울 탭은 따로: 레시피를 골라도 저울 화면에서만 */
+    @Test fun scaleTabStaysSimple() {
+        rule.mainClock.autoAdvance = false; pass(1)
+        rule.onNodeWithText("레시피 없이").assertExists(); assertEquals(null, vm().ui.guide); rule.onNodeWithText("시작").assertExists()
     }
 
     /** 화면에서 백업 열기 → 확인 → 목록에 나옴 → 저장 */

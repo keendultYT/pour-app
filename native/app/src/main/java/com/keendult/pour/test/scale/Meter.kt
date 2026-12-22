@@ -13,7 +13,7 @@ data class Sample(val t: Double, val w: Double)
 data class Finished(
     val seconds: Double, val water: Double, val samples: List<Sample>, val dose: Double?, val kind: String,
     /** 레시피로 내렸을 때만: 푸어별 결과 · 더한 물 · 커피액(어림) · 잰 가루 */
-    val recipe: Recipe? = null, val steps: List<Step> = emptyList(), val bypass: Double = 0.0, val cup: Double? = null, val grounds: Double? = null,
+    val recipe: Recipe? = null, val steps: List<Step> = emptyList(), val bypass: Double = 0.0, val cup: Double? = null, val grounds: Double? = null, /** 서버 무게를 알아 [cup]을 저울로 잰 것 */ val cupReal: Boolean = false,
 ) {
     val poured get() = water - (recipe?.beansIn ?: 0.0)
     val score by lazy { recipe?.let { scoreOf(steps, samples, seconds, it.endMin, it.endMax) } }

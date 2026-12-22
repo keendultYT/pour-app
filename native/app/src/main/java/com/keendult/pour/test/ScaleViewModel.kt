@@ -34,7 +34,9 @@ data class ScaleUi(
     val samples: List<Sample> = emptyList(),
     val finished: Finished? = null,
     /** 레시피로 내리는 중이면 */
-    val recipe: Recipe? = null, val guide: Guide? = null, val canTare: Boolean = true,
+    val recipe: Recipe? = null, val guide: Guide? = null, val canTare: Boolean = true, val paused: Boolean = false,
+    /** 다음 푸어까지 5초 안이면 남은 초 */
+    val count: Int = 0,
 )
 
 class ScaleViewModel(app: Application) : AndroidViewModel(app) {
@@ -75,7 +77,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val key = if (on) b to (b != null && b.phase != Phase.PREP) else null
         if (key == demoOf) return
         val had = demoOf; demoOf = key
-        if (key == null || b == null) { if (had?.first != null) scale.demoAs(null); return }
+        if (key == null || b == null) { if (had?.first != null) scale.demoAs(f = null); return }
         val r = b.recipe
         if (key.second) scale.demoAs { Brew.demo(r, it) } else scale.demoAs { Brew.demoDose(r, it) }
     }
@@ -95,7 +97,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     private fun step() {
         val t = now()
         // 소분하는 동안은 원두 무게를 추출로 보지 않음
-        if (pour.portioning) { away = true; return }
+        if (pour.portioning || pour.brewing) { away = true; return }
         if (away) { away = false; if (meter.idle) meter.reset() }
         // 신호가 끊긴 동안은 마지막 무게로 끝을 판단하지 않음 (타이머는 실제 시간이라 계속 감)
         val live = scale.live

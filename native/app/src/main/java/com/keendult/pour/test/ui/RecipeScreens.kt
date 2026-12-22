@@ -187,7 +187,7 @@ fun RecipeDetail(vm: RecipeViewModel, r0: Recipe?, records: List<Record>, showBa
                 }
             }
             Section("드로다운", r.end) { Body(r.drawNote.ifEmpty { "물이 다 빠질 때까지 기다려요. 목표보다 많이 빠르면 한 단계 곱게, 많이 늦으면 한 단계 굵게 맞춰요." }) }
-            r.bypass?.let { Section("물 더하기", it.text) { Body("드리퍼를 뺀 서버에 뜨거운 물을 바로 부어요. 저울 화면이 더한 양을 보여 줘요.") } }
+            r.bypass?.let { Section("물 더하기", it.text) { Body("드리퍼를 뺀 서버에 뜨거운 물을 바로 부어요. 내릴 때 화면이 더한 양을 보여 줘요.") } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LineButton("위로", { vm.move(r0, -1) }, Modifier.weight(1f), enabled = vm.beside(r0, -1) != null)
                 LineButton("아래로", { vm.move(r0, 1) }, Modifier.weight(1f), enabled = vm.beside(r0, 1) != null)

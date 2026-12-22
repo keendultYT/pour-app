@@ -49,7 +49,7 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
     val f = remember(samples) { flows(s) }
     val last = s.lastOrNull()?.t ?: 0.0
     val plan = remember(recipe?.pours) { recipe?.let(::planOf).orEmpty() }
-    val planEnd = if (plan.isEmpty()) 0.0 else recipe?.endMax ?: plan.last().t
+    val planEnd = if (plan.isEmpty()) 0.0 else recipe?.endMax ?: plan.last().last().t
     val planTop = recipe?.pours?.last()?.top ?: 0.0
     val tTo = max(30.0, ceil((max(last, planEnd - 5) + 5) / 30) * 30).toFloat()
     val wTo = max(50.0, ceil(max(planTop, s.maxOfOrNull { it.w } ?: 0.0) * 1.1 / 50) * 50).toFloat()
@@ -87,7 +87,7 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
             }
             // 레시피 목표: 점선 (정한 시각이 없는 푸어는 목표 높이만)
             val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
-            if (plan.isNotEmpty()) drawPath(Path().apply { plan.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }, c.sub.copy(alpha = .75f), style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+            if (plan.isNotEmpty()) plan.forEach { l -> drawPath(Path().apply { l.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }, c.sub.copy(alpha = .75f), style = Stroke(1.5.dp.toPx(), pathEffect = dash)) }
             else recipe?.pours?.forEach { drawLine(c.sub.copy(alpha = .5f), Offset(l, y(it.target)), Offset(l + pw, y(it.target)), 1.dp.toPx(), pathEffect = dash) }
             if (s.size < 2) return@Canvas
             val area = Path().apply { moveTo(x(s[0].t), yf(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), yf(f[i])) }; lineTo(x(last), yf(0.0)); close() }
@@ -118,16 +118,18 @@ private fun Key(s: String, col: Color) = Row(verticalAlignment = Alignment.Cente
     Text(s, color = pour.t2, style = MaterialTheme.typography.bodySmall)
 }
 
-/** 레시피대로 초당 5g쯤으로 부었을 때의 선. 시각 없는 푸어가 있으면 빈 목록 */
-private fun planOf(r: Recipe): List<Sample> {
+/**
+ * 목표를 보여 주는 점선들. 붓는 빠르기는 레시피에 거의 안 적혀 있어서 지어내지 않고, 푸어마다 그 시간 동안의 목표 무게만 가로로 그음.
+ * 글에 '초당 N g'이 적힌 푸어만 그 빠르기로 비스듬히 올라감. 정한 시각이 없는 푸어가 있으면 빈 목록(높이만 그림)
+ */
+internal fun planOf(r: Recipe): List<List<Sample>> {
     if (r.free) return emptyList()
-    val out = ArrayList<Sample>(); var prev = 0.0
-    r.pours.forEachIndexed { i, p ->
-        val next = r.pours.getOrNull(i + 1)?.at ?: Double.MAX_VALUE
-        out += Sample(p.at!!, prev); out += Sample(minOf(p.at + (p.target - prev) / 5, next), p.target); prev = p.target
+    var prev = 0.0
+    return r.pours.mapIndexed { i, p ->
+        val a = p.at!!; val next = r.pours.getOrNull(i + 1)?.at ?: max(a + 20, r.endMax ?: 0.0)
+        val up = p.rate?.let { a + (p.target - prev) / it }?.takeIf { it < next }
+        (if (up != null) listOf(Sample(a, prev), Sample(up, p.target), Sample(next, p.target)) else listOf(Sample(a, p.target), Sample(next, p.target))).also { prev = p.target }
     }
-    out += Sample(max(out.last().t, r.endMax ?: 0.0), prev)
-    return out
 }
 
 /** 목록에 넣는 작은 곡선 */

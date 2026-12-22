@@ -8,6 +8,8 @@ const lib = vm.runInNewContext('(' + cut('const LIB=[', '\n];').replace('const L
 const out = lib.map((r, i) => { const o = { id: 'b' + i, ...r }; delete o.tagCls; return o; });
 fs.writeFileSync(path.join(root, 'app/src/main/assets/recipes.json'), '[\n' + out.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');
 
+fs.writeFileSync(path.join(root, 'app/src/main/assets/flavors.json'), JSON.stringify(vm.runInNewContext(line('const FLAVORS=').replace('const FLAVORS=', '').trim().replace(/;$/, ''))));
+
 const c = vm.createContext({ console, DB: { flags: {} } });
 vm.runInContext([line('const TOL='), line('const tMax='), line('const tDev='), line('const DRIP_GROUPS='), line('const WIN_RE='), cut('const dripGroup=', '};'),
   'const tgEarly=()=>false;', line('const RATIO_DEF='), 'const ratioCfg=()=>RATIO_DEF();', fn('ratioRecipe'), fn('scoreOf'),
@@ -28,3 +30,21 @@ for (const r of lib.slice(0, 40)) {
 const ratio = [{ dose: 12, x: [2.5, 6.5, 10.5, 16], at: [0, 35, 65, 95], endMin: 150, endMax: 180, temp: 93 }, { dose: 17.5, x: [3, 8.5, 15], at: [0, null, 70], endMin: 120, endMax: 160, temp: 90 }];
 fs.writeFileSync(path.join(root, 'app/src/test/resources/web-recipes.json'), JSON.stringify({ groups: Object.fromEntries(lib.map(r => [r.name, w.dripGroup(r)])), scores, ratio: ratio.map(q => ({ cfg: q, recipe: w.ratioRecipe(q) })) }));
 console.log(out.length, scores.map(x => x.score).join(' '));
+
+// 분쇄도 추천 · 맛 조언 · 예상 농도의 답안 (기록 60개를 지어내 웹 코드로 계산)
+const q = vm.createContext({ console, DB: { flags: {}, history: [], beans: [{ id: 'a', level: '약' }, { id: 'b', level: '중강' }] }, LIB: out, RECIPE: null, st: {} });
+vm.runInContext([line('const BASE_UM='), 'const esc=x=>String(x),fmtS=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,"0")}`,GS={recs:[]},recipeByName=n=>LIB.find(r=>r.name===n);', line('const LEVELS='),
+  line('const gNorm='), line('const sameG='), fn('calib'), line('function gDec('), fn('umAt'), fn('setFor'), line('function finerSign('), line('const fmtSet='), line('const tgEarly='), line('function grindOk('), line('const TASTE='),
+  line('const tUp='), fn('tasteDir'), line('function nextSet('), fn('grindAdvice'), fn('grindRec'), line('const doseOf='), line('const waterOf='), fn('yieldOf'), line('const ROAST_F='), line('const clampN='), fn('tempOfRecipe').split('\n')[0], fn('tdsFactors'), line('const facTxt='), fn('tdsCal'), line('function tdsEst('),
+  'this.w={grindRec,grindAdvice,tdsEst,facTxt,GS}'].join('\n'), q);
+const pick = a => a[Math.floor(rnd() * a.length)], names = [out[0], out[1], out.find(r => r.grindNote), out.find(r => r.grindUm) || out[2]], hs = [];
+for (let i = 0; i < 60; i++) {
+  const r = pick(names), g = pick(['코만단테', 'EK43']), set = String(pick([20, 22, 25, 26])), w = r.total || r.pours[r.pours.length - 1].target;
+  const taste = {}; if (rnd() > .4) taste.acid = pick(['sour', 'bal', 'bitter']); if (rnd() > .5) taste.body = pick(['thin', 'ok', 'heavy']); if (rnd() > .5) taste.rating = 1 + Math.floor(rnd() * 5);
+  hs.push({ id: 'h' + i, date: 1e12 - i * 1e6, name: r.name, dose: r.dose, w, beansIn: 0, bypass: rnd() > .8 ? 40 : 0, src: 'dot', endKind: 'auto', samples: [], steps: [], endMin: r.endMin ?? null, endMax: r.endMax ?? null, t: Math.round((r.endMin || 150) - 20 + rnd() * 60),
+    beanId: pick(['a', 'b']), grinder: g, setting: set, ...(Object.keys(taste).length ? { taste } : {}), tempC: 88 + Math.floor(rnd() * 8), ...(rnd() > .7 ? { tds: +(1.2 + rnd() * .4).toFixed(2) } : {}), score: null, ...(rnd() > .5 ? { water: { id: 'w' + pick([1, 2]), name: '물', ppm: 90 } } : {}) });
+}
+q.DB.history = hs;
+const adv = names.flatMap(r => ['코만단테', 'EK43', '새것'].flatMap(g => ['a', 'b', 'c'].map(b => { const o = q.w.grindRec(r, g, b); return { recipe: r.name, grinder: g, bean: b, set: o.set == null ? null : String(o.set), um: o.um, why: o.why, note: !!o.note }; })));
+const est = hs.map(h => { const e = q.w.tdsEst(h); return { next: q.w.grindAdvice(h), tds: e.tds2, ey: e.ey2, measured: e.mEY, times: e.cal ? e.cal.n : 0, factors: q.w.facTxt(e.F) }; });
+fs.writeFileSync(path.join(root, 'app/src/test/resources/web-brew.json'), JSON.stringify({ history: hs, adv, est }));

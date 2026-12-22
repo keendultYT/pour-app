@@ -258,26 +258,7 @@ fun PortionScreen(p: PortionUi, scale: ScaleState, act: PortionActions) {
 }
 
 @Composable
-private fun PortionDial(s: Say, p: PortionUi, modifier: Modifier) {
-    val c = pour; val ink = if (p.alive || p.phase == Phase.END) 1f else .38f
-    BoxWithConstraints(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = "${s.top}, ${s.big}그램, ${s.under}" }, Alignment.Center) {
-        val d = maxWidth
-        Canvas(Modifier.fillMaxSize()) {
-            val k = size.width / 300f; val n = 72; val lit = floor(s.turn * n).toInt()
-            fun at(a: Double) = center + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat())
-            drawCircle(c.ring, 149 * k)
-            for (i in 0 until n) drawCircle(if (i < lit) c.dotOn else c.dotOff, (if (i % 6 == 0) 2.6f else 1.7f) * k, at(i.toDouble() / n * 2 * PI - PI / 2))
-            if (s.turn > .003) drawCircle(c.acc, 6.5f * k, at(s.turn * 2 * PI - PI / 2))
-            drawCircle(c.disc, 122 * k); drawCircle(c.dialLine, 122 * k, style = Stroke(k))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(d * .012f)) {
-            DialText(s.top, d * .055f, c.dialText2)
-            DialText(s.big, d * .205f, c.dialText.copy(alpha = ink), FontWeight.SemiBold)
-            DialText("무게(g)", d * .044f, c.dialText2)
-            DialText(s.under, d * .06f, c.acc, FontWeight.SemiBold)
-        }
-    }
-}
+private fun PortionDial(s: Say, p: PortionUi, modifier: Modifier) = NumberDial(s.top, s.big, "무게(g)", s.under, s.turn, p.alive || p.phase == Phase.END, modifier)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

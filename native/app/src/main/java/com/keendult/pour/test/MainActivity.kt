@@ -56,6 +56,9 @@ import androidx.navigation3.ui.NavDisplay
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.scale.Link
 import com.keendult.pour.test.ui.BackupPanel
+import com.keendult.pour.test.ui.BrewPicks
+import com.keendult.pour.test.ui.BrewScreen
+import com.keendult.pour.test.ui.RecordActs
 import com.keendult.pour.test.ui.Empty
 import com.keendult.pour.test.ui.Glyph
 import com.keendult.pour.test.ui.Hinge
@@ -82,12 +85,13 @@ class MainActivity : ComponentActivity() {
     private val bk by viewModels<BackupViewModel>()
     private val sh by viewModels<ShelfViewModel>()
     private val rc by viewModels<RecipeViewModel>()
+    private val br by viewModels<BrewViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, sh, rc, opened) } }
+        setContent { PourTheme { App(vm, bk, sh, rc, br, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -95,7 +99,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, opened: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var record by rememberSaveable { mutableStateOf<String?>(null) }   // 원두에서 눌러 열 기록
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -106,7 +110,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val snack = remember { SnackbarHostState() }
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
-    LaunchedEffect(opened) { if (opened > 0) tab = 0 }
+    LaunchedEffect(opened) { if (opened > 0 && !br.open) tab = 0 }
     SideEffect { view.keepScreenOn = scale.link == Link.ON }
     LaunchedEffect(scale.message) { scale.message?.let { snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); snack.showSnackbar(it) } }
 
@@ -125,7 +129,18 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
 
     fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r)) { rc.sheet = null; tab = 0 } }
+    /** 레시피북에서 내리기: 준비부터 */
+    fun cook(r: com.keendult.pour.test.data.Recipe, from: Record? = null) { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else { rc.sheet = null; br.start(r, from) } }
+    fun again(r: Record) {
+        val b = rc.book.all.find { it.name == r.name } ?: rc.book.ratio.recipe().takeIf { r.name.startsWith("비율 레시피") }
+        if (b == null) vm.scale.say("이 레시피를 목록에서 찾지 못했어요") else { val d = r.dose; cook(if (d != null && kotlin.math.abs(d - (r.baseDose ?: d)) >= 1 && kotlin.math.abs(r.poured / d - b.pourWater / b.dose) < .5) (if (b.ratio) rc.book.ratio.recipe(d) else b.of(d)) else b, r) }
+    }
+    val est = remember(records, rc.book, sh.shelf.beans.collectAsStateWithLifecycle().value) { br.model(rc.book) }
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors)
+    fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
+    fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
+    LaunchedEffect(br.buzz) { if (br.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
     LaunchedEffect(vm.buzz) { if (vm.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
 
     val info = currentWindowAdaptiveInfoV2()
@@ -140,12 +155,19 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                     openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick },
                 ), hinge,
             )
-            1 -> RecipeTab(rc, records) { brew(it) }
+            1 -> RecipeTab(rc, records) { cook(it) }
             2 -> ShelfTab(sh, records) { record = it; tab = 3 }
-            else -> RecordsTab(records, { bk.open = true }, record, { record = null }, { r -> pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) } }, { r -> pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) } }) { vm.delete(it) }
+            else -> RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts) { vm.delete(it) }
             }
         }
         sh.portion?.let { PortionScreen(it, scale, PortionActions(sh::portionRecord, sh::portionZero, sh::portionUndo, sh::portionClose, ::openScale)) }
+        if (br.open) {
+            val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()
+            BrewScreen(br, rc.book, scale, beans, waters, records, BrewPicks(
+                { pickBean(sh, br.setup.bean?.let { i -> if (br.setup.pack > 0) "$i#${br.setup.pack}" else i }, br::pickBean) }, { sh.picker = Picker(false, "섞을 원두 고르기", br.setup.mix, none = "섞지 않기") { i, _ -> br.pickMix(i.takeIf { it != br.setup.bean }) } },
+                { pickWater(sh, br.setup.water, br.setup.bean) { br.pickWater(it) } }, ::openScale,
+            ), hinge) { r -> RecordDetail(r, false, br::close, { br.close(); vm.delete(it) }, ::bean, ::water, acts = acts, fresh = true) }
+        }
         ScalePanel(
             picking, scale, vm.scale.known(), { picking = false; vm.scale.stopPicking() },
             { a, n -> picking = false; vm.scale.connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
@@ -163,7 +185,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { pickWater(sh, vm.useWater, b?.id) { vm.useWater = it } }, vm::save, vm::discard,
         )
         val hap = LocalHapticFeedback.current
-        ShelfPanels(sh, { !vm.ui.idle }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
+        ShelfPanels(sh, { !vm.ui.idle || br.open }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     }
 }
@@ -195,7 +217,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun RecordsTab(
-    records: List<Record>, onBackup: () -> Unit, first: String? = null, onOpened: () -> Unit = {}, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, onDelete: (String) -> Unit,
+    records: List<Record>, onBackup: () -> Unit, first: String? = null, onOpened: () -> Unit = {}, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, acts: RecordActs = RecordActs(), onDelete: (String) -> Unit,
 ) {
     val stack = rememberNavBackStack(ListKey)
     LaunchedEffect(first) { if (first != null) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(DetailKey(first)); onOpened() } }
@@ -210,7 +232,7 @@ fun RecordsTab(
                 RecordList(records, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup)
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
-                RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) }, onBean, onWater)
+                RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) }, onBean, onWater, acts = acts)
             }
         },
     )

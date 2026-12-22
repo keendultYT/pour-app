@@ -16,6 +16,8 @@ data class Pour(
     val top get() = targetMax ?: target
     /** 목표에서 벗어난 g (모자라면 −, 넘치면 +) */
     fun off(w: Double) = if (w < target) w - target else if (w > top) w - top else 0.0
+    /** 글에 적힌 붓는 빠르기(초당 g). 안 적혀 있으면 null */
+    val rate by lazy { Regex("초당 (\\d+(?:\\.\\d+)?)(?:~(\\d+(?:\\.\\d+)?))?g").find(tip)?.let { m -> val a = m.groupValues[1].toDouble(); (a + (m.groupValues[2].toDoubleOrNull() ?: a)) / 2 } }
     val goal get() = if (targetMax != null) "${target.n()}~${targetMax.n()}g" else "${target.n()}g"
 }
 
@@ -42,6 +44,8 @@ data class Recipe(
     val pourWater get() = water ?: total
     /** 저울 무게에 섞여 있는 원두 */
     val beansIn get() = if (water != null) dose else 0.0
+    /** 레시피가 권하는 굵기(µm) */
+    val grindUm: Pair<Double, Double>? by lazy { if (raw.isEmpty()) null else JSONObject(raw).optJSONObject("grindUm")?.let { it.optDouble("min") to it.optDouble("max") }?.takeIf { it.first > 0 && it.second > 0 } }
     val end get() = if (endMin != null && endMax != null) "${clock(endMin)}~${clock(endMax)}" else ""
     val tempText get() = if ("미기재" in temp) "" else temp
     val dripperText get() = if ("미기재" in dripper) "" else dripper

@@ -46,7 +46,36 @@ data class Record(
         .filter { it.optDouble("target", 0.0) > 0 }.map { (if (it.isNull("at") || it.optBoolean("free")) null else it.optDouble("at")) to it.optDouble("target") }
     /** 커뮤니티에 공유한 기록의 주소 */
     val url get() = x.optJSONObject("shared")?.let { if (it.optString("id").isEmpty() || it.optString("week").isEmpty()) null else "https://pour.keendult.com/r/${it.optString("id")}" }
-    private fun with(f: JSONObject.() -> Unit) = copy(more = base().apply(f).toString())
+    fun with(f: JSONObject.() -> Unit) = copy(more = base().apply(f).toString())
+    private fun d(k: String) = if (x.isNull(k)) null else x.optDouble(k).takeIf { !it.isNaN() }
+    val grinder get() = s("grinder")
+    val setting get() = s("setting")
+    val grindUm get() = d("grindUm")?.takeIf { it > 0 }
+    val tempC get() = d("tempC")
+    val tds get() = d("tds")?.takeIf { it > 0 }
+    val tdsOff get() = x.optBoolean("tdsOff") || x.optInt("tdsOff") > 0
+    val immersed get() = x.optInt("imm") > 0 || x.optBoolean("imm")
+    /** 드리퍼에 넣은 가루를 쟀으면 그것, 아니면 계량한 원두 */
+    val realDose get() = d("grounds")?.takeIf { it > 0 } ?: dose ?: 0.0
+    val bev get() = x.optJSONObject("bev")?.optDouble("g")?.takeIf { !it.isNaN() && it > 0 }
+    val bevGuess get() = x.optJSONObject("bev")?.optBoolean("est", true) ?: true
+    val ppm get() = x.optJSONObject("water")?.optDouble("ppm", 0.0)?.takeIf { !it.isNaN() } ?: 0.0
+    val acid get() = x.optJSONObject("taste")?.optString("acid")?.ifEmpty { null }
+    val body get() = x.optJSONObject("taste")?.optString("body")?.ifEmpty { null }
+    val flavors: List<String> get() = x.optJSONArray("flavors")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    val baseDose get() = d("baseDose")
+    /** 듀얼 저울: 목표 커피액에서 컵을 일찍 뺐으면 시간으로 판단하지 않음 */
+    val atCup get() = span.let { it != null && seconds > 0 && seconds < it.first - 10 && (endKind == "cup" || !x.isNull("tgHitT")) }
+    /** 마지막 푸어 앞과 뒤의 물 */
+    val split: Double? get() { val l = steps; if (l.size < 3) return null; val a = l[l.size - 2].let { it.endW ?: it.target }; val b = l.last().let { it.endW ?: it.target }; val f = a - (water - poured); return if (f > 0 && b > a) f / (b - a) else null }
+    fun taste(k: String, v: Any?) = with { val t = optJSONObject("taste") ?: JSONObject(); if (v == null) t.remove(k) else t.put(k, v); if (t.length() == 0) remove("taste") else put("taste", t) }
+    fun grind(g: String, set: String, um: Int?) = with {
+        listOf("grinder", "setting", "grindUm", "grindId").forEach(::remove)
+        if (g.isNotBlank() || set.isNotBlank()) { put("grinder", g.trim()); put("setting", set.trim()); if (um != null) put("grindUm", um) }
+    }
+    fun temp(v: Double?) = with { remove("tempSrc"); if (v == null) remove("tempC") else put("tempC", if (v == Math.floor(v)) v.toLong() else v) }
+    fun note(fl: List<String>, m: String) = with { if (fl.isEmpty()) remove("flavors") else put("flavors", JSONArray(fl)); if (m.isBlank()) remove("memo") else put("memo", m.trim()) }
+    fun tds(v: Double?) = with { if (v == null) { remove("tds"); remove("tdsOff") } else put("tds", v) }
     fun withBean(b: Bean?, use: List<Use>) = with {
         listOf("beanId", "beanName", "beanUse").forEach(::remove)
         if (b != null) { put("beanId", b.id); put("beanName", b.label); put("beanUse", JSONArray().apply { use.forEach { u -> put(JSONObject().put("id", u.id).put("g", u.g).apply { if (u.pack > 0) put("pack", u.pack) }) } }) }
@@ -94,7 +123,8 @@ fun recordFrom(o: JSONObject): Record {
 
 private val OWN = setOf("id", "date", "name", "t", "w", "dose", "endKind", "samples")
 
-fun Finished.toRecord(now: Long, dose: Double?): Record {
+/** [book] = 레시피북에서 준비부터 내린 것 */
+fun Finished.toRecord(now: Long, dose: Double?, book: Boolean = false): Record {
     val step = (samples.size + 449) / 450
     val thin = if (step > 1) samples.filterIndexed { i, _ -> i % step == 0 || i == samples.lastIndex } else samples
     fun r1(v: Double) = Math.round(v * 10) / 10.0
@@ -103,9 +133,9 @@ fun Finished.toRecord(now: Long, dose: Double?): Record {
     val more = if (r == null) "" else JSONObject().apply {
         fun JSONObject.num1(k: String, v: Double?) = put(k, v?.let(::r1) ?: JSONObject.NULL)
         put("rid", r.id); put("total", r.total); num1("endMin", r.endMin); num1("endMax", r.endMax)
-        put("beansIn", r.beansIn); put("bypass", bypass); put("bev", if (cup == null) JSONObject.NULL else JSONObject().put("g", r1(cup)).put("est", true))
-        put("src", "dot"); put("via", "scm"); put("baseDose", r.baseDose); put("baseTotal", r.baseTotal)
-        if (grounds != null) put("grounds", if (dose != null) dose else grounds)
+        put("beansIn", r.beansIn); put("bypass", bypass); put("bev", if (cup == null) JSONObject.NULL else JSONObject().put("g", r1(cup)).put("est", !cupReal))
+        put("src", "dot"); if (!book) put("via", "scm"); put("baseDose", r.baseDose); put("baseTotal", r.baseTotal)
+        if (grounds != null) put("grounds", if (dose != null && !book) dose else grounds)
         put("steps", JSONArray().apply {
             steps.forEach { s -> put(JSONObject().put("name", s.name).put("target", s.target).apply { if (s.targetMax != null) put("targetMax", s.targetMax); num1("at", s.at); num1("endW", s.endW); num1("startT", s.startT); num1("endT", s.endT) }) }
         })

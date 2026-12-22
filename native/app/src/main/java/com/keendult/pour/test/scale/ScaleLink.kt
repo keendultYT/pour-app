@@ -351,7 +351,8 @@ class ScaleLink(private val ctx: Context) {
     private var demoFrom = 0.0
     /** 체험 저울이 흉내 낼 무게. 없으면 추출 */
     private var demoShape: ((Double) -> Double)? = null
-    fun demoAs(f: ((Double) -> Double)?) { demoShape = f; demoFrom = SystemClock.elapsedRealtime() / 1000.0; demoBase = 0.0 }
+    /** [keep]이면 잡아 둔 영점을 그대로 두고 흉내만 바꿈 */
+    fun demoAs(keep: Boolean = false, f: ((Double) -> Double)?) { demoShape = f; demoFrom = SystemClock.elapsedRealtime() / 1000.0; if (!keep) demoBase = 0.0 }
 
     fun startDemo() {
         disconnect(); byUser = false

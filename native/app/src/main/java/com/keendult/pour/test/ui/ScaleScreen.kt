@@ -215,7 +215,7 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
+fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
     val t = when {
         s.link == Link.CONNECTING -> "저울에 연결하고 있어요"
         s.link == Link.OFF -> if (s.searching) "저울을 켜면 저절로 연결돼요" else "오른쪽 위에서 저울을 연결해요"
@@ -263,7 +263,7 @@ private fun Labeled(s: String, show: Boolean, f: @Composable () -> Unit) = Colum
 }
 
 @Composable
-private fun RoundButton(i: ImageVector, s: String, size: Dp, on: Boolean, label: Boolean, f: () -> Unit) {
+fun RoundButton(i: ImageVector, s: String, size: Dp, on: Boolean, label: Boolean, f: () -> Unit) {
     val src = remember { MutableInteractionSource() }
     Labeled(s, label) {
         Surface(
@@ -352,17 +352,18 @@ fun EndNote(t: Double, lo: Double, hi: Double, modifier: Modifier = Modifier) {
 @Composable
 fun StepTable(l: List<Step>, modifier: Modifier = Modifier) = Column(modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 8.dp)) {
     val num = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM)
-    @Composable fun line(a: String, b: String, bc: androidx.compose.ui.graphics.Color, c: String, cc: androidx.compose.ui.graphics.Color, head: Boolean = false) = Row(Modifier.fillMaxWidth().padding(vertical = if (head) 3.dp else 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    @Composable fun line(a: String, b: String, bc: androidx.compose.ui.graphics.Color, c: String, cc: androidx.compose.ui.graphics.Color, head: Boolean = false, sub: String = "") = Row(Modifier.fillMaxWidth().padding(vertical = if (head) 3.dp else 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val st = if (head) MaterialTheme.typography.bodySmall else num
-        Text(a, Modifier.weight(1.1f), color = if (head) pour.sub else pour.txt, style = if (head) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1.1f)) { Text(a, color = if (head) pour.sub else pour.txt, style = if (head) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis); if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM)) }
         Text(b, Modifier.weight(1f), color = bc, style = st, textAlign = TextAlign.End); Text(c, Modifier.weight(1f), color = cc, style = st, textAlign = TextAlign.End)
     }
     line("푸어", "무게", pour.sub, "시작", pour.sub, true)
     l.forEachIndexed { i, s ->
-        val late = s.late
+        val late = s.late; val prev = if (i > 0) l[i - 1].endW else 0.0
+        val rate = if (s.endW != null && prev != null && s.startT != null && s.endT != null && s.endT > s.startT + .5) "${((s.endW - prev) / (s.endT - s.startT)).coerceAtLeast(0.0).g()}g/s" else ""
         line(
             s.name.ifEmpty { "${i + 1}차" }, (s.endW?.let { "${it.g()} / " } ?: "- / ") + (if (s.targetMax != null) "${s.target.n()}~${s.targetMax.n()}" else s.target.n()), when (s.hit) { true -> pour.green; false -> pour.red; null -> pour.sub },
-            (s.startT?.let(::clock) ?: "-") + (s.at?.let { " / ${clock(it)}" } ?: ""), if (late == null || i == 0) pour.txt else if (kotlin.math.abs(late) <= 3) pour.green else pour.red,
+            (s.startT?.let(::clock) ?: "-") + (s.at?.let { " / ${clock(it)}" } ?: ""), if (late == null || i == 0) pour.txt else if (kotlin.math.abs(late) <= 3) pour.green else pour.red, sub = rate,
         )
     }
 }

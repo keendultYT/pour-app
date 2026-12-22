@@ -55,6 +55,7 @@ object Ico {
     val down = line("down", "M6 9.5l6 6 6-6")
     val up = line("up", "M6 14.5l6-6 6 6")
     val play = line("play", "M8 5.5v13l10-6.5z", fill = true)
+    val pause = line("pause", "M8.5 6.5v11M15.5 6.5v11", 3f)
     val stop = line("stop", "M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z", fill = true)
 }
 

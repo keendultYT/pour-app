@@ -36,6 +36,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.keendult.pour.test.data.ACID
+import com.keendult.pour.test.data.BODY
+import com.keendult.pour.test.data.Calib
+import com.keendult.pour.test.data.Flavors
+import com.keendult.pour.test.data.Tds
+import com.keendult.pour.test.data.grinders
+import com.keendult.pour.test.data.n
+import com.keendult.pour.test.data.nextText
+import kotlin.math.abs
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.clock
 import com.keendult.pour.test.data.g
@@ -79,40 +97,139 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
     }
 }
 
+/** 기록에서 고치고 이어 갈 것들. [change]가 없으면 보기만 */
+class RecordActs(
+    val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
+    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null,
+)
+
+/** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
 @Composable
-fun RecordDetail(r: Record?, showBack: Boolean, onBack: () -> Unit, onDelete: (String) -> Unit, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, modifier: Modifier = Modifier) {
+fun RecordDetail(
+    r: Record?, showBack: Boolean, onBack: () -> Unit, onDelete: (String) -> Unit, onBean: (Record) -> Unit = {}, onWater: (Record) -> Unit = {}, modifier: Modifier = Modifier,
+    acts: RecordActs = RecordActs(), fresh: Boolean = false,
+) {
     if (r == null) { Empty("지운 기록이에요"); return }
     var ask by rememberSaveable(r.id) { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().background(pour.bg).verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Column {
-                Text(r.name, style = MaterialTheme.typography.titleLarge, color = pour.txt)
-                Text(day(r.date), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        r.score?.let { Score(it) }
-        Stats(r.seconds, r.poured, r.dose)
-        r.span?.takeIf { r.seconds > 0 }?.let { (a, b) -> EndNote(r.seconds, a, b) }
-        r.steps.takeIf { l -> l.any { it.endW != null } }?.let { StepTable(it) }
-        if (r.facts.isNotEmpty()) Column(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
-            r.facts.forEach { (k, v) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(16.dp)) {
-                    Text(k, Modifier.width(64.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
-                    Text(v, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium)
+    var edit by rememberSaveable(r.id) { mutableStateOf("") }
+    val set = acts.change?.let { f -> { g: (Record) -> Record -> f(r, g) } }
+    Column(modifier.fillMaxSize().background(pour.bg)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+            val one = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+            Row(one, verticalAlignment = Alignment.CenterVertically) {
+                if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
+                Column(Modifier.weight(1f)) {
+                    if (fresh) Text("추출 완료", color = pour.acc, style = MaterialTheme.typography.labelLarge)
+                    Text(r.name, style = MaterialTheme.typography.titleLarge, color = pour.txt)
+                    Text(day(r.date), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+                }
+                r.score?.let { sc ->
+                    Column(horizontalAlignment = Alignment.End) {
+                        Score(sc)
+                        acts.all.filter { it.name == r.name && it.id != r.id }.mapNotNull { it.score }.maxOrNull()?.let { best -> Text(if (sc > best) "최고 기록" else "최고 ${best}점", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+                    }
                 }
             }
+            Column(one, Arrangement.spacedBy(14.dp)) {
+                Stats(r.seconds, r.poured, r.dose)
+                r.span?.takeIf { r.seconds > 0 }?.let { (a, b) -> if (r.atCup) Text("목표 커피액에서 끝냈어요. 시간으로는 판단하지 않아요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium) else EndNote(r.seconds, a, b) }
+                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(260.dp))
+                if (set != null) Section("맛 방향") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        for (i in 1..5) IconButton({ set { it.taste("rating", if (r.rating == i) null else i) } }, Modifier.size(40.dp)) { Glyph(if (r.rating >= i) Ico.starOn else Ico.star, "평가 $i", 24.dp, if (r.rating >= i) pour.acc else pour.sub) }
+                    }
+                    Chips(ACID, r.acid, { k -> set { it.taste("acid", k.takeIf { r.acid != k }) } }, Modifier.padding(top = 8.dp))
+                    Chips(BODY, r.body, { k -> set { it.taste("body", k.takeIf { r.body != k }) } }, Modifier.padding(top = 8.dp))
+                    val t = r.nextText(acts.all)
+                    Text(t.ifEmpty { "고르면 다음에 어떻게 바꿀지 알려 드려요" }, Modifier.padding(top = 10.dp), color = if (t.isEmpty()) pour.sub else pour.txt, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (set != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PickRow(r.bean ?: "원두 고르기", if (r.bean == null) "" else "원두", r.bean == null, { onBean(r) })
+                    PickRow(listOfNotNull(r.grinder, r.setting).joinToString(" ").ifEmpty { "분쇄도 적기" }, if (r.grinder == null && r.setting == null) "" else "분쇄도" + (r.grindUm?.let { " · 약 ${it.n()}µm" } ?: ""), r.grinder == null && r.setting == null, { edit = "grind" })
+                    PickRow(r.waterName ?: "물 고르기", if (r.waterName == null) "" else "물", r.waterName == null, { onWater(r) })
+                    PickRow(r.tempC?.let { "${it.n()}℃" } ?: "물 온도 적기", if (r.tempC == null) "" else "물 온도", r.tempC == null, { edit = "temp" })
+                    PickRow(if (r.flavors.isEmpty() && r.memo == null) "맛 노트 적기" else r.flavors.joinToString(" · ").ifEmpty { r.memo!! }, if (r.flavors.isEmpty()) (if (r.memo == null) "" else "맛 노트") else r.memo ?: "맛 노트", r.flavors.isEmpty() && r.memo == null, { edit = "note" })
+                }
+                r.steps.takeIf { l -> l.any { it.endW != null } }?.let { StepTable(it) }
+                val facts = buildList {
+                    r.bev?.let { add("커피" to (if (r.bevGuess) "약 " else "") + "${(it + r.bypass).n()}g") }
+                    if (r.realDose != (r.dose ?: 0.0)) add("넣은 가루" to "${r.realDose.n()}g")
+                    if (set == null) addAll(r.facts) else if (r.bypass > 0) add("더한 물" to "${r.bypass.n()}g")
+                    r.split?.let { add("산미·단맛" to "앞 ${it.g()} : 뒤 1") }
+                }
+                if (facts.isNotEmpty()) Column(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    facts.forEach { (k, v) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(16.dp)) {
+                            Text(k, Modifier.width(76.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+                            Text(v, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                if (set != null) acts.est(r)?.let { TdsBox(r, it) { edit = "tds" } }
+                if (set == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LineButton(if (r.bean == null) "원두 고르기" else "원두 바꾸기", { onBean(r) }, Modifier.weight(1f)); LineButton(if (r.waterName == null) "물 고르기" else "물 바꾸기", { onWater(r) }, Modifier.weight(1f))
+                }
+                if (!fresh && acts.again != null && r.span != null || !fresh && acts.again != null && r.steps.isNotEmpty()) LineButton("다시 내리기", { acts.again!!(r) }, Modifier.fillMaxWidth())
+                LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth(), pour.red)
+            }
         }
-        if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 420.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LineButton(if (r.bean == null) "원두 고르기" else "원두 바꾸기", { onBean(r) }, Modifier.weight(1f)); LineButton(if (r.waterName == null) "물 고르기" else "물 바꾸기", { onWater(r) }, Modifier.weight(1f))
+        if (fresh) Row(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 640.dp), Arrangement.spacedBy(10.dp)) {
+            LineButton("다시 해보기", { acts.again?.invoke(r) }, Modifier.weight(1f)); MainButton("목록으로", onBack, Modifier.weight(1.4f))
         }
-        LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth(), pour.red)
     }
     if (ask) AlertDialog(
         { ask = false }, containerColor = pour.card, title = { Text("이 기록을 지울까요?") }, text = { Text("지우면 되돌릴 수 없어요." + if (r.uses.isNotEmpty()) " 이 추출에 쓴 원두는 남은 양에 다시 더해요." else "") },
         confirmButton = { TextButton({ ask = false; onDelete(r.id) }) { Text("지우기", color = pour.red) } },
         dismissButton = { TextButton({ ask = false }) { Text("취소", color = pour.t2) } },
+    )
+    if (set != null) when (edit) {
+        "grind" -> GrindDialog(r.grinder.orEmpty(), r.setting.orEmpty(), grinders(acts.all), emptyList(), null, { g, s -> set { it.grind(g, s, Calib(acts.all.filter { x -> x.id != r.id }, g).um(s)) } }) { edit = "" }
+        "temp" -> NumberDialog("물 온도", r.tempC?.n().orEmpty(), "℃", "60~100℃ 사이로 적어요. 비우면 지워요.", { v -> if (v == null || v in 60.0..100.0) set { it.temp(v) } }, { edit = "" })
+        "tds" -> NumberDialog("측정 TDS", r.tds?.f2().orEmpty(), "%", "TDS 측정기로 잰 값. 비우면 지워요.", { v -> if (v == null || v in .1..5.0) set { it.tds(v) } }, { edit = "" })
+        "note" -> NoteDialog(r, acts.flavors, { f, m -> set { it.note(f, m) } }) { edit = "" }
+    }
+}
+
+@Composable
+private fun TdsBox(r: Record, e: Tds, onEdit: () -> Unit) = Section(if (r.tds != null) "측정 TDS" else "예상 TDS", "수율 ${(e.measured ?: e.ey).g()}%") {
+    Text("${(r.tds ?: e.tds).f2()}%", color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = TNUM))
+    val d = (r.tds ?: 0.0) - e.plain
+    Note(
+        if (r.tds != null) "앱 예상 ${e.plain.f2()}% · 차이 ${if (d >= 0) "+" else ""}${d.f2()}${if (abs(d) < .03) " (거의 같음)" else if (d > 0) " (진하게)" else " (연하게)"}. 이 측정은 다음 예상을 고치는 데 쓰여요."
+        else if (e.times > 0) "내 측정 ${e.times}번으로 보정했어요 (×${e.k.f2()})." else "비율과 조건으로 짐작한 농도예요. 진하기를 비교할 때만 보세요.", Modifier,
+    )
+    if (e.factors.isNotEmpty()) Note(e.factors)
+    LineButton(if (r.tds != null) "측정값 고치기" else "잰 TDS 적기", onEdit, Modifier.fillMaxWidth().padding(top = 12.dp))
+}
+
+/** 맛 노트: 6개까지 고르고 메모 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteDialog(r: Record, fl: Flavors?, onDone: (List<String>, String) -> Unit, onClose: () -> Unit) {
+    var sel by rememberSaveable { mutableStateOf(r.flavors) }; var memo by rememberSaveable { mutableStateOf(r.memo.orEmpty()) }
+    var tab by rememberSaveable { mutableStateOf(0) }; var q by rememberSaveable { mutableStateOf("") }
+    fun tap(w: String) { if (w in sel) sel = sel - w else if (sel.size < 6) sel = sel + w }
+    @Composable fun chips(l: List<String>) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+        l.forEach { w ->
+            val c = fl?.color(w)?.let { Color(it) } ?: pour.well; val ink = if (c.luminance() > .3f) Color(0xFF1A1A1A) else Color.White; val on = w in sel
+            Surface({ tap(w) }, Modifier.semantics { selected = on }, shape = CircleShape, color = c, contentColor = ink, border = BorderStroke(if (on) 2.5.dp else 1.dp, if (on) pour.acc else pour.line)) { Text(w, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+    AlertDialog(
+        onClose, containerColor = pour.card, title = { Text("맛 노트 ${sel.size}/6", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+                if (sel.isNotEmpty()) chips(sel)
+                Field("메모", memo, { memo = it }, hint = "예: 식을수록 단맛이 올라옴", max = 200)
+                Field("맛 찾기", q, { q = it }, hint = "예: 자몽, 초콜렛")
+                if (fl != null) {
+                    if (q.isBlank()) ChipRow(fl.groups.mapIndexed { i, g -> i to g.first }, tab, { tab = it })
+                    val l = if (q.isBlank()) fl.groups[tab].second.map { it.first } else fl.all.map { it.first }.filter { q.filterNot(Char::isWhitespace) in it.filterNot(Char::isWhitespace) }.take(40)
+                    if (l.isEmpty()) Note("찾는 맛이 없어요. 메모에 적어 주세요.", Modifier) else chips(l)
+                }
+            }
+        },
+        confirmButton = { TextButton({ onDone(sel, memo); onClose() }) { Text("저장", color = pour.acc) } }, dismissButton = { TextButton(onClose) { Text("취소", color = pour.t2) } },
     )
 }
 
