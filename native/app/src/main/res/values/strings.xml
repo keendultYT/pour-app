@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">POUR베타테스트</string>
-    <string name="widget_name">저울과 마지막 추출</string>
+    <string name="widget_name">저울 바로 열기</string>
+    <string name="widget_bean">원두 계기판</string>
+    <string name="widget_bean_desc">지금 마실 원두가 로스팅 며칠째인지, 몇 잔 남았는지 보여요</string>
+    <string name="widget_today">오늘의 한 잔</string>
+    <string name="widget_today_desc">지금 마시기 좋은 원두와 그 원두로 맛있던 방법을 보고 바로 내려요</string>
     <string name="widget_desc">마지막 추출을 보고 저울을 바로 열어요</string>
 </resources>

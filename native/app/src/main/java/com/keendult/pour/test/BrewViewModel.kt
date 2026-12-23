@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.keendult.pour.test.data.absorbOf
@@ -30,7 +29,7 @@ import com.keendult.pour.test.data.toRecord
 import com.keendult.pour.test.scale.Brew
 import com.keendult.pour.test.scale.Phase
 import com.keendult.pour.test.scale.Prep
-import com.keendult.pour.test.widget.PourWidget
+import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -226,12 +225,12 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         }
         shelf.water(s.water)?.let { r = r.withWater(it, shelf.waters.value) }
         result = r.id
-        viewModelScope.launch { pour.records.add(r); PourWidget().updateAll(getApplication()) }
+        viewModelScope.launch { pour.records.add(r); updateWidgets(getApplication()) }
     }
     /** 드리퍼를 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
     private fun undo() {
         val id = result ?: return; result = null
-        viewModelScope.launch { records.find { it.id == id }?.let { shelf.giveBack(it.uses) }; pour.records.remove(id); PourWidget().updateAll(getApplication()) }
+        viewModelScope.launch { records.find { it.id == id }?.let { shelf.giveBack(it.uses) }; pour.records.remove(id); updateWidgets(getApplication()) }
     }
     fun edit(r: Record, f: (Record) -> Record) = viewModelScope.launch { pour.records.edit(r.id, f) }
     fun shortOf(b: Bean, dose: Double) = r1(dose - b.left)

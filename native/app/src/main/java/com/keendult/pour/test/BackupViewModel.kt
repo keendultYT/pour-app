@@ -5,12 +5,11 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.keendult.pour.test.data.BadBackup
 import com.keendult.pour.test.data.Incoming
-import com.keendult.pour.test.widget.PourWidget
+import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,7 +46,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
         val fresh = pour.backup.apply(n, keepMine)
         incoming = null; open = false
         pour.scale.say(if (fresh > 0) "기록 ${fresh}개를 새로 가져왔어요" else "모두 최신이에요 · 새 기록은 없어요")
-        PourWidget().updateAll(pour)
+        updateWidgets(pour)
     }
 
     fun write(uri: Uri) = work("백업 파일을 저장하지 못했어요") {

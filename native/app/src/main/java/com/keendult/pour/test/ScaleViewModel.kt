@@ -23,8 +23,7 @@ import com.keendult.pour.test.scale.Guide
 import com.keendult.pour.test.scale.Phase
 import com.keendult.pour.test.scale.Meter
 import com.keendult.pour.test.scale.Sample
-import com.keendult.pour.test.widget.PourWidget
-import androidx.glance.appwidget.updateAll
+import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -221,7 +220,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     /** 레시피로 내린 것은 바로 저장 (웹과 같음) */
     private fun keep(b: Brew) {
         val r = b.finished!!.toRecord(System.currentTimeMillis(), null).tried(scale.state.value.demo); result = r.id
-        viewModelScope.launch { records.add(r); PourWidget().updateAll(getApplication()) }
+        viewModelScope.launch { records.add(r); updateWidgets(getApplication()) }
     }
     /** 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
     private fun undo() { val id = result ?: return; result = null; delete(id) }
@@ -246,7 +245,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             records.add(r)
             scale.say("기록했어요")
-            PourWidget().updateAll(getApplication())
+            updateWidgets(getApplication())
         }
     }
 
@@ -263,7 +262,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(id: String) = viewModelScope.launch {
         records.list.value.find { it.id == id }?.let { shelf.giveBack(it.uses) }
         records.remove(id)
-        PourWidget().updateAll(getApplication())
+        updateWidgets(getApplication())
     }
 
     // 위의 값이 다 만들어진 뒤에 시작해야 함

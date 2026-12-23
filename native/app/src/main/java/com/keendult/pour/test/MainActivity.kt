@@ -115,7 +115,17 @@ val BLE_PERMS: Array<String> =
     if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
     else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
+/** 홈 화면 위젯에서 앱의 어디로 갈지 */
+data class Go(val at: String, val id: String = "") {
+    fun into(i: Intent): Intent = i.putExtra("go", at).putExtra("goId", id)
+    companion object {
+        const val SCALE = "scale"; const val BEANS = "beans"; const val RECIPES = "recipes"; const val BREW = "brew"
+        fun of(i: Intent) = i.getStringExtra("go")?.let { Go(it, i.getStringExtra("goId").orEmpty()) }
+    }
+}
+
 class MainActivity : ComponentActivity() {
+    private val go = mutableStateOf<Go?>(null)
     private val vm by viewModels<ScaleViewModel>()
     private val bk by viewModels<BackupViewModel>()
     private val sh by viewModels<ShelfViewModel>()
@@ -134,15 +144,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, opened) } }
+        // 위젯에서 연 것. 화면을 돌리거나 최근 앱에서 다시 열었을 때는 되풀이하지 않음
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) go.value = Go.of(intent)
+        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, opened, go) } }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(com.keendult.pour.test.data.WinnerAlert.WON, false)) cm.refresh(true) else opened++ }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(com.keendult.pour.test.data.WinnerAlert.WON, false)) cm.refresh(true) else Go.of(intent)?.let { go.value = it } ?: opened++ }
 }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, fb: FeedbackViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, fb: FeedbackViewModel, opened: Int, go: androidx.compose.runtime.MutableState<Go?> = remember { mutableStateOf(null) }) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
@@ -206,6 +218,21 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun again(r: Record) {
         val b = rc.book.all.find { it.name == r.name } ?: rc.book.ratio.recipe().takeIf { r.name.startsWith("비율 레시피") }
         if (b == null) vm.scale.say("이 레시피를 목록에서 찾지 못했어요") else { val d = r.dose; cook(if (d != null && kotlin.math.abs(d - (r.baseDose ?: d)) >= 1 && kotlin.math.abs(r.poured / d - b.pourWater / b.dose) < .5) (if (b.ratio) rc.book.ratio.recipe(d) else b.of(d)) else b, r) }
+    }
+    // 홈 화면 위젯에서 누른 곳으로. 하던 것이 있으면 그대로 두고 알림
+    LaunchedEffect(go.value, rc.ready) {
+        val g = go.value ?: return@LaunchedEffect
+        if (g.at == Go.BREW && !rc.ready) return@LaunchedEffect
+        vm.records.load(); sh.shelf.load(); go.value = null
+        trail.add("위젯에서 열기")
+        if (br.open || cv.open || gv.full || pr.open || cm.step != null || sh.portion != null || !vm.ui.idle) { if (g.at != Go.SCALE) vm.scale.say("하던 것을 끝내고 다시 눌러 주세요"); return@LaunchedEffect }
+        rc.sheet = null; rc.reading = null; settings = false; sh.sheet = null; vm.closeResult()
+        when (g.at) {
+            Go.BEANS -> { tab = 2; sh.showPart(0); sh.shelf.bean(g.id)?.let { sh.goTo = BeanKey(it.id) } }
+            Go.RECIPES -> { tab = 1; bookPart = 0 }
+            Go.BREW -> { tab = 1; bookPart = 0; vm.records.list.value.find { it.id == g.id }?.let(::again) }
+            else -> { tab = 0; part = 0 }
+        }
     }
     val est = remember(records, rc.book, sh.shelf.beans.collectAsStateWithLifecycle().value) { br.model(rc.book) }
     fun share(r: Record) { if (r.shared != null) cm.openMine(r) else cm.register(r) }

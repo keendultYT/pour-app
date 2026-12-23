@@ -42,6 +42,10 @@ import com.keendult.pour.test.data.today0
 import com.keendult.pour.test.scale.Portioner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -153,7 +157,14 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     var inMg by mutableStateOf(prefs.getBoolean("waterMg", false)); private set
     private var engine: Portioner? = null
 
-    init { viewModelScope.launch { shelf.load() } }
+    init {
+        viewModelScope.launch { shelf.load() }
+        // 원두나 기록이 바뀌면 홈 화면 위젯도 고침 (처음 읽은 값은 건너뜀)
+        viewModelScope.launch {
+            shelf.ready.first { it }; pour.records.load()
+            combine(shelf.beans, pour.records.list) { x, y -> x to y }.drop(1).collectLatest { delay(300); com.keendult.pour.test.widget.updateWidgets(pour) }
+        }
+    }
 
     fun say(s: String) = pour.scale.say(s)
     fun showPart(i: Int) { part = i; prefs.edit { putInt("shelfPart", i) } }

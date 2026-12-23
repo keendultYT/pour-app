@@ -1,0 +1,9 @@
+<!-- 앱 아이콘의 드리퍼 (글자와 점 링은 작은 크기에서 뭉개져 뺌) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="56dp" android:height="56dp" android:viewportWidth="146" android:viewportHeight="146">
+    <path android:fillColor="#FF8A1F" android:pathData="M0,73 a73,73 0 1,0 146,0 a73,73 0 1,0 -146,0"/>
+    <group android:translateX="-27" android:translateY="-19">
+        <path android:fillColor="#14171C" android:strokeColor="#14171C" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M68,78 h64 l-18,34 H86 z"/>
+        <path android:strokeColor="#14171C" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M80,122 h40 M100,122 v11"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M100,48 c5,8 8,12 8,16 a8,8 0 0,1 -16,0 c0,-4 3,-8 8,-16 z"/>
+    </group>
+</vector>

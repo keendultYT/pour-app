@@ -9,15 +9,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
-import androidx.glance.appwidget.GlanceRemoteViews
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.Records
 import com.keendult.pour.test.scale.Sample
-import com.keendult.pour.test.widget.WidgetBody
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -192,20 +189,5 @@ class AppTest {
         val b = Records(f); b.load()
         assertEquals(listOf(r.copy(id = "h2", dose = 15.2), r), b.list.value)
         b.remove("h2"); assertEquals(listOf(r), Records(f).also { it.load() }.list.value)
-    }
-
-    @OptIn(ExperimentalGlanceRemoteViewsApi::class)
-    @Test fun widget() = runBlocking {
-        val r = Record("h1", 1_766_400_000_000, "저울 추출", 165.2, 250.1, null, "dripper", emptyList())
-        for ((n, w, rec) in listOf(Triple("widget", 260, r), Triple("widget_small", 120, r), Triple("widget_empty", 260, null))) {
-            val h = if (w < 170) 120 else 90
-            val rv = GlanceRemoteViews().compose(ApplicationProvider.getApplicationContext(), DpSize(w.dp, h.dp)) { WidgetBody(rec) }.remoteViews
-            val box = FrameLayout(rule.activity)
-            val v = rv.apply(rule.activity, box); box.addView(v)
-            box.measure(View.MeasureSpec.makeMeasureSpec(w * 2, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h * 2, View.MeasureSpec.EXACTLY))
-            box.layout(0, 0, w * 2, h * 2)
-            val bmp = android.graphics.Bitmap.createBitmap(w * 2, h * 2, android.graphics.Bitmap.Config.ARGB_8888)
-            box.draw(android.graphics.Canvas(bmp)); bmp.captureRoboImage("build/shots/$n.png")
-        }
     }
 }
