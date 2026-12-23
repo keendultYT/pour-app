@@ -72,7 +72,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
             if ((m.w - from.w) / 2 >= 1) { openT = (mugs.firstOrNull { it.t > from.t && it.w >= from.w + .3 } ?: mugs.last()).t; openCup = from.w; openW = peak - recipe.beansIn }
         }
         val goal = coffee?.first
-        if (goal != null && hitT == null && m.w >= goal) { hitT = t; alarm++; flash = Triple("목표 커피액 ${goal.n()}g · 드리퍼를 빼도 돼요", Tone.GOOD, now + 5) }
+        if (goal != null && hitT == null && m.w >= goal) { hitT = t; alarm++; flash = Triple("목표 커피액 ${goal.n()}g · 드리퍼를 들어도 돼요", Tone.GOOD, now + 5) }
         val dose = recipe.dose; val stand = inside - dose * absorb; val lim = max(2.5, dose * .15)
         val top = max(stood[pi] ?: 0.0, stand); stood[pi] = top
         if (phase == Phase.POUR) return
@@ -392,8 +392,8 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
                 val (h, c) = when {
                     dropT != null -> "끝났는지 보고 있어요" to Tone.AMBER
                     p.last().swirl && t - drawFrom < 8 -> "가볍게 스월해요" to Tone.AMBER
-                    "DRAW$pi" in drained -> "물이 거의 빠졌어요 · 드리퍼나 컵을 빼면 끝나요" to Tone.GOOD
-                    hitT != null -> "목표 커피액 도달 · 드리퍼나 컵을 빼면 끝나요" to Tone.GOOD
+                    "DRAW$pi" in drained -> "물이 거의 빠졌어요 · 드리퍼를 들면 끝나요" to Tone.GOOD
+                    hitT != null -> "목표 커피액 도달 · 드리퍼를 들면 끝나요" to Tone.GOOD
                     a == null || b == null || t < a -> "다 빠지면 드리퍼를 들어요" to Tone.PLAIN
                     t <= b -> "목표 시간 안 · 다 빠지면 드리퍼를 들어요" to Tone.GOOD
                     else -> "${clock(b)} 지났어요 · 드리퍼를 들어요" to Tone.WARN

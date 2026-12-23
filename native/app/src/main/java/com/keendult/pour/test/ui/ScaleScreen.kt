@@ -259,7 +259,7 @@ fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
         ui.signalLost -> "저울 신호가 잠깐 끊겼어요"
         ui.idle -> (if (ui.autoStart) "물이 닿으면 시작해요" else "도징과 린싱이 끝나면 시작을 눌러요") + (if (ui.ghost != null) " · 흐린 선을 따라 부어요" else "")
         off != null -> if (near) "기록과 딱 맞아요" else "기록보다 ${Math.round(kotlin.math.abs(off))}g ${if (off > 0) "많아요" else "적어요"}"
-        ui.running -> if (ui.dual != null) "다 내리면 드리퍼나 컵을 빼요" else "다 내리면 드리퍼를 들어요"
+        ui.running -> "다 내리면 드리퍼를 들어요"
         else -> "멈췄어요"
     }
     val g = ui.guide?.takeIf { s.link == Link.ON }

@@ -171,6 +171,8 @@ class AppTest {
         rule.mainClock.autoAdvance = false
         fun wait(what: String, ok: () -> Boolean) { for (i in 0..200) { if (ok()) return; Thread.sleep(20); pass(1) }; error(what) }
         val bk = ViewModelProvider(rule.activity)[BackupViewModel::class.java]
+        // 앞선 시험이 남긴 기록이 있으면 탭 이름이 '기록 1'이 됨
+        vm().records.list.value.map { it.id }.forEach { vm().delete(it) }; wait("empty") { vm().records.list.value.isEmpty() }; pass(1)
         rule.onNodeWithText("기록").performClick(); pass(1); rule.onNodeWithText("모두").performClick(); pass(1)
         rule.onNodeWithText("백업").performClick(); pass(1)
         rule.onNodeWithText("백업 불러오기").assertExists()

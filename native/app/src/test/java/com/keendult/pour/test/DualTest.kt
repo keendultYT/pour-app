@@ -45,7 +45,7 @@ class DualTest {
 
     @Test fun dripperOutFirst() { val g = Rig(lance, 180.0 to 180.0); g.start(); g.pourUntil { g.b.phase == Phase.DRAW }
         val poured = g.b.weight; g.pourUntil(60.0) { false }; val coffee = g.cup
-        assertNotNull(g.b.hitT); assertEquals(1, g.b.alarm); assertTrue(g.b.guide(true).hint, g.b.guide(true).hint.contains("드리퍼나 컵"))
+        assertNotNull(g.b.hitT); assertEquals(1, g.b.alarm); assertTrue(g.b.guide(true).hint, g.b.guide(true).hint.contains("드리퍼를 들면"))
         g.go(3.0, { coffee + 0.0 }, { coffee })
         val f = g.b.finished!!; assertEquals("dripper", f.kind); assertEquals(coffee, f.cup!!, .3); assertTrue(f.cupReal); assertEquals(poured, f.water, 3.0)
         val r = f.toRecord(1, null); assertTrue(r.dual); assertTrue(r.bevCup); assertFalse(r.bevGuess); assertEquals(180.0, r.cupTg!!, 0.0); assertEquals(coffee, r.cs.last().w, .3); assertTrue(r.cs.size <= 451); assertTrue(r.ending, r.ending.contains("180g")) }
