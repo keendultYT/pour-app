@@ -251,6 +251,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 예시 봉지까지 찾음: 라벨에만 */
     private val sample by lazy { sampleBean() }
+    private val sampleBrew by lazy { com.keendult.pour.test.data.sampleRecord() }
     fun labelBean(id: String) = if (id == SAMPLE) sample else shelf.bean(id)
 
     fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 봉지를 뺐어요" else "${no}번 봉지를 되살렸어요") }
@@ -262,7 +263,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
         sheet = Sheet.Label(id, nos, tall = x.k != "f", record = bestFor(id).firstOrNull()?.id)
     }
     /** 이 원두로 내린 기록, 평가 좋은 것부터 */
-    fun bestFor(id: String) = pour.records.list.value.filter { it.beanId == id && !it.fromBook }.sortedWith(compareByDescending<com.keendult.pour.test.data.Record> { it.rating }.thenByDescending { it.date }).take(20)
+    fun bestFor(id: String) = if (id == SAMPLE) listOf(sampleBrew) else pour.records.list.value.filter { it.beanId == id && !it.fromBook }.sortedWith(compareByDescending<com.keendult.pour.test.data.Record> { it.rating }.thenByDescending { it.date }).take(20)
 
     /** 님봇 인쇄 */
     val desk by lazy { com.keendult.pour.test.label.Desk(pour.radio, pour.getSharedPreferences("printer", Context.MODE_PRIVATE), viewModelScope, ::say) }
@@ -283,7 +284,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     fun spec(l: Sheet.Label, x: Pack): LabelSpec? {
         val b = labelBean(l.bean) ?: return null
         val g = if (l.real) x.g else x.t
-        return LabelSpec(b, x, if (l.real) "%.1f".format(java.util.Locale.US, g) else g.n(), l.tall, l.qr, if (l.tall) pour.records.list.value.find { it.id == l.record } else null, message)
+        return LabelSpec(b, x, if (l.real) "%.1f".format(java.util.Locale.US, g) else g.n(), l.tall, l.qr, if (!l.tall) null else if (l.bean == SAMPLE) sampleBrew.takeIf { it.id == l.record } else pour.records.list.value.find { it.id == l.record }, message)
     }
     suspend fun draw(l: Sheet.Label, x: Pack): Bitmap? = spec(l, x)?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it) } } }
 

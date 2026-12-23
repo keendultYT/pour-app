@@ -139,8 +139,14 @@ fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObjec
 // ---------- 봉지 QR ----------
 /** 소분을 아직 안 해 본 사람이 라벨과 프린터를 시험해 볼 봉지. 저장하지 않으므로 백업·남은 양에 섞이지 않음 */
 const val SAMPLE = "sample"
-fun sampleBean(now: Long = System.currentTimeMillis()): Bean = Bean(SAMPLE, "콜롬비아 핑크 버번 (예시)", notes = "라즈베리, 베르가못, 꿀", process = "워시드", level = "light", roast = today0(now) - 21 * DAY.toLong(), total = 200.0)
+fun sampleBean(now: Long = System.currentTimeMillis()): Bean = Bean(SAMPLE, "콜롬비아 핑크 버번 (예시)", "예시 로스터리", origin = "콜롬비아", region = "우일라", variety = "핑크 버번", notes = "라즈베리, 베르가못, 꿀", process = "워시드", level = "light", roast = today0(now) - 21 * DAY.toLong(), total = 200.0)
     .let { it.copy(packs = listOf(Pack(1, 18.0, 18.0, "f", now, it.age(now), 18.0))) }
+/** 50×80 라벨의 '가장 좋았던 추출' 칸을 채우는 예시 기록. 기록 목록에는 없음 */
+fun sampleRecord(now: Long = System.currentTimeMillis()): Record {
+    val ps = listOf(0 to 40, 40 to 120, 80 to 200, 120 to 290)
+    val o = org.json.JSONObject().put("beanId", SAMPLE).put("tempC", 93).put("steps", org.json.JSONArray().apply { ps.forEachIndexed { i, (t, g) -> put(org.json.JSONObject().put("name", "${i + 1}차").put("at", t).put("target", g)) } })
+    return Record(SAMPLE, now - 2 * DAY.toLong(), "V60 네 번 붓기", 170.0, 290.0, 18.0, "", emptyList(), o.toString())
+}
 /** 봉지를 하나라도 기록했으면(다 썼어도) 예시는 없음 */
 fun showSample(beans: List<Bean>) = beans.none { it.packs.isNotEmpty() }
 

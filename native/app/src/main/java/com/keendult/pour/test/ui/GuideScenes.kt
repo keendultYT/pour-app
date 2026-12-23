@@ -18,7 +18,7 @@ import kotlin.math.sin
 private class Tint(a: Art) {
     val met = if (a.dark) Color(0xFF59636F) else Color(0xFF2A3038); val met2 = if (a.dark) Color(0xFF78838F) else Color(0xFF46505C)
     val glass = if (a.dark) Color(0xFF7F90A2) else Color(0xFF9FB0C0); val tray = if (a.dark) Color(0xFF98A3AF) else Color(0xFF8D97A3)
-    val bag = if (a.dark) Color(0xFFA8967C) else Color(0xFFC9B79C); val desk = if (a.dark) Color(0xFF1B2127) else Color(0xFFC6C9CC)
+    val film = if (a.dark) Color(0xFF3A444E) else Color(0xFFF1F4F6); val desk = if (a.dark) Color(0xFF1B2127) else Color(0xFFC6C9CC)
 }
 private val COFFEE = Color(0xFF7A3D12); private val GRAIN = Color(0xFF3A2618); private val BEAN = Color(0xFF5A341A); private val ON = Color(0xFF34D399); private val OFF = Color(0xFF8D97A3); private val CUP = Color(0xFFF0B44A)
 private fun g1(v: Float) = "%.1f".format(java.util.Locale.US, v)
@@ -89,9 +89,9 @@ private class Dual(val a: Art) {
 // ---------- 소분 ----------
 internal enum class PortionStep(override val ms: Int, override val title: String, override val text: String) : Step {
     SET(4200, "얼마씩 나눌지 정해요", "냉동인지 선물인지 고르고, 한 봉지 무게와 개수를 맞춰요."),
-    TRAY(3600, "빈 트레이를 올려요", "봉지가 아니라 원두 트레이로 재요. 올리고 멈추면 저절로 0이 돼요."),
+    TRAY(3600, "빈 트레이를 올려요", "비닐이나 용기 말고 원두 트레이로 재요. 올리고 멈추면 저절로 0이 돼요."),
     FILL(4800, "원두를 담아요", "목표 무게에서 멈추면 저절로 기록돼요. 많이 넘으면 조금 덜라고 알려 줘요."),
-    BAG(4800, "봉지에 부어요", "트레이를 들어 봉지에 붓고 다시 올려요. 0이 되면 다음 봉지예요. 이렇게 반복해요."),
+    BAG(4800, "소분 비닐이나 용기에 담아요", "트레이를 들어 붓고 다시 올려요. 0이 되면 다음 차례예요. 이렇게 반복해요."),
     LABEL(4200, "라벨을 붙여 얼려요", "다 담으면 라벨 창이 바로 떠요. 프린터로 뽑거나 그림으로 저장해서 붙여요."),
     SCAN(4600, "쓸 때 QR을 찍어요", "원두 고르기에서 '소분 QR 촬영'을 누르고 라벨을 비춰요. 추출이 기록되면 그 봉지가 빠져요.");
     override fun paint(a: Art, p: Float) = Portion(a).draw(this, p)
@@ -113,10 +113,17 @@ private class Portion(val a: Art) {
     fun deck(v: Float) { a.box(96f, 212f, 188f, 54f, t.met, 10f); a.box(110f, 204f, 160f, 8f, t.met2, 3f); a.box(136f, 222f, 108f, 36f, Color(0xFF0C0F13), 8f); a.text(g1(v), 190f, 248f, 24f, Color.White) }
     fun tray(n: Int = 0) { HEAP.take(n).forEach { bean(190 + it.x * .98f, 179 + it.y, it.r) }; a.fill(t.tray) { at(118f, 182f, 262f, 182f, 250f, 203f, 130f, 203f); close() } }
     fun tag() { a.box(-28f, -18f, 56f, 36f, Color.White, 2f); a.move(-25f, -15f, k = 20f / 11) { a.path(CODE, INK) }; a.box(0f, -13f, 24f, 4f, INK); a.box(0f, -5f, 18f, 3f, INK); a.text("18.0g", 0f, 11f, 9f, INK, 0f, FontWeight.Bold) }
+    /** 안이 비치는 지퍼 비닐 */
     fun bag(x: Float, y: Float, full: Float = 0f, tag: Float = 0f, k: Float = 1f) = a.move(x, y, k = k) {
-        a.fill(t.bag) { at(-34f, -84f, 34f, -84f, 38f, 0f); quadraticTo(0f, 6f, -38f, 0f); close() }
-        if (full > 0) a.fill(BEAN, .55f) { at(-36f, -64 * full, 36f, -64 * full, 37f, -3f); quadraticTo(0f, 3f, -37f, -3f); close() }
-        a.box(-34f, -84f, 68f, 8f, Color.Black, a = .16f); a.fade(tag) { a.move(0f, -42f) { tag() } }
+        a.box(-36f, -88f, 72f, 88f, t.film, 6f)
+        if (full > 0) a.fill(BEAN) { at(-33f, -60 * full, -18f, -63 * full, 4f, -59 * full, 20f, -63 * full, 33f, -59 * full, 33f, -6f); quadraticTo(33f, -3f, 29f, -3f); lineTo(-29f, -3f); quadraticTo(-33f, -3f, -33f, -6f); close() }
+        a.box(-36f, -88f, 72f, 88f, Color.Transparent, 6f, line = t.glass, lw = 2.4f); a.line(-32f, -77f, 32f, -77f, c.water, 3f)
+        a.fade(tag) { a.move(0f, -33f) { tag() } }
+    }
+    /** 뚜껑 있는 소분 용기 */
+    fun jar(x: Float, y: Float, k: Float = .8f) = a.move(x, y, k = k) {
+        a.box(-34f, -70f, 68f, 70f, t.film, 9f); a.box(-31f, -58f, 62f, 55f, BEAN, 6f); a.box(-34f, -70f, 68f, 70f, Color.Transparent, 9f, line = t.glass, lw = 2.4f); a.box(-37f, -84f, 74f, 15f, t.met2, 4f)
+        a.move(0f, -31f) { tag() }
     }
     fun step(x: Float, name: String, v: String) { a.box(x, 112f, 150f, 50f, c.well, 12f); a.text("−", x + 22, 144f, 20f, c.txt); a.text(v, x + 75, 144f, 18f, c.txt); a.text("+", x + 128, 144f, 20f, c.txt); a.text(name, x + 2, 103f, 12.5f, c.sub, 0f, FontWeight.Medium) }
     fun draw(s: PortionStep, p: Float) { if (s != PortionStep.SET) floor(); when (s) {
@@ -141,13 +148,13 @@ private class Portion(val a: Art) {
         }
         PortionStep.LABEL -> {
             val m = at(p, .34f, .52f); a.box(108f, 226f, 10f, 22f, Color(0xFF0C0F13), 2f)
-            bag(168f, 266f, k = .8f); a.move(mix(mix(62f, 132f, at(p, .06f, .3f)), 168f, m), mix(237f, 232.4f, m), k = mix(1f, .8f, m)) { tag() }; a.box(18f, 204f, 96f, 62f, t.met, 10f)
-            a.fade(at(p, .58f, .66f)) { bag(236f, 266f, 0f, 1f, .8f) }; a.fade(at(p, .65f, .73f)) { bag(304f, 266f, 0f, 1f, .8f) }
+            bag(168f, 266f, 1f, k = .8f); a.move(mix(mix(62f, 132f, at(p, .06f, .3f)), 168f, m), mix(237f, 232.4f, m), k = mix(1f, .8f, m)) { tag() }; a.box(18f, 204f, 96f, 62f, t.met, 10f)
+            a.fade(at(p, .58f, .66f)) { jar(236f, 266f) }; a.fade(at(p, .65f, .73f)) { bag(304f, 266f, 1f, 1f, .8f) }
             a.fade(at(p, .8f, .9f)) { for (r in 0..2) a.move(236f, 122f, r * 60f) { a.edge(c.water, 5f) { at(0f, -30f, 0f, 30f); at(-8f, -26f, 0f, -18f, 8f, -26f); at(-8f, 26f, 0f, 18f, 8f, 26f) } } }
         }
         PortionStep.SCAN -> {
-            val ok = p > .44f; val x = mix(300f, 190f, at(p, .04f, .3f)); bag(190f, 262f, 0f, 1f, 2.1f)
-            a.box(x - 86, 14f, 172f, 320f, PLATE, 24f); a.d.clipRect(x - 78, 24f, x + 78, 304f) { a.box(0f, 0f, 380f, 292f, c.well); bag(190f, 256f, 0f, 1f, 2.2f) }
+            val ok = p > .44f; val x = mix(300f, 190f, at(p, .04f, .3f)); bag(190f, 262f, 1f, 1f, 2.1f)
+            a.box(x - 86, 14f, 172f, 320f, PLATE, 24f); a.d.clipRect(x - 78, 24f, x + 78, 304f) { a.box(0f, 0f, 380f, 292f, c.well); bag(190f, 256f, 1f, 1f, 2.2f) }
             a.edge(if (ok) ON else Color.White, 5f) { for ((l, y, k) in listOf(Triple(-68f, 98f, 18f), Triple(68f, 98f, 18f), Triple(68f, 210f, -18f), Triple(-68f, 210f, -18f))) at(x + l, y + k, x + l, y, x + l - 18 * (l / 68), y) }
             a.chip(190f, 52f, "1번 18g 골랐어요", at(p, .5f, .58f))
         }

@@ -96,7 +96,7 @@ fun PackList(vm: ShelfViewModel, beans: List<Bean>, selected: PackKey?, onOpen: 
         }
         if (!any) item("empty") {
             Text(
-                whole("디개싱이 끝난 원두를 한 번 쓸 만큼 나눠 얼리거나 선물할 때 써요. 트레이에 담아 재고 봉지에 옮기면 봉지마다 무게가 기록돼요." + if (beans.none { it.left > 0 }) "\n\n먼저 원두를 등록해 주세요." else ""),
+                whole("디개싱이 끝난 원두를 한 번 쓸 만큼 나눠 얼리거나 선물할 때 써요. 트레이에 담아 재고 소분 비닐이나 용기에 옮기면 하나마다 무게가 기록돼요." + if (beans.none { it.left > 0 }) "\n\n먼저 원두를 등록해 주세요." else ""),
                 Modifier.fillMaxWidth().padding(20.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
             )
         }
@@ -205,7 +205,7 @@ private fun saying(p: PortionUi): Say {
     return when (p.phase) {
         Phase.ZERO -> Say(shown(p.raw), "목표 ${p.target.n()}g", top, "빈 트레이를 올려요", "멈추면 저절로 0이 돼요", "영점", true, 0.0)
         Phase.OFF -> Say("0.0", "목표 ${p.target.n()}g", top, "트레이를 다시 올려요", "멈추면 저절로 0이 돼요", "이대로 기록", false, 0.0)
-        Phase.DONE -> Say((p.bags.lastOrNull()?.g ?: 0.0).g(), "기록했어요", top, "봉지에 부으세요", "트레이를 들었다 다시 올리면 다음 봉지예요", "이대로 기록", false, 1.0)
+        Phase.DONE -> Say((p.bags.lastOrNull()?.g ?: 0.0).g(), "기록했어요", top, "비닐이나 용기에 담으세요", "트레이를 들었다 다시 올리면 다음 차례예요", "이대로 기록", false, 1.0)
         else -> Say(
             v.g(), if (rem > .3) "${rem.g()}g 더" else if (rem < -.5) "${(-rem).g()}g 넘음" else "멈추면 기록해요", top,
             if (rem < -.5) "조금 덜어 주세요" else "원두를 담으세요", if (rem < -.5) "그대로 담으려면 아래 버튼을 눌러요" else "목표에서 멈추면 저절로 기록돼요", "이대로 기록", v > 1, (v / p.target).coerceIn(0.0, 1.0),

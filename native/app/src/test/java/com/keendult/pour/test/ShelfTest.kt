@@ -133,7 +133,7 @@ class ShelfTest {
         val l = LabelPrinter(ApplicationProvider.getApplicationContext()); val b = beans()[1]
         val rec = Backed.records.first { it.samples.size > 2 }
         for ((n, s) in listOf(
-            "label_ice" to LabelSpec(b, b.packs[0], "18.1", false, true), "label_gift" to LabelSpec(b, b.packs[3], "30", true, true, rec, "맛있게 드세요"),
+            "label_ice" to LabelSpec(b, b.packs[0], "18.1", false, true), "label_plot" to LabelSpec(sampleBean(), sampleBean().packs[0], "18.0", true, true, com.keendult.pour.test.data.sampleRecord()), "label_plot_long" to LabelSpec(b, b.packs[3], "30", true, true, com.keendult.pour.test.data.sampleRecord(), "맛있게 드세요"), "label_gift" to LabelSpec(b, b.packs[3], "30", true, true, rec, "맛있게 드세요"),
             "label_plain" to LabelSpec(beans()[2].addPack(18.0, 18.0, "f"), beans()[2].addPack(18.0, 18.0, "f").packs[0], "18", false, false), "label_icetall" to LabelSpec(b, b.packs[1], "18", true, true),
         )) {
             val bmp = l.draw(s); bmp.captureRoboImage("build/shots/$n.png")
@@ -195,7 +195,9 @@ class ShelfScreenTest {
     @Test fun sample() {
         go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) } }; pass(1.0); rule.onNodeWithText("예시 봉지").assertExists(); snap("sample")
         rule.onNodeWithText("라벨 프린트").performScrollTo().performClick(); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_label")
-        val l = vm().sheet as Sheet.Label; assertEquals(SAMPLE, l.bean); assertEquals(1, vm().specs(l).size); assertEquals(1, vm().specs(l, 12).size); vm().sheet = null; pass(1.0)
+        val l = vm().sheet as Sheet.Label; assertEquals(SAMPLE, l.bean); assertEquals(1, vm().specs(l).size); assertEquals(1, vm().specs(l, 12).size)
+        vm().sheet = l.copy(tall = true); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_tall"); rule.onNodeWithText("V60 네 번 붓기").assertExists(); assertEquals(SAMPLE, vm().spec(vm().sheet as Sheet.Label, vm().packs(l)[0])!!.record!!.id)
+        assertTrue(ViewModelProvider(rule.activity)[ScaleViewModel::class.java].records.list.value.none { it.id == SAMPLE }); vm().sheet = null; pass(1.0)
         assertTrue(vm().shelf.beans.value.isEmpty())
         val x = sampleBean().packs[0]; assertTrue((findPack(packQr(sampleBean(), x), emptyList(), true) as QrHit.No).why.startsWith("예시 라벨"))
         vm().shelf.put(beans()[0]); pass(1.0); rule.onNodeWithText("예시 봉지").assertExists()
