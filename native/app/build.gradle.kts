@@ -6,6 +6,9 @@ val keyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// 구글 플레이에 올릴 것: -Pplay (이름표 com.keendult.pour, 이름 Pour). 없으면 지금처럼 POUR베타테스트
+val play = providers.gradleProperty("play").isPresent
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -17,7 +20,8 @@ android {
     namespace = "com.keendult.pour.test"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
-        applicationId = "com.keendult.pour.test"
+        applicationId = if (play) "com.keendult.pour" else "com.keendult.pour.test"
+        manifestPlaceholders["appName"] = if (play) "Pour" else "POUR베타테스트"
         minSdk = 29
         targetSdk = 36
         versionCode = 32

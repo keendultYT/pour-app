@@ -4,6 +4,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />   <!-- 책 보기 타이머: 부을 때 알림 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- 권한 때문에 '꼭 있어야 함'으로 잡히는 것들: 저울 없이도 쓰는 앱이라 없어도 되는 것으로 (스토어에서 태블릿이 빠지지 않게) -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -11,7 +16,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
 
     <!-- 세로 고정·비율 제한을 두지 않음: 폰·폴드·태블릿·화면 분할에서 창 크기대로 -->
-    <application android:name=".PourApp" android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
+    <application android:name=".PourApp" android:label="${appName}" android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Pour" android:enableOnBackInvokedCallback="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter>
