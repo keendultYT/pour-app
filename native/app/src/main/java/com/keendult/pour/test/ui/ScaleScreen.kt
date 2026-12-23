@@ -445,12 +445,12 @@ fun ScalePanel(
         }
         return@BottomPanel
     }
-    Text(if (forCup) "서버 밑에 둘 저울을 켜고 골라요. 지금 연결된 저울은 맨 아래에 그대로 두세요." else "저울을 켜면 여기에 나타나요. 한 번 연결한 저울은 다음부터 저절로 연결돼요.", Modifier.padding(top = 6.dp, bottom = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+    Text(if (forCup) "서버 밑에 둘 저울을 켜고 골라요. 지금 연결된 저울은 맨 아래에 그대로 두세요." else "저울을 켜면 여기에 나타나요. 이 창을 닫으면 켜진 저울에 저절로 연결돼요.", Modifier.padding(top = 6.dp, bottom = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     val near = s.found.sortedWith(compareByDescending<com.keendult.pour.test.scale.Found> { it.known }.thenBy { it.name })
-    near.forEach { f -> ScaleRow(f.name, if (f.known) "연결했던 저울" else "새 저울", true) { onPick(f.address, f.name) } }
+    near.forEach { f -> ScaleRow(com.keendult.pour.test.scale.scaleShown(f.name), if (f.known) "연결했던 저울" else "새 저울", true) { onPick(f.address, f.name) } }
     known.filterKeys { a -> near.none { it.address == a } }.forEach { (a, n) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { ScaleRow(n.ifEmpty { a }, "꺼져 있거나 멀리 있어요", false) {} }
+            Box(Modifier.weight(1f)) { ScaleRow(com.keendult.pour.test.scale.scaleShown(n).ifEmpty { a }, "꺼져 있거나 멀리 있어요", false) {} }
             TextButton({ onForget(a) }) { Text("지우기", color = pour.sub) }
         }
     }

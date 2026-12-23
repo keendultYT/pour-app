@@ -29,18 +29,37 @@ object Gatt {
 val NAME_PREFIX = listOf(
     "timemore", "bookoo", "microbalance", "mb ", "difluid", "acaia", "lunar", "pearl", "pyxis", "proch",
     "cinco", "umbra", "felicita", "decent", "precisa", "cfs-9002", "aku", "varia", "hiroia", "jimmy",
-    "bm-esp", "bm_esp", "bm esp", // 사용자가 알려 준 이름. 종류는 연결한 뒤 통로 번호로 가름 (실물 확인 전)
+    "bm-esp", "bm_esp", "bm esp", // 타임모어. 저절로 붙는 것 확인 (2026-12-23 사용자)
 )
 
+/** 회사 이름 없이 모델 이름만 보내는 것도 있어 이름 어디에 있든 봄 (베이직 3는 'Basic3'로 시작하기도 함 · Beanconqueror) */
+private val NAME_PART = listOf("timemore", "basic3", "basic 3", "basic_3", "basic-3", "tes017", "bookoo", "felicita", "acaia", "difluid", "microbalance", "hiroia", "bm-esp")
+
 fun looksLikeScale(name: String?, services: Collection<UUID>): Boolean =
-    services.any { it in Gatt.SERVICES } || name != null && (isManta(name) || NAME_PREFIX.any { name.lowercase().startsWith(it) })
+    services.any { it in Gatt.SERVICES } || scaleName(name)
+
+private fun scaleName(name: String?) = name != null && name.trim().lowercase().let { n -> isManta(n) || NAME_PREFIX.any(n::startsWith) || NAME_PART.any { it in n } }
+
+/** 저절로 붙어도 되는 것. 이름이 저울이거나, 저울 회사만 쓰는 통로 번호일 때. FFF0·FFE0은 다른 기기도 흔히 써서 이름까지 봐야 함 */
+fun surelyScale(name: String?, services: Collection<UUID>) =
+    scaleName(name) || services.any { it in Gatt.SERVICES && it != Gatt.FFF0 && it != Gatt.FELICITA }
 
 /** 만타브루 웨이마스터(ECS-02). 디센트와 통로 번호(FFF0·FFF4)가 같아 이름으로 먼저 가름 */
 fun isManta(name: String?) = name.orEmpty().lowercase().let { "weighmaster" in it || "mantabrew" in it }
 
 /** 지원 저울 보기: 실제로 써 본 것 · 규격대로 넣었지만 아직 못 써 본 것 */
-val TRIED = listOf("타임모어 닷", "타임모어 베이직 3 링크", "부쿠", "DiFluid Microbalance", "히로이아 지미", "펠리시타 아크")
+val TRIED = listOf("타임모어 닷", "타임모어 베이직 3 링크", "타임모어 BM-ESP", "부쿠", "DiFluid Microbalance", "히로이아 지미", "펠리시타 아크")
 val UNTRIED = listOf("만타브루 웨이마스터", "아카이아 (루나 · 펄 · 픽시스)", "디센트", "유레카 프리시사", "바리아 AKU")
+
+/** 화면에 보일 이름. 타임모어는 회사 이름 대신 제품명, 모르는 제품은 저울이 보낸 이름에서 회사 이름만 뺌 (2026-12-23 사용자) */
+fun scaleShown(name: String): String {
+    val n = name.lowercase()
+    return when {
+        Regex("basic[ _-]?3").containsMatchIn(n) -> "Basic 3 Link"
+        "timemore" in n -> name.replace(Regex("timemore", RegexOption.IGNORE_CASE), "").trim(' ', '_', '-').ifEmpty { "Timemore" }
+        else -> name.trim()
+    }
+}
 
 fun scaleLabel(name: String?, kind: Kind): String {
     val n = name.orEmpty().lowercase()
@@ -55,8 +74,7 @@ fun scaleLabel(name: String?, kind: Kind): String {
         Kind.TIMEMORE -> when {
             "precisa" in n || "cfs" in n -> "Eureka"
             "aku" in n || "varia" in n -> "Varia"
-            "basic" in n -> "Basic 3"
-            else -> "Timemore"
+            else -> scaleShown(name.orEmpty()).ifEmpty { "Timemore" }
         }
     }
 }

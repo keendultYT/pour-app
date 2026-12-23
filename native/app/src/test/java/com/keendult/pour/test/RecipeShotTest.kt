@@ -78,7 +78,7 @@ class RecipeShotTest {
         if (!until(b)) { b.tare(r.dose, true); go({ Brew.demo(b.recipe, it) }) { until(b) } }
         return ScaleUi(true, b.shownWeight, b.flowShown, b.time(), b.active, b.phase == Phase.PREP || b.phase == Phase.READY, samples = b.shownSamples, finished = b.finished, recipe = b.recipe, guide = b.guide(true), canTare = b.canTare)
     }
-    private val on = ScaleState(Link.ON, "Timemore", 82)
+    private val on = ScaleState(Link.ON, "Basic 3 Link", 82)
     @Composable private fun scale(ui: ScaleUi, h: Hinge? = null) = Shell(0, {}) { ScaleScreen(ui, on, { ui.seconds }, ScaleActions(), h) }
     private val pouring: (Brew) -> Boolean = { it.phase == Phase.POUR && it.time() > 60 && it.guide(true).sub.endsWith("더") && it.weight > 100 }
     private val waiting: (Brew) -> Boolean = { it.phase == Phase.WAIT && it.time() > 25 && it.guide(true).hint.startsWith("기다") }

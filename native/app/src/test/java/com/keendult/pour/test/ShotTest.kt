@@ -45,7 +45,7 @@ class ShotTest {
 
     private val brew = (0..700).map { Sample(it * .2, ScaleLink.demoWeight(it * .2 + 4)) }.filter { it.t < 130 }
     private val run = ScaleUi(true, 187.4, 4.6, 96.0, true, false, samples = brew.filter { it.t < 96 })
-    private val on = ScaleState(Link.ON, "Timemore", 82)
+    private val on = ScaleState(Link.ON, "Basic 3 Link", 82)
     private val recs = List(6) { Finished(165.0 + it * 7, 250.0 - it * 4, brew, if (it % 2 == 0) 15.0 + it else null, "dripper").toRecord(1_766_400_000_000 - it * 86_400_000L, if (it % 2 == 0) 15.0 + it else null) }
 
     private fun shot(name: String, q: String, font: Float = 1f, dark: Boolean = true, f: @Composable () -> Unit) {

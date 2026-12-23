@@ -85,8 +85,37 @@ class AutoLinkTest {
         assertEquals("BOOKOO_SC", l.state.value.label); pass(3); assertEquals("BOOKOO_SC", l.state.value.label)
     }
 
-    @Test fun forgottenIsLeftAlone() {
-        val l = link(); l.forget(mac); l.wake(); pass(1); saw(l, mac, "BOOKOO_SC", -40); pass(5)
-        assertEquals(Link.OFF, l.state.value.link)
+    /** 꺼진 저울을 지웠다가 켜면 처음 보는 저울처럼 바로 붙음. 예전 앱이 막아 둔 것도 풀림 */
+    @Test fun forgottenJoinsAgain() {
+        val l = link(); l.forget(mac); l.autoConnect(); pass(1); saw(l, mac, "TIMEMORE_Dot", -40); pass(3); assertEquals(Link.CONNECTING, l.state.value.link)
+        ctx.getSharedPreferences("scale", 0).edit().clear().putBoolean("no:$mac", true).commit()
+        val o = ScaleLink(ctx); l.disconnect(); l.stopScan(); o.wake(); pass(1); saw(o, mac, "Mb Ti 300026", -40); pass(3); assertEquals(Link.CONNECTING, o.state.value.link)
+    }
+
+    /** 켜진 채로 지우면 바로 도로 붙지 않고, 껐다 켜면 붙음 */
+    @Test fun forgottenWhileOn() {
+        val l = link(); l.startPicking(); pass(1); saw(l, mac, "TIMEMORE_Dot", -40); l.forget(mac); l.stopPicking(); l.autoConnect(); pass(1)
+        repeat(6) { saw(l, mac, "TIMEMORE_Dot", -40); pass(5); assertEquals(Link.OFF, l.state.value.link) }
+        pass(20); saw(l, mac, "TIMEMORE_Dot", -40); pass(3); assertEquals(Link.CONNECTING, l.state.value.link)
+    }
+
+    /** 처음 보는 저울을 한 번 놓쳐도 앱을 다시 열 필요 없이 또 붙음 */
+    @Test fun unknownRetriesAfterMiss() {
+        val l = fresh(); l.wake(); pass(1); saw(l, mac, "TIMEMORE_Dot", -40); pass(3); assertEquals(Link.CONNECTING, l.state.value.link)
+        pass(60); assertEquals(Link.OFF, l.state.value.link); saw(l, mac, "TIMEMORE_Dot", -40); pass(3); assertEquals(Link.CONNECTING, l.state.value.link)
+    }
+
+    /** 타임모어는 회사 이름이 아니라 제품명으로 */
+    @Test fun productNames() {
+        val k = com.keendult.pour.test.scale.Kind.TIMEMORE
+        for ((n, want) in listOf("TIMEMORE_Dot" to "Dot", "Basic3 Link" to "Basic 3 Link", "TIMEMORE_BASIC3" to "Basic 3 Link", "BM-ESP" to "BM-ESP", "Timemore" to "Timemore", "TIMEMORE Nano X" to "Nano X", "" to "Timemore", "CFS-9002" to "Eureka", "AKU MINI" to "Varia"))
+            assertEquals(want, com.keendult.pour.test.scale.scaleLabel(n, k))
+    }
+
+    /** 지원 저울 이름은 모두 처음부터 저절로 붙음 */
+    @Test fun everySupportedNameJoins() {
+        for (n in listOf("TIMEMORE_Dot", "Timemore Basic3", "TIMEMORE_Basic3 Link", "Basic3 Link", "BASIC 3 LINK", "BM-ESP", "BOOKOO_SC 368121", "Mb Ti 300026", "Microbalance", "HIROIA JIMMY", "FELICITA", "WeighMaster", "LUNAR-1234", "Decent Scale", "CFS-9002", "AKU MINI")) {
+            val l = fresh(); l.wake(); pass(1); saw(l, mac, n, -50); pass(3); assertEquals(n, Link.CONNECTING, l.state.value.link); l.disconnect(); l.stopScan()
+        }
     }
 }
