@@ -55,6 +55,18 @@ class LooksTest {
         assertEquals(0, app.resources.configuration.fontWeightAdjustment); assertEquals(0, rule.activity.resources.configuration.fontWeightAdjustment)
     }
 
+    /** 저울 고르기의 지우기: 누르면 그 줄이 바로 사라지고 나머지는 남음 */
+    @Test fun forgetScale() {
+        rule.mainClock.autoAdvance = false; val app = androidx.lifecycle.ViewModelProvider(rule.activity)[ScaleViewModel::class.java].getApplication<PourApp>()   // 시험에서는 ViewModel이 첫 앱을 기억함
+        // 저울이 쥐고 있는 저장소에 직접 넣음 (시험이 바뀌면 같은 이름이라도 다른 저장소가 됨)
+        val prefs = app.scale.javaClass.getDeclaredField("prefs").apply { isAccessible = true }.get(app.scale) as android.content.SharedPreferences
+        prefs.edit().clear().putString("dev:AA:BB:CC:DD:EE:01", "TIMEMORE_Dot").putString("dev:AA:BB:CC:DD:EE:02", "Mb Ti 300026").commit(); assertEquals(2, app.scale.known().size)
+        org.robolectric.Shadows.shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(*BLE_PERMS); org.robolectric.Shadows.shadowOf(app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter).setEnabled(true)
+        again(); tap(hasText("저울 연결")); rule.onAllNodesWithText("꺼져 있거나 멀리 있어요").assertCountEquals(2)
+        rule.onAllNodes(hasText("지우기") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(.5)
+        rule.onAllNodesWithText("꺼져 있거나 멀리 있어요").assertCountEquals(1); assertEquals(1, app.scale.known().size)
+    }
+
     @Test fun panel() {
         rule.mainClock.autoAdvance = false; pass(1.0)
         tap(hasContentDescription("설정")); rule.onRoot().captureRoboImage("build/shots/set_1.png")

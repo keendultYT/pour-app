@@ -76,6 +76,9 @@ class AutoLinkTest {
         assertEquals(Link.CONNECTING, l.state.value.link); assertEquals("BOOKOO_SC 368121", l.state.value.label)
     }
 
+    /** 이름이 BM-ESP인 저울도 처음부터 저절로 붙으려 함 */
+    @Test fun joinsBmEsp() { val l = fresh(); l.wake(); pass(1); saw(l, "AA:BB:CC:DD:EE:05", "BM-ESP", -50); pass(3); assertEquals(Link.CONNECTING, l.state.value.link); assertEquals("BM-ESP", l.state.value.label) }
+
     @Test fun rememberedComesFirst() {
         val l = link(); l.wake(); pass(1)
         saw(l, "AA:BB:CC:DD:EE:02", "TIMEMORE_Dot", -30); saw(l, mac, "BOOKOO_SC", -80)

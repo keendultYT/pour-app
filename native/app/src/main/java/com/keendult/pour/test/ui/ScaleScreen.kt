@@ -479,7 +479,7 @@ private fun Linked(role: String, s: ScaleState, dot: androidx.compose.ui.graphic
 
 @Composable
 private fun ScaleRow(name: String, sub: String, on: Boolean, f: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = on, onClick = f).padding(vertical = 10.dp, horizontal = 4.dp).alpha(if (on) 1f else .55f),
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = on, onClick = f).padding(vertical = 10.dp, horizontal = 4.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Glyph(Ico.scale, null, 24.dp, if (on) pour.acc else pour.sub)

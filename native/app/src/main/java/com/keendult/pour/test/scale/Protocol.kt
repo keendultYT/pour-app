@@ -29,6 +29,7 @@ object Gatt {
 val NAME_PREFIX = listOf(
     "timemore", "bookoo", "microbalance", "mb ", "difluid", "acaia", "lunar", "pearl", "pyxis", "proch",
     "cinco", "umbra", "felicita", "decent", "precisa", "cfs-9002", "aku", "varia", "hiroia", "jimmy",
+    "bm-esp", "bm_esp", "bm esp", // 사용자가 알려 준 이름. 종류는 연결한 뒤 통로 번호로 가름 (실물 확인 전)
 )
 
 fun looksLikeScale(name: String?, services: Collection<UUID>): Boolean =

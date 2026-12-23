@@ -46,6 +46,8 @@ data class ScaleState(
     val message: String? = null,
     /** 컵 저울 (화면에 넘길 때만 채움) */
     val mug: ScaleState? = null,
+    /** 기억한 저울을 지운 횟수. 저장소만 바뀌면 화면이 모르므로 같이 바꿈 */
+    val forgot: Int = 0,
 )
 
 /** 저울 찾기 · 연결 · 무게 받기. 화면과 따로 살아 있어서 접고 펴도 연결이 그대로 */
@@ -103,6 +105,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         prefs.edit { remove("dev:$address"); putBoolean("no:$address", true) } // 지운 저울에는 저절로 다시 붙지 않음
         if (target == address) disconnect()
         seen[address]?.let { seen[address] = it.copy(known = false) }
+        _state.update { it.copy(forgot = it.forgot + 1) }
         publish()
     }
 
