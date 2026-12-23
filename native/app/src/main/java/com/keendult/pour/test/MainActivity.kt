@@ -263,7 +263,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 { pickBean(sh, br.setup.bean?.let { i -> if (br.setup.pack > 0) "$i#${br.setup.pack}" else i }, br::pickBean) }, { sh.picker = Picker(false, "섞을 원두 고르기", br.setup.mix, none = "섞지 않기") { i, _ -> br.pickMix(i.takeIf { it != br.setup.bean }) } },
                 { pickWater(sh, br.setup.water, br.setup.bean) { br.pickWater(it) } }, ::openScale,
                 { v -> br.recipe?.let { r -> rc.coffee(r, v); br.band = v?.let { it to it } ?: r.cupTarget } },
-            ), hinge) { r -> RecordDetail(r, false, br::close, { br.close(); vm.delete(it) }, ::bean, ::water, acts = acts, fresh = true) }
+            ), hinge, { vm.scale.say(SAVED) }) { r -> RecordDetail(r, false, { br.close(); vm.scale.say(SAVED) }, { br.close(); vm.delete(it) }, ::bean, ::water, acts = acts, fresh = true) }
         }
         if (cv.open) CuppingScreen(cv, scale, cupActs)
         CuppingPanels(cv, records, cupActs)
@@ -271,9 +271,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         GrindPanels(gv, grindActs)
         // 저울 화면에서 레시피로 내린 결과 (이미 저장됨)
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
-            androidx.activity.compose.BackHandler { vm.closeResult() }
+            androidx.activity.compose.BackHandler { vm.closeResult(); vm.scale.say(SAVED) }
             Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                RecordDetail(r, false, { vm.closeResult(); vm.pick(null) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, "저울로", ::share, ::label, ::compare), fresh = true)
+                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare), fresh = true)
             }
         }
         CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
@@ -313,6 +313,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     } }
 }
+
+/** 결과 화면을 나갈 때. 저장은 끝난 순간 이미 되어 있음 */
+private const val SAVED = "기록에 저장했어요"
 
 private fun pickBean(sh: ShelfViewModel, now: String?, f: (String?, Int) -> Unit) { sh.picker = Picker(false, "원두 고르기", now, packs = true, none = "원두 고르지 않기", onPick = f) }
 private fun pickWater(sh: ShelfViewModel, now: String?, bean: String?, f: (String?) -> Unit) { sh.picker = Picker(true, "물 고르기", now, none = "물 고르지 않기", forBean = bean) { i, _ -> f(i) } }

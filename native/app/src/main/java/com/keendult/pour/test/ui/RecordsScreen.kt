@@ -102,7 +102,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
 /** 기록에서 고치고 이어 갈 것들. [change]가 없으면 보기만 */
 class RecordActs(
     val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
-    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "목록으로", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
+    val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "저장하고 닫기", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
     val label: ((Record) -> Unit)? = null, val compare: ((Record) -> Unit)? = null,
 )
 

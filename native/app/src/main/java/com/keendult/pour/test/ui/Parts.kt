@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -41,11 +44,16 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/** 아래에서 올라오는 창. 넓은 화면에서는 가운데에 뜸. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
+/** 창의 뒤로가기. 열릴 때 새로 등록해야 나중에 열린 화면보다 먼저 받음 (켜고 끄기만 하면 처음 등록한 순서대로라 뒤 화면이 받음) */
 @Composable
-fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(open) { onDismiss?.invoke() }
-    Box(Modifier.fillMaxSize()) {
+fun TopBack(open: Boolean, onBack: () -> Unit) { if (open) BackHandler(onBack = onBack) }
+
+/** 아래에서 올라오는 창. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. 넓은 화면에서는 가운데에 뜸. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
+@Composable
+fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    TopBack(open) { (onBack ?: onDismiss)?.invoke() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val most = maxHeight - (maxHeight * .14f).coerceIn(40.dp, 124.dp)
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f))
@@ -58,10 +66,17 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
             exit = slideOutVertically(spring(stiffness = 500f)) { it } + fadeOut(),
         ) {
             Surface(
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth()
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = most)
                     .clickable(remember0(), indication = null) {},
                 shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
-            ) { Column(Modifier.scrolls().padding(20.dp), content = content) }
+            ) {
+                Box {
+                    Column(Modifier.scrolls().padding(20.dp), content = content)
+                    if (onDismiss != null) Surface(onDismiss, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+                        Box(contentAlignment = Alignment.Center) { Glyph(Ico.close, "창 닫기", 18.dp) }
+                    }
+                }
+            }
         }
     }
 }

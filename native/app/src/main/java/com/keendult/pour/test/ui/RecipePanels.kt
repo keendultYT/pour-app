@@ -103,7 +103,7 @@ private fun DosePanel(vm: RecipeViewModel) {
 @Composable
 private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBrew: (Recipe?) -> Unit) {
     var q by remember { mutableStateOf("") }; var past by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(end = 40.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (attach) "무슨 레시피로 내렸나요" else "무엇으로 내릴까요", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (!attach) IconButton({ vm.spin(more.cup) }) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
     }

@@ -118,7 +118,7 @@ abstract class DeviceWalk {
         until("data") { app.records.list.value.size == 3 && Measured.all.size == 2 }; until("idle") { !cm.busy }; cm.refresh(true); until("week") { !cm.busy }; pass(.5)
         val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
 
-        menu("저울"); page("scale"); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
+        menu("저울"); page("scale"); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("창 닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
         tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
         panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", tall = true) }, { sh.sheet = null })
         over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }

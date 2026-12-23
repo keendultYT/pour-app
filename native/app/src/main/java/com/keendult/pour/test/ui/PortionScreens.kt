@@ -134,7 +134,7 @@ fun PackDetail(vm: ShelfViewModel, b: Bean?, key: PackKey, records: List<Record>
             if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
             Column { Text(b.label, color = pour.txt, style = MaterialTheme.typography.titleMedium); Text("${kindName(k)} ${live.size}봉 · 상온에 ${b.left.n()}g", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         }
-        if (live.isNotEmpty()) LineButton("라벨 ${live.size}장 보기", { vm.labels(b.id, b.live(k).map { it.no }) }, Modifier.fillMaxWidth())
+        if (live.isNotEmpty()) LineButton("라벨 프린트", { vm.labels(b.id, b.live(k).map { it.no }) }, Modifier.fillMaxWidth())
         Section("남은 봉지", if (live.isEmpty()) "" else "되돌리면 남은 양에 다시 더해요") {
             if (live.isEmpty()) Text("남은 봉지가 없어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
             live.forEach { x ->

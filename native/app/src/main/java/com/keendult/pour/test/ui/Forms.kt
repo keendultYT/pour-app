@@ -58,7 +58,7 @@ fun Note(s: String, modifier: Modifier = Modifier, warn: Boolean = false) =
 fun Label(s: String, modifier: Modifier = Modifier) = Text(s, modifier.padding(top = 16.dp, bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
 
 @Composable
-fun PanelTitle(s: String) = Text(s, color = pour.txt, style = MaterialTheme.typography.titleMedium)
+fun PanelTitle(s: String) = Text(s, Modifier.padding(end = 40.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium)
 
 @Composable
 fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(

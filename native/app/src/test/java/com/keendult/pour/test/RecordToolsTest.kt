@@ -12,6 +12,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.keendult.pour.test.data.*
 import com.keendult.pour.test.label.Near
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -82,10 +83,12 @@ class RecordToolsTest {
     private fun gone(vararg l: String) = l.forEach { assertFalse("$it 있음", has(it)) }
     private fun snap(n: String) { repeat(4) { Thread.sleep(80); pass(.2) }; rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/shots/rt_$n.png") }
     private fun back() { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(1.0) }
+    /** 화면 스레드를 막지 않고 기다림. 막으면 앱의 저장과 서로 기다릴 수 있음 */
+    private fun work(f: suspend () -> Unit) { val j = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { f() }; until("work") { j.isCompleted }; runBlocking { j.await() } }
     private fun begin(size: String? = null, font: Float = 1f, all: List<Record>) {
         rule.mainClock.autoAdvance = false; org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<PourApp>()).grantPermissions(*BLE_PERMS); pass(.5); app.net = net; app.radio = FakeRadio(linkedMapOf(Near("AA:2", "D110-A77") to FakeNiimbot(2304, 96, version = 204)))
         app.getSharedPreferences("printer", 0).edit().clear().commit()
-        until("idle") { !cm.busy }; runBlocking { app.backup.edit { it.remove("cmKeys"); it.remove("flags") }; app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) }; all.forEach { app.records.add(it) } }
+        until("idle") { !cm.busy }; val app = this.app; work { app.backup.edit { it.remove("cmKeys"); it.remove("flags") }; app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) }; all.forEach { app.records.add(it) } }
         if (size != null) { RuntimeEnvironment.setQualifiers("$size-xhdpi"); appFont(font); rule.activityRule.scenario.recreate(); pass(1.5) }
         until("load") { app.records.list.value.size == all.size }; pass(1.0); rule.onAllNodes(hasText("기록", substring = true) and hasClickAction()).onFirst().performClick(); pass(1.0)
         rule.onAllNodes(hasText(all.last().name) and hasClickAction()).onFirst().performClick(); pass(1.0)
@@ -100,6 +103,20 @@ class RecordToolsTest {
         assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); assertNull(cm.sheet); see("찍으면 누구나", "넣기", "빼기"); assertTrue((sh.sheet as Sheet.RecordLabel).let { it.tall && it.qr }); snap("label_qr")
         // 좁은 프린터
         tap("인쇄"); until("near") { sh.desk.near.isNotEmpty() }; tap("D110-A77"); until("link") { sh.desk.printer != null }; assertTrue(sh.desk.narrow); snap("print"); tap("1장 인쇄"); until("done") { sh.desk.at == com.keendult.pour.test.label.Desk.At.DONE }; assertEquals(1, sh.desk.done)
+    }
+    /** 기록 화면 위의 인쇄 창: 폰 뒤로가기는 창만 한 단계씩 (2026-12-23 사용자) */
+    @Test fun backClosesPanelFirst() {
+        begin(all = some); tap("라벨"); tap("인쇄"); until("near") { sh.desk.near.isNotEmpty() }; tap("D110-A77"); until("link") { sh.desk.printer != null }
+        back(); assertTrue("라벨로", sh.sheet is Sheet.RecordLabel); see("커뮤니티 기록 등록"); back(); assertNull(sh.sheet); see("커뮤니티 기록 등록")
+        tap("라벨"); rule.activityRule.scenario.recreate(); pass(1.5); assertTrue(sh.sheet is Sheet.RecordLabel); back(); assertNull("다시 그린 뒤", sh.sheet); see("커뮤니티 기록 등록")
+        back(); gone("커뮤니티 기록 등록")
+    }
+    /** 원두가 많아도 고르기 창은 화면을 다 덮지 않고 닫기가 보임 */
+    @Test fun longPickerHasClose() {
+        begin(all = some.takeLast(1).map { it }); repeat(14) { i -> sh.shelf.put(com.keendult.pour.test.data.Bean("z$i", "원두 이름 $i", left = 100.0, total = 200.0, created = i + 1L)) }; pass(1.0)
+        sh.picker = Picker(false, "원두 고르기", null, packs = true, none = "원두 고르지 않기") { _, _ -> }; pass(1.0); snap("pick_long")
+        val x = rule.onNode(androidx.compose.ui.test.hasContentDescription("창 닫기")); assertTrue(x.isDisplayed()); val top = x.fetchSemanticsNode().boundsInRoot.top / rule.activity.resources.displayMetrics.density; assertTrue("창 위 $top", top > 60)
+        x.performClick(); pass(1.0); assertNull(sh.picker); see("커뮤니티 기록 등록"); (0..13).forEach { sh.shelf.removeBean("z$it") }
     }
     @Test fun comparing() {
         begin(all = some); tap("비교"); see("비교할 기록", "같은 레시피", "다른 기록"); snap("pick"); rule.onAllNodes(hasText("3:07 · 98L 15.4") and hasClickAction()).onLast().performClick(); pass(1.0)

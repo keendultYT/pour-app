@@ -9,6 +9,7 @@ import com.keendult.pour.test.data.*
 import com.keendult.pour.test.scale.Game
 import com.keendult.pour.test.scale.Practice
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import com.keendult.pour.test.scale.Train
 import org.json.JSONArray
@@ -73,9 +74,11 @@ class CommunityAppTest {
     private fun gone(vararg l: String) = l.forEach { assertFalse("$it 있음", has(it)) }
     private fun snap(n: String) = rule.onRoot().captureRoboImage("build/shots/cm_$n.png")
     private fun scrollTo(s: String) { rule.onAllNodes(hasText(s)).onLast().performScrollTo(); pass(.5) }
+    /** 화면 스레드를 막지 않고 기다림. 막으면 앱의 저장과 서로 기다릴 수 있음 */
+    private fun work(f: suspend () -> Unit) { val j = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { f() }; until("work") { j.isCompleted }; runBlocking { j.await() } }
     private fun begin(size: String? = null, font: Float = 1f) {
         rule.mainClock.autoAdvance = false; pass(.5); app.net = net
-        runBlocking { app.backup.edit { it.remove("practice"); it.remove("cmKeys"); it.remove("cmGrind"); it.remove("flags") } }
+        val app = this.app; work { app.backup.edit { it.remove("practice"); it.remove("cmKeys"); it.remove("cmGrind"); it.remove("flags") } }
         if (size != null) { RuntimeEnvironment.setQualifiers(size); appFont(font); rule.activityRule.scenario.recreate(); pass(1.5) }
         until("idle") { !cm.busy }; cm.refresh(true); until("load") { !cm.busy }; pass(1.0)
     }

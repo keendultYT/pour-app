@@ -121,7 +121,7 @@ class AppTest {
         until("dosed") { vm().ui.weight > 14.9 }; pass(2); vm().startStop(); until("running") { vm().ui.running }; pass(10); vm().reset(); assertTrue(vm().ui.running)      // 한 번 눌러서는 안 지워짐
         until("saved") { vm().result != null }; pass(2)
         val r = vm().records.list.value.first(); assertEquals(vm().result, r.id); assertTrue(r.dual); assertTrue(r.fromScale); assertTrue(r.hitT != null); assertTrue(r.cs.size > 50)
-        rule.onNodeWithText("추출 완료").assertExists(); rule.onNodeWithText("저울로").performClick(); pass(1); assertEquals(null, vm().recipe)
+        rule.onNodeWithText("추출 완료").assertExists(); rule.onNodeWithText("저장하고 닫기").performClick(); pass(1); assertEquals(null, vm().recipe)
         assertTrue(vm().follow(r)); vm().toggleAuto(true); pass(1); rule.onNodeWithText("따라 내리기", substring = true, useUnmergedTree = true).assertExists()
         vm().scale.startDemo(); until("free") { vm().ui.finished != null }; pass(1)
         assertTrue(vm().ui.finished!!.follow != null); assertEquals(r.name, vm().useRecipe?.name); rule.onNodeWithText("기록 저장").performClick(); pass(2)

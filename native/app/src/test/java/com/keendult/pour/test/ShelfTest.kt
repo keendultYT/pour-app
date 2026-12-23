@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
@@ -193,7 +194,7 @@ class ShelfScreenTest {
         rule.mainClock.autoAdvance = false; wait("load") { vm().shelf.ready.value }
         rule.onNodeWithText("원두/물").performClick(); vm().showPart(0); vm().shelf.run { beans.value.forEach { removeBean(it.id) }; waters.value.forEach { removeWater(it.id) } }; pass(1.0); tap("원두 등록")
         val d = (vm().sheet as Sheet.BeanForm).draft; d.fill("[프릳츠] 케냐 AA 워시드 약배전 200g"); d.roast = today0() - 20 * D; pass(.5)
-        rule.onNodeWithText("등록").performScrollTo().performClick(); pass(1.0)
+        rule.onNodeWithText("등록").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(1.0)
         val id = vm().shelf.beans.value.single().id
         val sc = ViewModelProvider(rule.activity)[ScaleViewModel::class.java]; sc.scale.startDemo(); pass(.3)
         vm().choosePortion(id); vm().sheet = (vm().sheet as Sheet.Setup).copy(count = 3); pass(1.0)

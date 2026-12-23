@@ -89,7 +89,7 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Tag) {
             } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text(if (l.tall) "50 × 80mm" else "50 × 30mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
             Setting("진하기", "흐리면 올리고, 번지면 내려요") { Stepper("${d.dark}", "진하기", { d.darker(-1) }, { d.darker(1) }, Modifier.width(140.dp)) }
             if (!d.narrow) Preview(vm, l, 0)
-            Note("${m.label}에서는 아직 시험 중이에요. 한 장만 먼저 뽑아 보세요.")
+            if (m != Model.B21_C2B) Note("${m.label}에서는 아직 시험 중이에요. 한 장만 먼저 뽑아 보세요.")
             Two("돌아가기", back, "${n}장 인쇄") { vm.printLabels(l) }
         }
         Desk.At.RUN -> {

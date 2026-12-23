@@ -25,10 +25,7 @@ import com.keendult.pour.test.Looks
 @Composable
 fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onBackup: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text("설정", color = pour.txt, style = MaterialTheme.typography.titleMedium)
-        IconButton(onClose, Modifier.offset(x = 12.dp)) { Glyph(Ico.close, "닫기", tint = pour.txt) }
-    }
+    PanelTitle("설정")
     Head("글씨 크기", 6)
     val den = LocalDensity.current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {

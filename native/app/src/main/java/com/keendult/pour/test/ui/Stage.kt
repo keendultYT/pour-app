@@ -1,6 +1,5 @@
 package com.keendult.pour.test.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
@@ -102,7 +101,7 @@ private fun StepName(s: String, size: Dp, on: Boolean) {
 fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: () -> Unit, /** 앱 맨 위에 바로 놓을 때: 상태 줄·내비게이션·자판을 피함 */ inset: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val p = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) { if (open) p.animateTo(1f, spring(dampingRatio = .82f, stiffness = 340f)) else p.animateTo(0f, tween(250, easing = FastOutLinearInEasing)) }
-    BackHandler(open, onClose)
+    TopBack(open, onClose)
     if (!open && p.value <= .001f) return
     var box by remember { mutableStateOf<Rect?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize(), Alignment.BottomCenter) {

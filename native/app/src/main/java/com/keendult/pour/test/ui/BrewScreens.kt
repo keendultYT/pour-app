@@ -87,12 +87,12 @@ class BrewPicks(val bean: () -> Unit = {}, val mix: (Double) -> Unit = {}, val w
 
 /** 레시피북에서 내리기 전체 화면 */
 @Composable
-fun BrewScreen(vm: BrewViewModel, book: Book, scale: ScaleState, beans: List<Bean>, waters: List<Water>, records: List<Record>, picks: BrewPicks, hinge: Hinge? = null, result: @Composable (Record) -> Unit = {}) {
+fun BrewScreen(vm: BrewViewModel, book: Book, scale: ScaleState, beans: List<Bean>, waters: List<Water>, records: List<Record>, picks: BrewPicks, hinge: Hinge? = null, onSaved: () -> Unit = {}, result: @Composable (Record) -> Unit = {}) {
     val r = vm.recipe ?: return
     var quit by rememberSaveable { mutableStateOf(false) }
     val done = vm.result?.let { id -> records.find { it.id == id } }
     fun leave() { if (vm.result != null || vm.prepUi?.let { it.step == 0 } == true) vm.close() else quit = true }
-    BackHandler { leave() }
+    BackHandler { if (done != null) onSaved(); leave() }
     Box(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val p = vm.prepUi; val u = vm.ui
         if (done != null) result(done)

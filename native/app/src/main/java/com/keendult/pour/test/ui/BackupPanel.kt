@@ -23,7 +23,7 @@ fun BackupPanel(
     open: Boolean, busy: Boolean, records: Int, kept: Counts, incoming: Incoming?,
     keepMine: Boolean, onKeep: (Boolean) -> Unit, onPick: () -> Unit, onApply: () -> Unit, onSave: () -> Unit, onClose: () -> Unit,
 ) = BottomPanel(open, onClose) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(end = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(if (incoming != null) "이 백업을 불러올까요?" else "백업", style = MaterialTheme.typography.titleMedium)
         if (busy) CircularProgressIndicator(Modifier.size(18.dp), pour.acc, 2.dp)
     }
