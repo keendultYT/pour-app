@@ -10,7 +10,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /*
  * 님봇 라벨 프린터 통신. 신호 형식과 순서는 공개 라이브러리 niimbluelib 0.50.1을 읽고 옮김.
  * MIT License, Copyright (c) 2024 MultiMote (https://github.com/MultiMote/niimbluelib). 전문: native/THIRD_PARTY.md
- * 실제 프린터로는 아직 확인 전 (2026-12-23).
+ * B21로 실제 인쇄 확인 (2026-12-23, 사용자).
  */
 
 /** 흑백 그림. true = 검정 */
