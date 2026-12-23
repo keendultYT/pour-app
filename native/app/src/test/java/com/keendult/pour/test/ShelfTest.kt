@@ -156,7 +156,7 @@ class ShelfTest {
 @Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class ShelfScreenTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun vm() = ViewModelProvider(rule.activity)[ShelfViewModel::class.java]
     private fun wait(what: String, ok: () -> Boolean) { for (i in 0..200) { if (ok()) return; Thread.sleep(10); pass(.1) }; error(what) }
     private fun go(q: String? = null, part: Int = 0) {

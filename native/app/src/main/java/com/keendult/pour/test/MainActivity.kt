@@ -177,7 +177,14 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
     val est = remember(records, rc.book, sh.shelf.beans.collectAsStateWithLifecycle().value) { br.model(rc.book) }
     fun share(r: Record) { if (r.shared != null) cm.openMine(r) else cm.register(r) }
-    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share)
+    // 두 추출 비교: 연 기록과 고른 기록
+    var cmpA by rememberSaveable { mutableStateOf<String?>(null) }; var cmpB by rememberSaveable { mutableStateOf<String?>(null) }; var cmpPick by rememberSaveable { mutableStateOf(false) }
+    fun compare(r: Record) { if (records.none { it.id != r.id }) vm.scale.say("비교할 다른 기록이 아직 없어요") else { cmpA = r.id; cmpB = null; cmpPick = true } }
+    fun label(r: Record) { sh.sheet = Sheet.RecordLabel(r.id, rc.book.all.find { it.name == r.name }?.dripperText.orEmpty()) }
+    // 라벨 QR을 넣으려고 공유하러 갔다 오면 라벨 창으로 돌아옴
+    var qrFor by remember { mutableStateOf<Pair<Sheet.RecordLabel, Int>?>(null) }
+    LaunchedEffect(qrFor, cm.step == null) { val q = qrFor; if (q != null && cm.step == null) { if (cm.onList == q.second) sh.sheet = q.first.copy(qr = true); qrFor = null } }
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare)
     fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
     fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
@@ -261,11 +268,16 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult() }
             Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                RecordDetail(r, false, { vm.closeResult(); vm.pick(null) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, "저울로", ::share), fresh = true)
+                RecordDetail(r, false, { vm.closeResult(); vm.pick(null) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, "저울로", ::share, ::label, ::compare), fresh = true)
             }
         }
         CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
         CommunityPanels(cm, records, CmActs({ e -> if (vm.follow(e.record())) { cm.close(); tab = 0; part = 0 } }, vm.scale::say))
+        records.find { it.id == cmpA }?.let { a -> records.find { it.id == cmpB }?.let { b2 ->
+            androidx.activity.compose.BackHandler { cmpB = null }
+            Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) { com.keendult.pour.test.ui.CompareScreen(a, b2, { cmpB = null }) { cmpPick = true } }
+        } }
+        BottomPanel(cmpPick, { cmpPick = false }) { records.find { it.id == cmpA }?.let { a -> com.keendult.pour.test.ui.ComparePick(a, records, cmpB, { cmpPick = false }) { cmpB = it; cmpPick = false } } }
         PracticeScreens(pr, records, ::openScale)
         PracticePanels(pr, scale.link == com.keendult.pour.test.scale.Link.ON, ::openScale)
         ScalePanel(
@@ -291,7 +303,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         )
         RecipePanels(rc, PickMore(records, scale.link == Link.ON && mug.link == Link.ON, { if (vm.follow(it)) { rc.sheet = null; tab = 0 } }) { vm.useRecipe = it }, ::brew)
         val hap = LocalHapticFeedback.current
-        ShelfPanels(sh, { !vm.ui.idle || br.open || cv.open || pr.open }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
+        ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     } }
 }

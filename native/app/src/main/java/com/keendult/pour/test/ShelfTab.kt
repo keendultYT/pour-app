@@ -94,7 +94,7 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
 
 /** 원두/물의 창들 (어느 탭에서든 뜸) */
 @Composable
-fun ShelfPanels(vm: ShelfViewModel, brewing: () -> Boolean, buzz: () -> Unit) {
+fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolean, onShare: (Sheet.RecordLabel, Record) -> Unit, buzz: () -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -106,6 +106,7 @@ fun ShelfPanels(vm: ShelfViewModel, brewing: () -> Boolean, buzz: () -> Unit) {
         when (val x = kept[0] as? Sheet) {
             is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
             is Sheet.Label -> beans.find { it.id == x.bean }?.let { LabelPanel(vm, x, it) }
+            is Sheet.RecordLabel -> com.keendult.pour.test.ui.RecordLabelPanel(vm, x, records.find { it.id == x.id }, onShare)
             is Sheet.Print -> com.keendult.pour.test.ui.PrintPanel(vm, x.label)
             is Sheet.BeanForm -> BeanFormPanel(vm, x.draft)
             Sheet.AddWater -> AddWaterPanel(vm)

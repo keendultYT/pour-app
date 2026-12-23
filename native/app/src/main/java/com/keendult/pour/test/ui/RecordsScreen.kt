@@ -103,6 +103,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
 class RecordActs(
     val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
     val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "목록으로", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
+    val label: ((Record) -> Unit)? = null, val compare: ((Record) -> Unit)? = null,
 )
 
 /** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
@@ -138,6 +139,9 @@ fun RecordDetail(
                 if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(260.dp), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null)
                 if (r.ending.isNotEmpty()) Text(r.ending, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
                 r.follow?.let { (n, v) -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(v); Text("기록과 비슷한 정도 · $n", color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
+                if (acts.label != null && acts.compare != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+                    IconButtonLine(Ico.tag, "라벨", { acts.label!!(r) }, Modifier.weight(1f)); IconButtonLine(Ico.curves, "비교", { acts.compare!!(r) }, Modifier.weight(1f))
+                }
                 if (acts.share != null && (r.shared != null || r.sharable)) {
                     val done = r.shared
                     Surface({ acts.share!!(r) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = if (done == null) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (done == null) pour.acc else pour.txt, border = BorderStroke(if (done == null) 1.5.dp else 1.dp, if (done == null) pour.acc else pour.line)) {

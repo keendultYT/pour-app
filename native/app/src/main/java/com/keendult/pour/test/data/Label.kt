@@ -20,6 +20,9 @@ import kotlin.math.roundToInt
 /** 라벨 한 장에 들어갈 것. grams: 라벨에 적을 무게 글 */
 data class LabelSpec(val bean: Bean, val pack: Pack, val grams: String, val tall: Boolean, val qr: Boolean, val record: Record? = null, val message: String = "", /** 좁은 프린터용 작은 라벨의 높이: 15(폭 50) · 12(폭 40) · 0이면 보통 */ val slim: Int = 0)
 
+/** 추출 기록 라벨. [bean] = 기록에 고른 원두(지웠으면 null), [dripper] = 레시피의 드리퍼 */
+data class RecordSpec(val record: Record, val bean: Bean?, val dripper: String, val tall: Boolean, val qr: Boolean, val slim: Int = 0)
+
 /**
  * 봉지 라벨: mm로 그려 300dpi 흑백 (님봇 B21 Pro용 50×30 · 50×80, 웹 LB와 같은 배치).
  * 긴 글은 두 줄 → 글자 줄이기 → …, 없는 값은 칸째 빼고 위로 당김.
@@ -33,12 +36,15 @@ class LabelPrinter(ctx: Context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     private lateinit var c: Canvas
 
-    fun draw(s: LabelSpec, dpi: Int = 300): Bitmap {
+    fun draw(s: LabelSpec, dpi: Int = 300) = page(s.tall, s.slim, dpi) { w, h -> if (s.slim > 0) slim(s, w, h) else if (s.tall) tall(s) else small(s) }
+    fun draw(s: RecordSpec, dpi: Int = 300) = page(s.tall, s.slim, dpi) { w, h -> if (s.slim > 0) recSlim(s, w, h) else if (s.tall) recTall(s) else recSmall(s) }
+
+    private fun page(tall: Boolean, slim: Int, dpi: Int, ink: (Float, Float) -> Unit): Bitmap {
         k = dpi / 25.4f
-        val w = if (s.slim == 12) 40 else 50; val h = if (s.slim > 0) s.slim else if (s.tall) 80 else 30
+        val w = if (slim == 12) 40 else 50; val h = if (slim > 0) slim else if (tall) 80 else 30
         val b = Bitmap.createBitmap((w * k).roundToInt(), (h * k).roundToInt(), Bitmap.Config.ARGB_8888)
         c = Canvas(b).apply { drawColor(Color.WHITE) }
-        if (s.slim > 0) slim(s, w.toFloat(), h.toFloat()) else if (s.tall) tall(s) else small(s)
+        ink(w.toFloat(), h.toFloat())
         // 열전사는 흑백 점이라 회색을 없앰
         val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
         for (i in px.indices) px[i] = if (Color.red(px[i]) < 150) Color.BLACK else Color.WHITE
@@ -59,19 +65,19 @@ class LabelPrinter(ctx: Context) {
     }
 
     /** 이름: 한 줄에 되면 한 줄, 아니면 두 줄. 줄 수를 돌려줌 */
-    private fun name(s: String, x: Float, y: Float, mx: Float, z1: Float, z2: Float, lo: Float): Int {
+    private fun name(s: String, x: Float, y: Float, mx: Float, z1: Float, z2: Float, lo: Float, b: Int = 700): Int {
         var z = z1
-        while (wd(s, z, 700) > mx && z > z2) z -= .1f
-        if (wd(s, z, 700) <= mx) { tx(s, x, y + z2 * .45f + .2f, z, 700); return 1 }
+        while (wd(s, z, b) > mx && z > z2) z -= .1f
+        if (wd(s, z, b) <= mx) { tx(s, x, y + z2 * .45f + .2f, z, b); return 1 }
         fun cut(z: Float): Pair<String, String> {
             val w = s.split(" ").toMutableList(); var a = ""
-            while (w.isNotEmpty() && wd((if (a.isEmpty()) "" else "$a ") + w[0], z, 700) <= mx) a += (if (a.isEmpty()) "" else " ") + w.removeAt(0)
-            if (a.isEmpty()) { var n = s.length; while (n > 1 && wd(s.take(n), z, 700) > mx) n--; return s.take(n) to s.drop(n) }
+            while (w.isNotEmpty() && wd((if (a.isEmpty()) "" else "$a ") + w[0], z, b) <= mx) a += (if (a.isEmpty()) "" else " ") + w.removeAt(0)
+            if (a.isEmpty()) { var n = s.length; while (n > 1 && wd(s.take(n), z, b) > mx) n--; return s.take(n) to s.drop(n) }
             return a to w.joinToString(" ")
         }
         z = z2; var l = cut(z)
-        while (wd(l.second, z, 700) > mx && z > lo) { z -= .05f; l = cut(z) }
-        tx(l.first, x, y, z, 700); tx(l.second, x, y + z * 1.18f, z, 700, mx = mx, lo = z)
+        while (wd(l.second, z, b) > mx && z > lo) { z -= .05f; l = cut(z) }
+        tx(l.first, x, y, z, b); tx(l.second, x, y + z * 1.18f, z, b, mx = mx, lo = z)
         return 2
     }
 
@@ -86,17 +92,17 @@ class LabelPrinter(ctx: Context) {
         p.isAntiAlias = true
     }
 
-    private fun cells(all: List<Pair<String, String>>, l: Float, r: Float, y: Float, size: Float = 3.2f) {
+    private fun cells(all: List<Pair<String, String>>, l: Float, r: Float, y: Float, size: Float = 3.2f, /** 값 위에 이름을 적음 */ named: Boolean = true) {
         val q = all.filter { it.second.isNotEmpty() }; if (q.isEmpty()) return
         var z = size
-        fun ws() = q.map { max(wd(it.first, 2.1f, 600), wd(it.second, z, 700)) }
+        fun ws() = q.map { max(if (named) wd(it.first, 2.1f, 600) else 0f, wd(it.second, z, 700)) }
         var w = ws()
         while (w.sum() + (q.size - 1) * 2.4f > r - l && z > 2.2f) { z -= .1f; w = ws() }
         val gap = min(6f, if (q.size > 1) (r - l - w.sum()) / (q.size - 1) else 0f)
         var x = l
         q.forEachIndexed { i, (a, b) ->
-            if (i > 0) line(x - gap / 2, y - 1.3f, x - gap / 2, y + 3.6f, .25f)
-            tx(a, x, y, 2.1f); tx(b, x, y + 3.9f, z, 700); x += w[i] + gap
+            if (i > 0) line(x - gap / 2, y - (if (named) 1.3f else 2.2f), x - gap / 2, y + (if (named) 3.6f else -.1f), .25f)
+            if (named) tx(a, x, y, 2.1f); tx(b, x, y + (if (named) 3.9f else 0f), z, 700); x += w[i] + gap
         }
     }
 
@@ -113,6 +119,73 @@ class LabelPrinter(ctx: Context) {
         val g = tx(o.grams + "g", m, y, if (big) 3.5f else 3.1f, 700)
         tx(if (ice) "${md(x.at)} 얼림 · ${x.no}번" else "${md(x.at)} 담음", m + g + 1.4f, y, if (big) 2.4f else 2.2f, 600, mx = r - m - g - 1.4f, lo = 1.7f)
         if (q) qr(packQr(o.bean, x), w - z - m, (h - z) / 2, z)
+    }
+
+    // ---------- 추출 기록 (웹 LB의 recS · recL과 같은 자리) ----------
+    /** 분쇄도: 값은 자르지 않고 그라인더 이름만 줄임 */
+    private fun grind(n: String, v: String, x: Float, y: Float, z: Float, mx: Float) {
+        val w = if (v.isEmpty()) 0f else wd(v, z, 700) + 1.4f
+        val lo = min(2.3f, z * .8f); val room = mx - w
+        // 두어 글자밖에 못 들어가면 '코…'처럼 되니 이름을 빼고 값만
+        val a = if (v.isNotEmpty() && room < 7 && wd(n, lo, 600) > room) 0f else tx(n, x, y, z * .9f, 600, mx = room, lo = lo)
+        tx(v, x + if (a > 0) a + 1.4f else 0f, y, z, 700, mx = mx)
+    }
+    private fun ratio(r: Record) = (r.dose?.takeIf { it > 0 }?.let { "${it.n()}→" } ?: "") + "${r.poured.roundToInt()}g"
+    private fun took(r: Record) = if (r.seconds > 0) clock(r.seconds) else ""
+    private fun degrees(r: Record) = r.tempC?.let { "${it.n()}°C" }.orEmpty()
+
+    private fun recSmall(o: RecordSpec) {
+        val r = o.record; val t = r.bean ?: o.bean?.label.orEmpty(); val g = r.grinder.orEmpty(); val v = r.setting.orEmpty()
+        name(t.ifEmpty { r.name }, 2.5f, 5.2f, 45f, 4.5f, 3.3f, 2.4f)
+        tx(listOf(o.bean?.roaster.orEmpty(), o.bean?.notes.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), 2.5f, 11.4f, 2.3f, 500, mx = 45f)
+        line(2.5f, 12.9f, 47.5f, 12.9f)
+        if (t.isNotEmpty()) tx(r.name, 2.5f, 17.2f, 2.9f, 700, mx = 34f)
+        tx(md(r.date), 47.5f, 17.2f, 2.4f, 600, Paint.Align.RIGHT)
+        cells(listOf("" to ratio(r), "" to degrees(r), "" to took(r)), 2.5f, 47.5f, 22f, 3.4f, false)
+        if (g.isNotEmpty() || v.isNotEmpty()) { tx("분쇄도", 2.5f, 27f, 2.1f); grind(g, v, 10f, 27f, 3.2f, 37.5f) } else tx(r.flavors.joinToString(" · "), 2.5f, 27f, 2.8f, 600, mx = 45f)
+    }
+
+    private fun recTall(o: RecordSpec) {
+        val r = o.record; val b = o.bean; val t = r.bean ?: b?.label.orEmpty(); val g = r.grinder.orEmpty(); val v = r.setting.orEmpty(); val l = 3f; val e = 47f
+        var dr = o.dripper
+        if (dr.isNotEmpty() && g.isNotEmpty() && min(15f, wd(dr, 3f, 700)) + 3 + wd(g, 2.3f, 600) + 1.4f + wd(v, 3.2f, 700) > 44) dr = ""   // 자리가 모자라면 드리퍼보다 그라인더 이름을 살림
+        var d = if (name(t.ifEmpty { r.name }, l, 6.4f, 44f, 5f, 4f, 2.2f) > 1) 2.4f else 0f
+        val ro = b?.roaster.orEmpty(); val no = b?.notes.orEmpty()
+        tx(ro, l, 11.8f + d, 2.5f, 500, mx = 44f); if (ro.isEmpty()) d -= 3.6f
+        tx(no, l, 15.8f + d, 2.9f, 600, mx = 44f, lo = 2.3f); if (no.isEmpty()) d -= 4
+        line(l, 17.6f + d, e, 17.6f + d, .35f)
+        tx(if (t.isEmpty()) "추출 기록" else r.name, l, 22f + d, 3.4f, 700, mx = 29f)
+        tx(java.text.SimpleDateFormat("yyyy.M.d", java.util.Locale.US).format(java.util.Date(r.date)), e, 22f + d, 2.2f, 600, Paint.Align.RIGHT)
+        cells(listOf("원두 → 물" to ratio(r), "비율" to r.dose?.takeIf { it > 0 }?.let { "1:${(r.poured / it).n()}" }.orEmpty(), "온도" to degrees(r), "시간" to took(r)), l, e, 26f + d)
+        var y = 33.2f + d
+        if (dr.isNotEmpty() || g.isNotEmpty() || v.isNotEmpty()) {
+            var x = l; val gr = g.isNotEmpty() || v.isNotEmpty()
+            if (dr.isNotEmpty()) { tx("드리퍼", l, y, 2.1f); x = l + max(6.5f, tx(dr, l, y + 3.9f, 3f, 700, mx = if (gr) 15f else 44f, lo = 2.2f)) + 3 }
+            if (gr) { if (dr.isNotEmpty()) line(x - 1.5f, y - 1.3f, x - 1.5f, y + 3.6f, .25f); tx("분쇄도", x, y, 2.1f); grind(g, v, x, y + 3.9f, 3.2f, e - x) }
+            y += 6.8f
+        }
+        val s = r.samples
+        if (s.size > 5) {
+            val h = 57 - y; val end = max(r.seconds, s.last().t).toFloat(); val top = (s.maxOf { it.w } * 1.05).toFloat().takeIf { it > 0 } ?: 1f
+            line(l, 57f, e, 57f, .25f)
+            val path = android.graphics.Path(); s.forEachIndexed { i, q -> val px = (l + q.t.toFloat() / end * 44) * k; val py = (y + h - max(0f, q.w.toFloat()) / top * h) * k; if (i == 0) path.moveTo(px, py) else path.lineTo(px, py) }
+            p.style = Paint.Style.STROKE; p.strokeWidth = .6f * k; p.strokeJoin = Paint.Join.ROUND; c.drawPath(path, p); p.style = Paint.Style.FILL
+            val gap = if (end > 600) 180 else if (end > 300) 120 else 60; var at = gap
+            while (at < end * .97f) { tx(clock(at.toDouble()), min(e - 2.5f, l + at / end * 44), 59.6f, 2.1f, 600, Paint.Align.CENTER); at += gap }
+        }
+        val u = if (o.qr) r.url else null; val m = if (u != null) 26f else 44f; var q = 64.2f; val fl = r.flavors.joinToString(" · "); val memo = r.memo?.replace(Regex("\\s+"), " ").orEmpty()
+        if (fl.isNotEmpty()) { tx("내 맛", l, q, 2.1f); tx(fl, l, q + 3.8f, 2.8f, 700, mx = m, lo = 2.2f); q += 7.8f }
+        if (memo.isNotEmpty()) { tx("메모", l, q, 2.1f); name(memo, l, q + 3.2f, m, 2.5f, 2.4f, 2.1f, 500) }
+        if (fl.isEmpty() && memo.isEmpty()) tx("POUR", l, 76f, 2.6f, 700)
+        if (u != null) { qr(u, 31.5f, 61f, 15f); tx("이 기록 보기", 39f, 78.4f, 2f, 600, Paint.Align.CENTER) }
+    }
+
+    /** 좁은 프린터: 이름 두 줄 · 날짜 · 시간 · 분쇄도만 */
+    private fun recSlim(o: RecordSpec, w: Float, h: Float) {
+        val r = o.record; val big = h > 13; val m = if (big) 1.9f else 1.2f; val y = if (big) 12.7f else 10.6f; val z = if (big) 3f else 2.7f
+        name(r.bean ?: o.bean?.label ?: r.name, m, if (big) 4.8f else 3.8f, w - 2 * m, if (big) 4f else 3.6f, if (big) 3.2f else 2.9f, if (big) 2.7f else 2.5f)
+        val a = tx(listOf(md(r.date), took(r)).filter { it.isNotEmpty() }.joinToString(" · "), m, y, z, 600)
+        grind(r.grinder.orEmpty(), r.setting.orEmpty(), m + a + 2, y, z, w - 2 * m - a - 2)
     }
 
     private fun small(o: LabelSpec) {

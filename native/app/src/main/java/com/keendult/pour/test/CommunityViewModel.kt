@@ -52,6 +52,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     var on by mutableStateOf<Entry?>(null); private set
     var nick by mutableStateOf(Me.random()); private set
     var listed by mutableStateOf(true)
+    private var quiet = false
     var withBean by mutableStateOf(true)
     var withBrew by mutableStateOf(true)
     var won by mutableStateOf<Won?>(null); private set
@@ -116,7 +117,8 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     fun back() { steps = steps.dropLast(1); (step as? CmStep.One)?.let { on = it.e } }
     fun close() { steps = emptyList(); sheet = null }
     /** 기록에서 '커뮤니티 기록 등록' */
-    fun register(r: Record) { listed = true; steps = steps + if (me.fixed) CmStep.Up(r.id) else CmStep.Name(r.id) }
+    /** [link] = 라벨 QR용: 주소로만 나누기를 골라 두고, 끝나도 주소 창을 띄우지 않음 */
+    fun register(r: Record, link: Boolean = false) { listed = !link; quiet = link; steps = steps + if (me.fixed) CmStep.Up(r.id) else CmStep.Name(r.id) }
     /** 이미 올린 내 기록 열기 */
     fun openMine(r: Record) {
         val s = r.shared ?: return; if (busy) return
@@ -175,7 +177,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
                 val e = Entry(JSONObject(rec.toString()).put("id", id).put("at", now()).put("nick", n).put("tag", t).put("ranked", o.optBoolean("ranked")).put("score", o.opt("score") ?: JSONObject.NULL).put("flavors", JSONArray(r.flavors)).put("memo", r.memo.orEmpty()).apply { i.keys().forEach { put(it, i.get(it)) } }, wk)
                 if (pub) load()
                 steps = steps.filter { it !is CmStep.Up } + if (pub) listOf(CmStep.Done(e, if (e.ranked) rankOf(e) else null, o.optString("reason"))) else emptyList()
-                if (pub) { tab = if (e.ranked) "rank" else "free"; if (gone != null) say("이번 주 10개를 넘어서 점수가 가장 낮은 기록과 바꿨어요") } else show(CmSheet.LINK, null, e)
+                if (pub) { tab = if (e.ranked) "rank" else "free"; if (gone != null) say("이번 주 10개를 넘어서 점수가 가장 낮은 기록과 바꿨어요") } else if (!quiet) show(CmSheet.LINK, null, e)
             }
             busy = false
         }

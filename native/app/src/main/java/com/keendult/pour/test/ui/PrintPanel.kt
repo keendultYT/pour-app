@@ -50,9 +50,9 @@ import com.keendult.pour.test.label.Model
 
 /** 라벨 인쇄: 프린터 고르기 → 확인 → 뽑기. 시안 mock/label-print-app.html */
 @Composable
-fun PrintPanel(vm: ShelfViewModel, l: Sheet.Label) {
-    val d = vm.desk; val ctx = LocalContext.current; val n = vm.packs(l).size
-    if (n == 0) { PanelTitle("인쇄"); Note("봉지 기록이 지워졌어요."); return }
+fun PrintPanel(vm: ShelfViewModel, l: Sheet.Tag) {
+    val d = vm.desk; val ctx = LocalContext.current; val n = vm.specs(l).size
+    if (n == 0) { PanelTitle("인쇄"); Note("기록이 지워졌어요."); return }
     var no by remember { mutableStateOf("") }   // 권한이나 블루투스가 꺼져 있는 까닭
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK || d.radioOn) { no = ""; d.open() } else no = "블루투스를 켜야 프린터를 찾을 수 있어요" }
@@ -85,7 +85,7 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Label) {
                 Preview(vm, l, d.slim)
                 Note("${m.label}에 맞춰 작은 라벨로 바꿨어요.")
                 Label("끼운 라벨 (mm)"); Chips(listOf(12 to "40 × 12", 15 to "50 × 15"), d.slim, d::label)
-                if (vm.packs(l).first().k == "f") { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = Sheet.Print(l.copy(qr = it)) }) }
+                if (l is Sheet.Label && vm.packs(l).first().k == "f") { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = Sheet.Print(l.copy(qr = it)) }) }
             } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text(if (l.tall) "50 × 80mm" else "50 × 30mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
             Setting("진하기", "흐리면 올리고, 번지면 내려요") { Stepper("${d.dark}", "진하기", { d.darker(-1) }, { d.darker(1) }, Modifier.width(140.dp)) }
             if (!d.narrow) Preview(vm, l, 0)
@@ -105,7 +105,7 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Label) {
         }
         Desk.At.DONE -> {
             PanelTitle("다 뽑았어요"); Text("${d.name} · ${d.total}장", Modifier.padding(top = 8.dp), color = pour.txt, style = MaterialTheme.typography.bodyLarge)
-            if (d.total > 1) Note("봉지마다 번호가 달라요. 번호를 보고 붙여 주세요.")
+            if (l is Sheet.Label && d.total > 1) Note("봉지마다 번호가 달라요. 번호를 보고 붙여 주세요.")
             Two("한 번 더", { d.open() }, "닫기") { vm.sheet = null }
         }
     }
@@ -144,9 +144,9 @@ private fun Notice(title: String, body: String) = Column(Modifier.fillMaxWidth()
 }
 
 @Composable
-private fun Preview(vm: ShelfViewModel, l: Sheet.Label, slim: Int) {
-    val x = vm.packs(l).firstOrNull() ?: return; var pic by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(vm.spec(l, x), slim) { pic = if (slim > 0) vm.drawSlim(l, x, slim) else vm.draw(l, x) }
+private fun Preview(vm: ShelfViewModel, l: Sheet.Tag, slim: Int) {
+    val x = vm.specs(l, slim).firstOrNull() ?: return; var pic by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(x) { pic = vm.paint(x) }
     val ratio = when { slim == 12 -> 40f / 12; slim > 0 -> 50f / 15; l.tall -> 50f / 80; else -> 50f / 30 }
     Box(Modifier.fillMaxWidth().padding(top = 12.dp).background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), Alignment.Center) {
         val m = Modifier.fillMaxWidth().widthIn(max = if (slim > 0) 320.dp else if (l.tall) 130.dp else 220.dp).aspectRatio(ratio)

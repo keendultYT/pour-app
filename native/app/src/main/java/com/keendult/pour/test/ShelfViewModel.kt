@@ -109,8 +109,11 @@ class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
 sealed interface Sheet {
     data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet
     /** 라벨 인쇄 */
-    data class Print(val label: Label) : Sheet
-    data class Label(val bean: String, val nos: List<Int>, val at: Int = 0, val tall: Boolean, val real: Boolean = true, val qr: Boolean = true, val all: Boolean = true, val record: String? = null) : Sheet
+    data class Print(val label: Tag) : Sheet
+    /** 라벨로 뽑을 수 있는 것: 봉지 또는 추출 기록 */
+    sealed interface Tag : Sheet { val tall: Boolean }
+    data class RecordLabel(val id: String, val dripper: String = "", override val tall: Boolean = false, val qr: Boolean = true) : Tag
+    data class Label(val bean: String, val nos: List<Int>, val at: Int = 0, override val tall: Boolean, val real: Boolean = true, val qr: Boolean = true, val all: Boolean = true, val record: String? = null) : Tag
     data class BeanForm(val draft: BeanDraft) : Sheet
     data object AddWater : Sheet
     data class WaterForm(val draft: WaterDraft) : Sheet
@@ -241,12 +244,17 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     val desk by lazy { com.keendult.pour.test.label.Desk(pour.radio, pour.getSharedPreferences("printer", Context.MODE_PRIVATE), viewModelScope, ::say) }
     /** 뽑거나 저장할 봉지 */
     fun packs(l: Sheet.Label) = shelf.bean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty().let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
-    fun printLabels(l: Sheet.Label) {
-        val ps = packs(l); val dpi = desk.printer?.model?.dpi ?: return; val h = if (desk.narrow) desk.slim else 0
-        val specs = ps.map { spec(l, it)?.copy(slim = h) }   // 뽑는 동안 기록이 바뀌어도 처음 것으로
-        desk.print(ps.size) { i -> specs[i]?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it, dpi) } } } }
+    /** 뽑을 라벨들 (LabelSpec 또는 RecordSpec). [h] = 작은 라벨의 높이, 보통이면 0 */
+    fun specs(l: Sheet.Tag, h: Int = 0): List<Any> = when (l) {
+        is Sheet.Label -> packs(l).mapNotNull { spec(l, it)?.copy(slim = h) }
+        is Sheet.RecordLabel -> listOfNotNull(pour.records.list.value.find { it.id == l.id }?.let { r -> com.keendult.pour.test.data.RecordSpec(r, r.beanId?.let(shelf::bean), l.dripper, l.tall, l.qr, h) })
     }
-    suspend fun drawSlim(l: Sheet.Label, x: Pack, h: Int): Bitmap? = spec(l, x)?.copy(slim = h)?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it) } } }
+    suspend fun paint(s: Any, dpi: Int = 300): Bitmap = withContext(Dispatchers.Default) { synchronized(printer) { if (s is LabelSpec) printer.draw(s, dpi) else printer.draw(s as com.keendult.pour.test.data.RecordSpec, dpi) } }
+    fun printLabels(l: Sheet.Tag) {
+        val dpi = desk.printer?.model?.dpi ?: return
+        val all = specs(l, if (desk.narrow) desk.slim else 0)   // 뽑는 동안 기록이 바뀌어도 처음 것으로
+        desk.print(all.size) { i -> paint(all[i], dpi) }
+    }
 
     fun spec(l: Sheet.Label, x: Pack): LabelSpec? {
         val b = shelf.bean(l.bean) ?: return null
@@ -255,13 +263,12 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     }
     suspend fun draw(l: Sheet.Label, x: Pack): Bitmap? = spec(l, x)?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it) } } }
 
-    private suspend fun each(l: Sheet.Label, f: suspend (String, Bitmap) -> Unit): Int {
-        val b = shelf.bean(l.bean) ?: return 0
-        val ps = packs(l)
-        for (x in ps) draw(l, x)?.let { f("pour-label-${if (l.tall) "50x80" else "50x30"}-${md(x.at).replace("/", "-")}-${b.id}-${x.no}.png", it) }
-        return ps.size
+    private suspend fun each(l: Sheet.Tag, f: suspend (String, Bitmap) -> Unit): Int {
+        val all = specs(l)
+        for (s in all) f("pour-label-${if (l.tall) "50x80" else "50x30"}-" + (if (s is LabelSpec) "${md(s.pack.at)}-${s.bean.id}-${s.pack.no}" else (s as com.keendult.pour.test.data.RecordSpec).record.let { "${md(it.date)}-${it.id.takeLast(6)}" }).replace("/", "-") + ".png", paint(s))
+        return all.size
     }
-    fun saveLabels(l: Sheet.Label) = viewModelScope.launch {
+    fun saveLabels(l: Sheet.Tag) = viewModelScope.launch {
         try {
             val n = each(l) { name, bmp ->
                 withContext(Dispatchers.IO) {
@@ -277,7 +284,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
             say("라벨 ${n}장을 갤러리 Pour 폴더에 저장했어요")
         } catch (_: Exception) { say("라벨을 저장하지 못했어요") }
     }
-    fun shareLabels(ctx: Context, l: Sheet.Label) = viewModelScope.launch {
+    fun shareLabels(ctx: Context, l: Sheet.Tag) = viewModelScope.launch {
         try {
             val us = ArrayList<Uri>(); val dir = outDir()
             withContext(Dispatchers.IO) { dir.listFiles()?.filter { it.name.startsWith("pour-label") }?.forEach { it.delete() } }
