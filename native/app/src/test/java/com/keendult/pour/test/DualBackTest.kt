@@ -56,4 +56,11 @@ class DualBackTest {
         fun hex(b: ByteArray) = b.joinToString(" ") { "%02X".format(it) }
         assertEquals("DF DF 01 00 01 01 C1", hex(Protocol.difluidCmd(1, 0, 1))); assertEquals("DF DF 03 00 00 C1", hex(Protocol.difluidCmd(3, 0)))
     }
+
+    /** 물어야만 답하는 저울은 초당 10번 묻고, 스스로 보내는 저울에는 묻지 않음 */
+    @Test fun asksOnlyWhenNeeded() {
+        fun run(own: (Int) -> Int): Pair<Int, Int> { val a = com.keendult.pour.test.scale.Asker(0); var got = 0; var asks = 0; for (i in 0 until 100) { if (a.next(got)) { asks++; got++ }; got += own(i) }; return asks to got }
+        assertEquals(100 to 100, run { 0 }); val (a, g) = run { 1 }; assertTrue("$a", a <= 12); assertTrue("$g", g >= 100)
+        val (b, h) = run { if (it % 2 == 0) 1 else 0 }; assertEquals(100, b); assertEquals(150, h)
+    }
 }

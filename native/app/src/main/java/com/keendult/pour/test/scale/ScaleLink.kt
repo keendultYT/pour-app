@@ -312,10 +312,15 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             if (g != null && g === gatt && isConnected && gotCount == 0) say("${_state.value.label}에 연결됐지만 무게를 못 읽었어요")
         }
         var n = 0
+        val ask = Asker(gotCount)
         while (scope.isActive) {
             when (kind) {
-                // 스스로 보내는 동안은 묻지 않고, 0.09초 넘게 조용하면 물어봄 (전에는 0.2초마다 물어 초당 5번뿐이었음)
-                Kind.DIFLUID -> { n++; if (n % 100 == 0) send(Protocol.difluidCmd(3, 5)) else if (SystemClock.elapsedRealtime() - gotAt > 90) send(Protocol.difluidCmd(3, 0)); delay(100) }
+                // 스스로 넉넉히 보내면 묻지 않고, 아니면 0.1초마다 물어봄
+                Kind.DIFLUID -> {
+                    val t = SystemClock.elapsedRealtime(); n++; val q = ask.next(gotCount)
+                    if (n % 100 == 0) send(Protocol.difluidCmd(3, 5)) else if (q) send(Protocol.difluidCmd(3, 0))
+                    delay((100 - (SystemClock.elapsedRealtime() - t)).coerceIn(10, 100))
+                }
                 Kind.ACAIA -> { delay(3000); send(Protocol.acaiaBeat) }
                 else -> return
             }
@@ -530,5 +535,18 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             for ((at, g) in pours) w += (g * ((t - at) / 10.0)).coerceIn(0.0, g)
             return if (t > 158) 0.0 else w + if (w > 0) 0.05 * kotlin.math.sin(t * 7) else 0.0
         }
+    }
+}
+
+/**
+ * 0.1초마다 불러 무게를 물어볼지 정함. 1초마다 (온 것 − 물은 것)이 7번 이상이면 저울이 스스로 보내는 것이라 묻지 않고,
+ * 스스로 오는 게 7번보다 적으면 다시 물음 (0.26은 '0.09초 조용하면'이라, 스스로 안 보내는 저울은 여전히 초당 5번이었음)
+ */
+class Asker(private var got: Int) {
+    private var k = 0; private var asked = 0; private var auto = false
+    fun next(now: Int): Boolean {
+        if (++k % 10 == 0) { auto = now - got - asked >= 7; got = now; asked = 0 }
+        if (!auto) asked++
+        return !auto
     }
 }
