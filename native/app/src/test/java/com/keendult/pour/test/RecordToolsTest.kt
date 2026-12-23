@@ -111,6 +111,14 @@ class RecordToolsTest {
         tap("라벨"); rule.activityRule.scenario.recreate(); pass(1.5); assertTrue(sh.sheet is Sheet.RecordLabel); back(); assertNull("다시 그린 뒤", sh.sheet); see("커뮤니티 기록 등록")
         back(); gone("커뮤니티 기록 등록")
     }
+    /** 닫을 것이 없을 때: 한 번은 알리고, 바로 한 번 더 누르면 나감. 시간이 지나면 처음부터 */
+    @Test fun leavingAsksOnce() {
+        val msg = "한 번 더 누르면 앱이 닫혀요"; val d = { rule.activity.onBackPressedDispatcher.hasEnabledCallbacks() }
+        begin(all = some); back(); gone("커뮤니티 기록 등록"); back(); gone(msg); assertTrue(d()); back(); see(msg); snap("leave"); assertTrue("두 번째는 시스템으로", !d())
+        pass(3.0); gone(msg); assertTrue(d()); back(); see(msg); rule.activityRule.scenario.recreate(); pass(3.5); rule.onAllNodes(hasText("기록", substring = true) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(1.0)
+        rule.onAllNodes(hasText("랜스 더블블룸", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.0); see("커뮤니티 기록 등록")
+        back(); gone("커뮤니티 기록 등록", msg)
+    }
     /** 원두가 많아도 고르기 창은 화면을 다 덮지 않고 닫기가 보임 */
     @Test fun longPickerHasClose() {
         begin(all = some.takeLast(1).map { it }); repeat(14) { i -> sh.shelf.put(com.keendult.pour.test.data.Bean("z$i", "원두 이름 $i", left = 100.0, total = 200.0, created = i + 1L)) }; pass(1.0)

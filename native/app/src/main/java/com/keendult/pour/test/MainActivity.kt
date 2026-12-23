@@ -156,6 +156,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val notices = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(scale.message) { scale.message?.let { m -> snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); notices.launch { snack.showSnackbar(m) } } }
 
+    // 더 닫을 것이 없을 때의 뒤로가기: 한 번 알리고, 바로 한 번 더 누르면 나감. 다른 BackHandler보다 먼저 등록해야 맨 나중 차례가 됨 (아래로 옮기지 말 것)
+    var leaving by remember { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(!leaving) { leaving = true; vm.scale.say(if (vm.ui.idle) LEAVE else "추출 중이에요 · $LEAVE") }
+    LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2500); leaving = false; snack.currentSnackbarData?.let { if (it.visuals.message.endsWith(LEAVE)) it.dismiss() } } }
+
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (vm.scale.bluetoothOn) { if (picking) (if (forCup) cup else vm.scale).startPicking() } else vm.scale.say("블루투스를 켜야 저울을 찾을 수 있어요")
     }
@@ -316,6 +321,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
 
 /** 결과 화면을 나갈 때. 저장은 끝난 순간 이미 되어 있음 */
 private const val SAVED = "기록에 저장했어요"
+private const val LEAVE = "한 번 더 누르면 앱이 닫혀요"
 
 private fun pickBean(sh: ShelfViewModel, now: String?, f: (String?, Int) -> Unit) { sh.picker = Picker(false, "원두 고르기", now, packs = true, none = "원두 고르지 않기", onPick = f) }
 private fun pickWater(sh: ShelfViewModel, now: String?, bean: String?, f: (String?) -> Unit) { sh.picker = Picker(true, "물 고르기", now, none = "물 고르지 않기", forBean = bean) { i, _ -> f(i) } }
