@@ -20,10 +20,10 @@ android {
         applicationId = "com.keendult.pour.test"
         minSdk = 29
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.21"
+        versionCode = 22
+        versionName = "0.22"
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     signingConfigs {
         if (keyProps.getProperty("storeFile") != null) create("release") {
             storeFile = file(keyProps.getProperty("storeFile"))

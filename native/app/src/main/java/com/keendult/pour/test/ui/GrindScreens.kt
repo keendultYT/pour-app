@@ -106,7 +106,7 @@ private fun Pop(f: (Rect?) -> Unit, modifier: Modifier = Modifier, content: @Com
 @Composable
 private fun Setting(name: String, value: String, f: (Rect?) -> Unit) = Pop(f) {
     Text(name, Modifier.width(72.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-    Text(value, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Text(value, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 3, overflow = TextOverflow.Ellipsis)
     Glyph(Ico.next, null, 18.dp, pour.sub)
 }
 @Composable
@@ -345,7 +345,9 @@ private fun Facts2(k: String, v: String) { Row(Modifier.fillMaxWidth().heightIn(
 @Composable
 private fun Cells(dot: Color?, name: String, l: List<String>, head: Boolean = false) = Column {
     if (name.isNotEmpty()) Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { if (dot != null) Box(Modifier.size(10.dp).background(dot, CircleShape)); Text(name, color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    com.keendult.pour.test.Capped(com.keendult.pour.test.tight(230)) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { l.forEach { Text(it, Modifier.weight(1f), color = if (head) pour.sub else pour.txt, style = (if (head) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center, maxLines = 1) } }
+    }
     Rule()
 }
 

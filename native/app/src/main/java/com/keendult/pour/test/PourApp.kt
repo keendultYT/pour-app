@@ -7,6 +7,9 @@ import com.keendult.pour.test.data.Shelf
 import com.keendult.pour.test.scale.ScaleLink
 
 class PourApp : Application() {
+    /** 글꼴은 앱 전체의 설정에서도 굵기를 읽으므로 여기서도 폰의 글씨 굵게를 뺌 */
+    override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(base.createConfigurationContext(Looks.plain()))
+
     /** 소분 저울이 열려 있음 */
     var portioning = false
     /** 레시피북에서 내리는 중 */

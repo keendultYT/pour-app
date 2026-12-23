@@ -86,7 +86,7 @@ class CupAppTest {
     }
 
     private fun look(q: String, name: String, font: Float = 1f) {
-        RuntimeEnvironment.setFontScale(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); begin(); menu("커핑"); cv.set { it.cups(3) }; pass(.5); snap("${name}_setup"); cv.start(); pass(.5); snap("${name}_dry"); cv.pour(); pass(190.0); snap("${name}_break")
+        appFont(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); begin(); menu("커핑"); cv.set { it.cups(3) }; pass(.5); snap("${name}_setup"); cv.start(); pass(.5); snap("${name}_dry"); cv.pour(); pass(190.0); snap("${name}_break")
         cv.peek(CupStage.TASTE); pass(.5); snap("${name}_taste"); cv.peek(CupStage.COOL); pass(.5); snap("${name}_cool"); cv.show(CupSheet("full"), null); pass(1.0); snap("${name}_full"); cv.closeSheet(); cv.result(); pass(1.0); snap("${name}_result")
     }
     @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun small() = look("w360dp-h640dp-port", "s")

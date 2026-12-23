@@ -33,12 +33,12 @@ val EDGE = 16.dp
  * [start] = 부모가 이미 여백을 줬으면 0, [endPad] = 아이콘 버튼은 자기 여백이 있어 작게
  */
 @Composable
-fun TopBar(title: String?, tabs: @Composable () -> Unit = {}, start: Dp = EDGE, endPad: Dp = start, end: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) = Row(
+fun TopBar(title: String?, tabs: @Composable () -> Unit = {}, start: Dp = EDGE, endPad: Dp = start, end: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) = com.keendult.pour.test.Capped { Row(
     Modifier.fillMaxWidth().height(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(start = start, end = endPad), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
 ) {
     if (title != null) Text(title, Modifier.padding(end = 6.dp).testTag("title"), color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     tabs(); end()
-}
+} }
 
 /** 제목 옆 갈래: 글자만, 고른 것은 주황. 둥근 칩은 목록을 거를 때만 */
 @Composable

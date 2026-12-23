@@ -248,7 +248,7 @@ private fun Lines(k: Look, first: Boolean, modifier: Modifier, open: (String, Re
     Line("분쇄도", if (k.set.setting.isEmpty()) "적기" else k.grind, if (k.set.setting.isNotEmpty() && k.set.setting == k.rec?.set) "추천" else if (k.set.setting.isEmpty() && k.rec == null) "" else k.um?.let { "약 ${it}µm" }.orEmpty(), k.set.setting.isEmpty()) { open("grind", it) }
     Line("물", listOfNotNull(k.w?.name ?: "고르기", k.set.temp?.takeIf { k.w != null }?.let { "${it.n()}℃" }).joinToString(" · "), k.set.temp?.takeIf { k.w == null }?.let { "${it.n()}℃" }.orEmpty(), k.w == null, !k.none) { open("water", it) }
     if (k.none) Text("안 골라도 돼요. 기록에서 나중에 넣을 수 있어요", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-    else Line("농도", k.est?.let { "${it.tds.f2()}%" } ?: "-", if (k.est != null) "예상" else "분쇄도와 물을 넣으면 나와요", false, false) { open("cup", it) }
+    else Line("농도", k.est?.let { "${it.tds.f2()}%" } ?: "-", if (k.est != null) "예상" else if (com.keendult.pour.test.tight()) "" else "분쇄도와 물을 넣으면 나와요", false, false) { open("cup", it) }
 }
 
 @Composable
@@ -434,7 +434,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                 Row(Modifier.weight(1f).padding(top = STAGE_GAP), Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                         Dial(ui, time, Modifier.size(stageDial())); Hint(ui, scale); PourControls(ui, act, den.fontScale < 1.2f || h > 800.dp)
-                        Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        if (den.fontScale < 1.4f || h > 700.dp) Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     }
                     if (h >= 620.dp) Column(Modifier.weight(.54f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) }
                     else swap(Modifier.weight(.54f).fillMaxHeight())

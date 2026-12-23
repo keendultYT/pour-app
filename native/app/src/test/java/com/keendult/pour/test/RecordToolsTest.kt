@@ -86,7 +86,7 @@ class RecordToolsTest {
         rule.mainClock.autoAdvance = false; org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<PourApp>()).grantPermissions(*BLE_PERMS); pass(.5); app.net = net; app.radio = FakeRadio(linkedMapOf(Near("AA:2", "D110-A77") to FakeNiimbot(2304, 96, version = 204)))
         app.getSharedPreferences("printer", 0).edit().clear().commit()
         until("idle") { !cm.busy }; runBlocking { app.backup.edit { it.remove("cmKeys"); it.remove("flags") }; app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) }; all.forEach { app.records.add(it) } }
-        if (size != null) { RuntimeEnvironment.setQualifiers("$size-xhdpi"); RuntimeEnvironment.setFontScale(font); rule.activityRule.scenario.recreate(); pass(1.5) }
+        if (size != null) { RuntimeEnvironment.setQualifiers("$size-xhdpi"); appFont(font); rule.activityRule.scenario.recreate(); pass(1.5) }
         until("load") { app.records.list.value.size == all.size }; pass(1.0); rule.onAllNodes(hasText("기록", substring = true) and hasClickAction()).onFirst().performClick(); pass(1.0)
         rule.onAllNodes(hasText(all.last().name) and hasClickAction()).onFirst().performClick(); pass(1.0)
     }
@@ -108,6 +108,6 @@ class RecordToolsTest {
     }
     @Test fun sameOnes() { begin(all = some); tap("비교"); rule.onAllNodes(hasText("3:07 · 98L 15.4") and hasClickAction()).onLast().performClick(); pass(1.0); rule.onNode(hasText("같은 것", substring = true) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick); pass(.5); assertEquals(2, rule.onAllNodes(hasText("삼다수"), true).fetchSemanticsNodes().size) }
     @Test fun alone() { begin(all = some.takeLast(1)); tap("비교"); gone("비교할 기록"); see("비교할 다른 기록이 아직 없어요") }
-    @Test fun small() { begin("w360dp-h740dp-port-night", 1.3f, some); snap("small_detail"); tap("비교"); snap("small_pick"); rule.onAllNodes(hasText("3:07 · 98L 15.4") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.0); snap("small_result"); RuntimeEnvironment.setFontScale(1f) }
+    @Test fun small() { begin("w360dp-h740dp-port-night", 1.3f, some); snap("small_detail"); tap("비교"); snap("small_pick"); rule.onAllNodes(hasText("3:07 · 98L 15.4") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.0); snap("small_result"); appFont(1f) }
     @Test fun wide() { begin("w841dp-h701dp-land", 1f, some); tap("비교"); rule.onAllNodes(hasText("3:07 · 98L 15.4") and hasClickAction()).onLast().performClick(); pass(1.0); snap("wide") }
 }

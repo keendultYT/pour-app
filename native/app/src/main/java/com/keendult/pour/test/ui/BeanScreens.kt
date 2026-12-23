@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,7 @@ fun Thumb(b: Bean, size: Dp = 52.dp) {
         Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color.hsl(h, .38f, .32f), Color.hsl((h + 30) % 360, .3f, .18f)))), Alignment.Center,
     ) {
         if (pic != null) Image(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Text(b.origin.ifEmpty { b.name }.take(5), Modifier.padding(4.dp), color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2)
+        else com.keendult.pour.test.Capped { Text(b.origin.ifEmpty { b.name }.take(5), Modifier.padding(4.dp), color = Color.White.copy(alpha = .9f), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 2) }
     }
 }
 
@@ -105,7 +106,7 @@ fun AgeBar(b: Bean, modifier: Modifier = Modifier) {
 
 @Composable
 fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pack: Int = 0) {
-    val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size
+    val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size; val low = com.keendult.pour.test.tight()   // 글씨가 크고 폰이 좁으면 날짜와 양을 이름 아래로
     Surface(
         onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
         border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
@@ -116,8 +117,13 @@ fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
                 Text(b.label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (b.sub.isNotEmpty()) Text(b.sub, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (x == null && ice > 0) Ice("얼린 봉지 $ice")
+                if (low) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (x != null) Text("${x.no}번부터 · ${md(x.at)}", color = pour.sub, style = MaterialTheme.typography.bodySmall)
+                    else Text(b.days(), color = when (st) { St.READY -> pour.green; St.FROZEN -> pour.water; else -> pour.sub }, style = MaterialTheme.typography.bodySmall)
+                    Text("${(x?.g ?: b.left).n()}g", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
+                }
             }
-            Column(Modifier.width(86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)), Arrangement.spacedBy(4.dp), Alignment.End) {
+            if (!low) Column(Modifier.width(86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)), Arrangement.spacedBy(4.dp), Alignment.End) {
                 if (x != null) {
                     Ice("얼린 봉지 $ice")
                     Text("${x.no}번부터 · ${md(x.at)}", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1)

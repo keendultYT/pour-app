@@ -41,7 +41,7 @@ abstract class DeviceWalk {
     private var safe = Rect.Zero; private var dev = ""; private val found = LinkedHashMap<String, MutableSet<String>>(); private var under = emptySet<Int>(); private var pages = 0
     private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(5); pass(.1) }; error("$dev $what") }
-    @After fun back() = RuntimeEnvironment.setFontScale(1f)
+    @After fun back() = appFont(1f)
 
     // ---------- 검사 ----------
     private fun all() = rule.onAllNodes(SemanticsMatcher("all") { true }, true).fetchSemanticsNodes()
@@ -89,7 +89,7 @@ abstract class DeviceWalk {
     /** [bars] = 위 · 아래 · 오른쪽 시스템 바 (dp) */
     protected fun walk(q: String, bars: Triple<Int, Int, Int>, font: Float = 1f) {
         dev = q.substringBefore("-port").substringBefore("-land").replace("dp", "").replace("-", "") + "_b${bars.second}r${bars.third}" + if (font > 1) "_f${(font * 100).toInt()}" else ""
-        rule.mainClock.autoAdvance = false; pass(.5); app.net = FakeNet(); RuntimeEnvironment.setFontScale(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate()
+        rule.mainClock.autoAdvance = false; pass(.5); app.net = FakeNet(); appFont(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate()
         val v = rule.activity.findViewById<android.view.View>(android.R.id.content)
         val i = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, bars.first * 2, 0, 0)).setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, bars.third * 2, bars.second * 2)).build()
         ViewCompat.setOnApplyWindowInsetsListener(v) { w, _ -> val g = w as android.view.ViewGroup; for (n in 0 until g.childCount) ViewCompat.dispatchApplyWindowInsets(g.getChildAt(n), i); WindowInsetsCompat.CONSUMED }
@@ -118,7 +118,7 @@ abstract class DeviceWalk {
         until("data") { app.records.list.value.size == 3 && Measured.all.size == 2 }; until("idle") { !cm.busy }; cm.refresh(true); until("week") { !cm.busy }; pass(.5)
         val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
 
-        menu("저울"); page("scale"); app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
+        menu("저울"); page("scale"); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
         tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
         panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", tall = true) }, { sh.sheet = null })
         over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
@@ -163,4 +163,18 @@ class DeviceTabletTest : DeviceWalk() {
     @Test fun t800() = walk("w800dp-h1280dp-port", DOCK)
     @Test fun t1280() = walk("w1280dp-h800dp-land", DOCK)
     @Test fun t1280big() = walk("w1280dp-h800dp-land-night", DOCK, 1.3f)
+}
+
+/** 앱 글씨 크기 단계마다 (좁은 폰 · 보통 폰 · 눕힌 폰 · 태블릿) */
+class DeviceTextTest : DeviceWalk() {
+    @Test fun p360x115() = walk("w360dp-h740dp-port", KEYS, 1.15f)
+    @Test fun p360x150() = walk("w360dp-h740dp-port", KEYS, 1.5f)
+    @Test fun p320x130() = walk("w320dp-h640dp-port", KEYS, 1.3f)
+    @Test fun p320x150() = walk("w320dp-h640dp-port-night", KEYS, 1.5f)
+}
+class DeviceTextWideTest : DeviceWalk() {
+    @Test fun p412x150() = walk("w412dp-h915dp-port", GEST, 1.5f)
+    @Test fun landx150() = walk("w892dp-h412dp-land", Triple(24, 0, 48), 1.5f)
+    @Test fun t960x150() = walk("w960dp-h600dp-land", DOCK, 1.5f)
+    @Test fun t800x150() = walk("w800dp-h1280dp-port", DOCK, 1.5f)
 }

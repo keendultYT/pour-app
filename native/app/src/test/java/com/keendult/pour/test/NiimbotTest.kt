@@ -149,7 +149,7 @@ class PrintScreenTest {
     private fun tap(s: String) { val n = rule.onAllNodesWithText(s).onLast(); if (n.isDisplayed()) n.performClick() else n.performSemanticsAction(SemanticsActions.OnClick); pass(.6) }   // 밀어야 보이는 단추는 바로 누름
     private fun go(q: String? = null, font: Float = 1f, keep: Boolean = false) {
         rule.mainClock.autoAdvance = false; Shadows.shadowOf(ApplicationProvider.getApplicationContext<PourApp>()).grantPermissions(*BLE_PERMS); app.getSharedPreferences("printer", 0).edit().clear().commit(); if (!keep) app.radio = radio
-        if (q != null) { RuntimeEnvironment.setFontScale(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate() }
+        if (q != null) { appFont(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate() }
         assertTrue(BLE_PERMS.all { rule.activity.checkSelfPermission(it) == 0 }); wait("load") { vm.shelf.ready.value }; vm.shelf.run { beans.value.forEach { removeBean(it.id) } }
         var b = Bean("p1", "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간", roaster = "프릳츠", left = 100.0, total = 200.0); repeat(3) { b = b.addPack(18.1, 18.0, "f") }
         vm.shelf.put(b); vm.showPart(1); rule.onNodeWithText("원두/물").performClick(); pass(.6); wait("bean") { vm.shelf.bean("p1")?.packs?.size == 3 }; vm.labels("p1", listOf(1, 2, 3)); wait("panel") { rule.onAllNodesWithText("그림 저장").fetchSemanticsNodes().isNotEmpty() }; pass(1.5)
@@ -172,5 +172,5 @@ class PrintScreenTest {
         app.radio = FakeRadio(emptyMap()); go(keep = true); tap("인쇄"); assertEquals(Desk.At.PICK, vm.desk.at); vm.desk.connect(Near("ZZ", "B1-X")); wait("fail") { !vm.desk.linking }; snap("fail"); assertTrue(vm.desk.trouble.contains("연결하지 못했어요"))
     }
     @Test fun stopHalf() { go(); wide.broken = false; wide.slow = 9; tap("인쇄"); tap("B21_Pro-H123"); wait("link") { vm.desk.printer != null }; tap("3장 인쇄"); wait("sending") { wide.seen.any { it.cmd == 0x01 } }; assertEquals(Desk.At.RUN, vm.desk.at); tap("멈추기"); assertEquals(Desk.At.READY, vm.desk.at); wait("end") { wide.seen.any { it.cmd == 0xF3 } } }
-    @Test fun small() { go("w360dp-h740dp-port-night", 1.3f); tap("인쇄"); snap("small_pick"); tap("D110-A77"); wait("thin") { vm.desk.printer != null }; snap("small_thin"); tap("바꾸기"); tap("B21_Pro-H123"); wait("w") { vm.desk.printer?.id == 785 }; snap("small_ready"); RuntimeEnvironment.setFontScale(1f) }
+    @Test fun small() { go("w360dp-h740dp-port-night", 1.3f); tap("인쇄"); snap("small_pick"); tap("D110-A77"); wait("thin") { vm.desk.printer != null }; snap("small_thin"); tap("바꾸기"); tap("B21_Pro-H123"); wait("w") { vm.desk.printer?.id == 785 }; snap("small_ready"); appFont(1f) }
 }

@@ -1,0 +1,79 @@
+package com.keendult.pour.test.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.keendult.pour.test.BuildConfig
+import com.keendult.pour.test.Looks
+
+/** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
+@Composable
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onBackup: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("설정", color = pour.txt, style = MaterialTheme.typography.titleMedium)
+        IconButton(onClose, Modifier.offset(x = 12.dp)) { Glyph(Ico.close, "닫기", tint = pour.txt) }
+    }
+    Head("글씨 크기", 6)
+    val den = LocalDensity.current
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+        Looks.SIZES.forEach { (f, name) ->
+            Option(Looks.text == f, { Looks.size(ctx, f) }, Modifier.weight(1f).fillMaxHeight()) {
+                // 단추 안은 고른 크기와 상관없이 늘 같은 크기라 누르는 동안 움직이지 않음
+                Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(4.dp, Alignment.Bottom), Alignment.CenterHorizontally) {
+                    fun s(d: Float) = with(den) { d.dp.toSp() }
+                    Text("가", style = MaterialTheme.typography.titleMedium.copy(fontSize = s(17 * f), lineHeight = s(21 * f)))
+                    Text(name, style = MaterialTheme.typography.titleSmall.copy(fontSize = s(12.5f), lineHeight = s(16f)), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+    Text("폰의 글자 크기와 글씨 굵게 설정은 앱에 적용되지 않아요.", Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+    Head("화면 밝기")
+    Options(listOf("" to "폰 설정대로", "light" to "밝게", "dark" to "어둡게"), Looks.light) { Looks.light(ctx, it) }
+    Head("처음 여는 화면")
+    Options(listOf(false to "저울", true to "레시피북"), bookFirst, onBookFirst)
+    HorizontalDivider(Modifier.padding(top = 18.dp), color = pour.line)
+    LinkRow("백업", "저장하기와 불러오기", onBackup)
+    HorizontalDivider(color = pour.line)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("버전", color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(BuildConfig.VERSION_NAME, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Head(t: String, top: Int = 16) = Text(t, Modifier.padding(top = top.dp, bottom = 8.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall)
+
+@Composable
+private fun LinkRow(t: String, sub: String, f: () -> Unit) = Surface(f, color = pour.card, contentColor = pour.txt) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.titleSmall); Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+        Glyph(Ico.next, null, tint = pour.sub)
+    }
+}
+
+@Composable
+private fun Option(on: Boolean, f: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) = Surface(
+    modifier.clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton, onClick = f), RoundedCornerShape(12.dp),
+    color = if (on) MaterialTheme.colorScheme.secondaryContainer else pour.card, contentColor = if (on) pour.acc else pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
+) { Box(contentAlignment = Alignment.Center) { content() } }
+
+@Composable
+private fun <T> Options(l: List<Pair<T, String>>, now: T, f: (T) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+    l.forEach { (k, t) -> Option(k == now, { f(k) }, Modifier.weight(t.length.coerceIn(3, 5).toFloat()).fillMaxHeight().heightIn(min = 48.dp)) { Text(t, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center) } }
+}

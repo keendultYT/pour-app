@@ -61,7 +61,7 @@ fun stageDial(): Dp {
 
 /** 원이 있는 화면의 제목 줄 */
 @Composable
-fun StageHead(title: String, sub: String, onClose: () -> Unit, back: Boolean = false, end: @Composable () -> Unit = {}) = Row(
+fun StageHead(title: String, sub: String, onClose: () -> Unit, back: Boolean = false, end: @Composable () -> Unit = {}) = com.keendult.pour.test.Capped { Row(
     Modifier.fillMaxWidth().height(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
 ) {
     IconButton(onClose, Modifier.offset(x = (-10).dp)) { Glyph(if (back) Ico.back else Ico.close, if (back) "뒤로" else "그만두기", tint = pour.txt) }
@@ -70,7 +70,7 @@ fun StageHead(title: String, sub: String, onClose: () -> Unit, back: Boolean = f
         if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     end()
-}
+} }
 
 /** 단계 줄: 지난 단계는 검정, 지금은 주황. 단계가 많거나 이름이 길면 지금 이름만 */
 @Composable

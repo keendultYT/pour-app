@@ -78,7 +78,7 @@ class GrindAppTest {
     }
 
     private fun look(size: String, name: String, font: Float = 1f) {
-        begin(); RuntimeEnvironment.setQualifiers(size); RuntimeEnvironment.setFontScale(font); rule.activityRule.scenario.recreate(); pass(1.5)
+        begin(); RuntimeEnvironment.setQualifiers(size); appFont(font); rule.activityRule.scenario.recreate(); pass(1.5)
         menu("입자 분석"); snap("${name}_first"); read(); snap("${name}_result"); vm.show("zoom"); pass(1.0); snap("${name}_zoom"); vm.leave(); pass(1.0)
         val t = System.currentTimeMillis(); put(rec("a", "98L", "15", 800.0, t, "에티오피아 예가체프 첼베사 G1 무산소 내추럴"), rec("b", "코만단테 C40 MK4 니트로 블레이드", "24", 690.0, t - 9)); vm.view = GrindView.RECORDS; pass(1.0); snap("${name}_list"); vm.compare = listOf("a", "b"); pass(1.0); snap("${name}_cmp"); vm.leave(); vm.view = GrindView.MILL; pass(1.0); snap("${name}_mill")
         menu("레시피북"); snap("${name}_book")

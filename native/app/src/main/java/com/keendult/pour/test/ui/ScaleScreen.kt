@@ -83,7 +83,7 @@ class ScaleActions(
     val startStop: () -> Unit = {}, val tare: () -> Unit = {}, val reset: () -> Unit = {},
     val auto: (Boolean) -> Unit = {}, val openScale: () -> Unit = {}, val recipe: () -> Unit = {},
     /** 이 화면의 기록 보기. [count] = 기록 수 */ val part: (Int) -> Unit = {}, val count: Int = 0, /** 컵 저울 고르기 */ val cup: () -> Unit = {},
-    /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null,
+    /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null, /** 설정 창 열기 */ val settings: (() -> Unit)? = null,
 )
 
 /** 반쯤 접어 세운 폴드의 접힌 줄 위치(창 기준 px). 펼쳐져 있거나 폴드가 아니면 null */
@@ -131,7 +131,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                 Row(Modifier.weight(1f).padding(top = STAGE_GAP), Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                         Dial(ui, time, Modifier.size(stageDial()))
-                        Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
+                        Hint(ui, scale); Controls(ui, act, labels = den.fontScale < 1.4f || h > 700.dp); AutoRow(ui, act)
                     }
                     CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.weight(.54f).fillMaxHeight())
                 }
@@ -179,8 +179,9 @@ fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, ch
 /** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기 */
 @Composable
 private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.fillMaxWidth().height(STAGE_LINE), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Box(Modifier.weight(1f)) {
     Row(
-        Modifier.weight(1f, fill = false).clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 40.dp),
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 40.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
         Text(
@@ -189,11 +190,13 @@ private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(
         )
         if (!ui.running) Glyph(Ico.down, null, 18.dp, pour.sub)
     }
+    }
     if (!ui.running && scale.link == Link.ON && scale.mug?.link != Link.ON) {
         Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = act.cup).heightIn(min = 40.dp).padding(horizontal = 4.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
             Glyph(Ico.plus, null, 16.dp, pour.sub); Text(if (scale.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
         }
     }
+    if (!ui.running) act.settings?.let { Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = it), Alignment.CenterEnd) { Glyph(Ico.gear, "설정", 22.dp, pour.t2) } }
 }
 
 @Composable
@@ -400,7 +403,7 @@ fun StepTable(l: List<Step>, modifier: Modifier = Modifier) = Column(modifier.fi
 }
 
 @Composable
-fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Modifier) = Row(
+fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Modifier) = com.keendult.pour.test.Capped(com.keendult.pour.test.tight(230)) { Row(
     modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(vertical = 12.dp),
 ) {
     val items = listOf(
@@ -413,7 +416,7 @@ fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Mo
             Text(v, color = pour.txt, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
         }
     }
-}
+} }
 
 // ---------- 저울 고르기 ----------
 /** 컵 저울로 할 수 있는 것 */

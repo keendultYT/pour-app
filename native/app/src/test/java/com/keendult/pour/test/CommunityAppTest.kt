@@ -76,7 +76,7 @@ class CommunityAppTest {
     private fun begin(size: String? = null, font: Float = 1f) {
         rule.mainClock.autoAdvance = false; pass(.5); app.net = net
         runBlocking { app.backup.edit { it.remove("practice"); it.remove("cmKeys"); it.remove("cmGrind"); it.remove("flags") } }
-        if (size != null) { RuntimeEnvironment.setQualifiers(size); RuntimeEnvironment.setFontScale(font); rule.activityRule.scenario.recreate(); pass(1.5) }
+        if (size != null) { RuntimeEnvironment.setQualifiers(size); appFont(font); rule.activityRule.scenario.recreate(); pass(1.5) }
         until("idle") { !cm.busy }; cm.refresh(true); until("load") { !cm.busy }; pass(1.0)
     }
     /** 저울로 레시피를 내린 기록 */

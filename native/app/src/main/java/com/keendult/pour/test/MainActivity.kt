@@ -93,7 +93,6 @@ import com.keendult.pour.test.ui.Hinge
 import com.keendult.pour.test.ui.Ico
 import com.keendult.pour.test.ui.PortionActions
 import com.keendult.pour.test.ui.PortionScreen
-import com.keendult.pour.test.ui.PourTheme
 import com.keendult.pour.test.ui.RecipePanels
 import com.keendult.pour.test.ui.RecordDetail
 import com.keendult.pour.test.ui.RecordList
@@ -121,10 +120,13 @@ class MainActivity : ComponentActivity() {
     private val pr by viewModels<PracticeViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
+    /** 폰의 글자 크기 · 글씨 굵게 대신 앱에서 고른 것으로 */
+    override fun attachBaseContext(base: android.content.Context) { Looks.load(base); super.attachBaseContext(base); applyOverrideConfiguration(Looks.mine()) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { PourTheme { App(vm, bk, sh, rc, br, cv, gv, cm, pr, opened) } }
+        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, opened: Int) {
+    var settings by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
     var bookPart by rememberSaveable { mutableIntStateOf(0) }          // 레시피 · 기록 · 커뮤니티
@@ -235,7 +238,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = ::addCup,
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = ::addCup, settings = { settings = true },
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울 화면은 아래 저울 칸에 있어요") }) else null,
                 ), hinge,
             )
@@ -288,6 +291,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             forCup, CupActs(::addCup, { picking = false; vm.checking = true }, cup::disconnect), vm.bookFirst, vm::startWithBook,
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
+        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; bk.open = true }) { settings = false }
         val kept by bk.kept.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
         val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
@@ -320,7 +324,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "입자 분석" to Ico.grind, "커핑" to Ico.cup).forEachIndexed { i, (l, ic) ->
-                item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Text(l) })
+                item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Capped { Text(l) } })
             }
         },
         containerColor = c.bg, contentColor = c.txt,

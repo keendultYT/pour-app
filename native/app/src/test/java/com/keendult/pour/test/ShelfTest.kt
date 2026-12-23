@@ -178,7 +178,7 @@ class ShelfScreenTest {
         vm().sheet = null; vm().choosePortion(); snap("choose")
     }
     @Test fun small() { go("w345dp-h700dp"); snap("small_beans"); vm().showPart(1); snap("small_packs"); tap(LONG); snap("small_pack"); vm().showPart(2); snap("small_water") }
-    @Test fun bigFont() { RuntimeEnvironment.setFontScale(1.5f); go("w360dp-h740dp"); snap("big_beans"); vm().showPart(2); snap("big_water"); RuntimeEnvironment.setFontScale(1f) }
+    @Test fun bigFont() { appFont(1.5f); go("w360dp-h740dp"); snap("big_beans"); vm().showPart(2); snap("big_water"); appFont(1f) }
     @Test fun wide() { go("w1280dp-h800dp-land"); tap("콜롬비아 핑크 버번"); snap("wide_bean"); vm().showPart(1); pass(1.0); tap(LONG); snap("wide_pack"); vm().showPart(2); pass(1.0); tap("아침 물"); snap("wide_water") }
     @Test fun fold() { go("w841dp-h701dp-land"); tap(LONG); snap("fold_bean") }
     @Test fun water() {
