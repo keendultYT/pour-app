@@ -1,5 +1,6 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -26,7 +27,7 @@ fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState,
     ScaleBar(2, count, onPart) { ScaleChip(scale, onScale, Modifier.widthIn(max = 190.dp)) }
     val k = vm.skill(records); val last = remember(records) { vm.last(records) }
     fun go(g: Game, from: androidx.compose.ui.geometry.Rect?) { if (scale.link != com.keendult.pour.test.scale.Link.ON) onScale() else vm.start(g) }
-    Sheet2(Modifier.weight(1f)) {
+    Sheet2(Modifier.weight(1f).onePage()) {
         Surface(Modifier.fillMaxWidth().padding(top = 4.dp), RoundedCornerShape(14.dp), pour.card, pour.txt, border = BorderStroke(1.dp, pour.line)) {
             Row(Modifier.padding(16.dp).semantics(true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Glyph(Ico.levels[k.level], null, 64.dp, pour.acc)
@@ -62,7 +63,7 @@ private fun GameLine(a: String, b: String, v: String, unit: String, f: (androidx
 fun PracticeScreens(vm: PracticeViewModel, records: List<Record>, onScale: () -> Unit) {
     if (!vm.open) return
     BackHandler { vm.close() }
-    Cover { vm.play?.let { if (it.step == Practice.Step.END) End(vm, it, records) else Play(vm, it, onScale) } ?: vm.taste?.let { Tasting(vm, it, records) } ?: vm.past?.let { Past(vm, it) } }
+    Cover(vm.play.let { it == null || it.step == Practice.Step.END }) { vm.play?.let { if (it.step == Practice.Step.END) End(vm, it, records) else Play(vm, it, onScale) } ?: vm.taste?.let { Tasting(vm, it, records) } ?: vm.past?.let { Past(vm, it) } }
 }
 
 private fun words(p: PlayUi): Pair<String, String> = when {
@@ -79,34 +80,40 @@ private fun words(p: PlayUi): Pair<String, String> = when {
 @Composable
 private fun ColumnScope.Play(vm: PracticeViewModel, p: PlayUi, onScale: () -> Unit) {
     val (a, b) = words(p); val best = vm.best(p.game)
-    Box(Modifier.padding(horizontal = EDGE)) { StageHead(p.game.title, if (best == null) "처음 해 봐요" else "내 최고 ${best}점", vm::close) }
+    val head = @Composable { StageHead(p.game.title, if (best == null) "처음 해 봐요" else "내 최고 ${best}점", vm::close) }
     val tip = @Composable { Box(Modifier.fillMaxWidth().height(STAGE_LINE), Alignment.Center) { Text(when (p.game) { Game.BLIND -> "천천히 부어도 괜찮아요"; Game.FLOW -> "처음 2초는 세지 않아요"; Game.STEP -> "단계 변속 · 2에서 10까지 갔다가 다시 2g/s"; Game.PULSE -> "펄스 · 6g/s로 붓고 쉬기" }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-    val d = stageDial()
-    val dial = @Composable {
+    val dial = @Composable { d: Modifier ->
         when (p.game) {
-            Game.BLIND -> NumberDial("부은 물(g)", if (p.hidden) "?" else shown(p.weight), "", "", if (p.hidden) .5 else (p.weight / 50).coerceIn(0.0, 1.0), p.live, Modifier.size(d), says = if (p.hidden) "숫자를 가렸어요" else null)
-            Game.FLOW -> NumberDial("유량(g/s)", p.flow.g(), "", "남은 시간 ${(Practice.LONG - p.time).coerceAtLeast(0.0).roundToInt()}초", (p.flow / 10).coerceIn(0.0, 1.0), p.live, Modifier.size(d), band = .445..(.555), says = "유량 초당 ${p.flow.g()}그램")
+            Game.BLIND -> NumberDial("부은 물(g)", if (p.hidden) "?" else shown(p.weight), "", "", if (p.hidden) .5 else (p.weight / 50).coerceIn(0.0, 1.0), p.live, d, says = if (p.hidden) "숫자를 가렸어요" else null)
+            Game.FLOW -> NumberDial("유량(g/s)", p.flow.g(), "", "남은 시간 ${(Practice.LONG - p.time).coerceAtLeast(0.0).roundToInt()}초", (p.flow / 10).coerceIn(0.0, 1.0), p.live, d, band = .445..(.555), says = "유량 초당 ${p.flow.g()}그램")
             Game.STEP, Game.PULSE -> { val on = p.step == Practice.Step.RUN; val goal = Train.at(p.game, if (on) p.time else 0.0)
-                NumberDial("유량(g/s)", p.flow.g(), "", "목표 ${goal.roundToInt()}g/s", (p.flow / 12).coerceIn(0.0, 1.0), p.live, Modifier.size(d), band = (goal - Train.NEAR - .05) / 12..(goal + Train.NEAR + .05) / 12, says = "유량 초당 ${p.flow.g()}그램, 목표 ${goal.roundToInt()}그램") }
+                NumberDial("유량(g/s)", p.flow.g(), "", "목표 ${goal.roundToInt()}g/s", (p.flow / 12).coerceIn(0.0, 1.0), p.live, d, band = (goal - Train.NEAR - .05) / 12..(goal + Train.NEAR + .05) / 12, says = "유량 초당 ${p.flow.g()}그램, 목표 ${goal.roundToInt()}그램") }
         }
     }
     val say = @Composable { Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { Text(a, color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center); Text(b, color = pour.sub, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center) } }
     val line = @Composable { m: Modifier -> if (p.game.train) FlowCurve(p.game, p.samples, m.fillMaxWidth(), if (p.step == Practice.Step.RUN) p.time else null) }
-    val foot = @Composable { Foot {
+    val keys: @Composable RowScope.() -> Unit = {
         if (!p.live) MainButton("저울 연결", onScale, Modifier.weight(1f))
         else if (p.step == Practice.Step.CUP) LineButton("이미 올렸어요 · 0으로", vm::zero, Modifier.weight(1f))
         else if (p.step == Practice.Step.READY) LineButton("다시 0으로", vm::zero, Modifier.weight(1f))
         else LineButton("그만하기", vm::close, Modifier.weight(1f))
-    } }
-    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(1f), Alignment.Center) { dial() }
-            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(10.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { tip(); say(); if (p.game.train) line(Modifier.weight(1f, fill = false).height(200.dp)); foot() }
+    }
+    val foot = @Composable { Foot(keys) }
+    val train = p.game.train
+    StageFrame(
+        head, tip, dial, { t -> if (train || t) say() }, { Row(Modifier.widthIn(max = 520.dp), content = keys) },
+        { m, t -> if (train) Box(m.background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(12.dp)) { line(Modifier.fillMaxHeight()) } else Box(m, Alignment.Center) { if (!t) say() } },
+        Modifier.weight(1f), sayMin = if (train) 64.dp else 0.dp,
+    ) {
+        if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE, vertical = 10.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+            dial(Modifier.fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) { head(); Column(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { say(); if (train) line(Modifier.weight(1f, fill = false).height(200.dp)) }; foot() }
         } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            tip(); Spacer(Modifier.height(STAGE_GAP)); dial()
-            if (p.game.train) { Spacer(Modifier.height(12.dp)); say(); line(Modifier.weight(1f).padding(horizontal = EDGE, vertical = 8.dp)) } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EDGE).padding(top = 36.dp), Alignment.TopCenter) { say() }
+            Box(Modifier.padding(horizontal = EDGE)) { head() }; tip(); Stand {
+            Spacer(Modifier.height(STAGE_GAP)); dial(Modifier.size(stageDial()))
+            if (train) { Spacer(Modifier.height(12.dp)); say(); line(Modifier.weight(1f).padding(horizontal = EDGE, vertical = 8.dp)) } else Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = EDGE).padding(top = 36.dp), Alignment.TopCenter) { say() }
             foot()
-        }
+        } }
     }
 }
 

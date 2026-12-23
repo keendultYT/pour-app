@@ -1,5 +1,7 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -210,52 +212,50 @@ fun PortionScreen(p: PortionUi, scale: ScaleState, act: PortionActions) {
     BackHandler { act.close() }
     val s = saying(p)
     val main = { if (!p.alive && p.phase != Phase.END) act.scale() else if (p.phase == Phase.END) act.close() else if (p.phase == Phase.ZERO) act.zero() else act.main() }
-    BoxWithConstraints(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val w = maxWidth; val h = maxHeight; val pad = if (w >= 600.dp) 24.dp else 16.dp
-        val head = @Composable {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(p.name, color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = if (h < 480.dp) 1 else 2, overflow = TextOverflow.Ellipsis)
-                    Text("${kindName(p.kind)} · ${p.target.n()}g씩 ${p.count}봉", color = pour.sub, style = MaterialTheme.typography.bodySmall)
+    val head = @Composable { StageHead(p.name, "${kindName(p.kind)} · ${p.target.n()}g씩 ${p.count}봉", act.close) { ScaleChip(scale, act.scale, Modifier.widthIn(max = 170.dp)) } }
+    val second = @Composable { Box(Modifier.fillMaxWidth().height(STAGE_LINE), Alignment.CenterStart) { Text(s.top, color = pour.t2, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 1) } }
+    val todo = @Composable {
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(s.head, color = pour.txt, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(s.sub, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+        }
+    }
+    val fix = @Composable { m: Modifier -> LineButton("봉지 취소", act.undo, m, enabled = p.bags.isNotEmpty()); LineButton("다시 영점", act.zero, m, enabled = p.alive && p.phase in listOf(Phase.FILL, Phase.OFF)) }
+    Box(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        StageFrame(
+            head, second, { PortionDial(s, p, it) }, { todo() }, { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) { fix(Modifier.weight(1f)) } },
+            { m, _ -> Column(m, Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) { Bags(p); Sums(p) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { LineButton("나가기", act.close, Modifier.weight(1f)); MainButton(s.main, main, Modifier.weight(1.4f), s.mainOn) }
+            } }, sayMin = 48.dp,
+        ) {
+            if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE, vertical = 10.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+                PortionDial(s, p, Modifier.fillMaxHeight())
+                Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
+                    head(); Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Text(s.top, color = pour.t2, style = MaterialTheme.typography.titleSmall); todo(); Bags(p) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { fix(Modifier.weight(1f)); MainButton(s.main, main, Modifier.weight(1.4f), s.mainOn) }
                 }
-                ScaleChip(scale, act.scale, Modifier.widthIn(max = 190.dp))
-            }
-        }
-        val todo = @Composable {
-            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(s.head, color = pour.txt, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                Text(s.sub, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            }
-        }
-        val low = @Composable {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LineButton("나가기", act.close, Modifier.weight(1f))
-                    LineButton("봉지 취소", act.undo, Modifier.weight(1f), enabled = p.bags.isNotEmpty())
-                    LineButton("다시 영점", act.zero, Modifier.weight(1f), enabled = p.alive && p.phase in listOf(Phase.FILL, Phase.OFF))
+            } else Column(Modifier.fillMaxSize().padding(horizontal = EDGE).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                head(); second(); Stand {
+            Spacer(Modifier.height(STAGE_GAP)); PortionDial(s, p, Modifier.size(stageDial()))
+                Column(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp).scrolls(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) { todo(); Bags(p) }
+                Column(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { LineButton("나가기", act.close, Modifier.weight(1f)); fix(Modifier.weight(1f)) }
+                    MainButton(s.main, main, Modifier.fillMaxWidth(), s.mainOn)
                 }
-                MainButton(s.main, main, Modifier.fillMaxWidth(), s.mainOn)
-            }
-        }
-        if (w > h && w >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 12.dp), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-            PortionDial(s, p, Modifier.size(min(h - 24.dp, w * .44f).coerceAtMost(460.dp)))
-            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) {
-                head()
-                Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { todo(); Bags(p) }
-                low()
-            }
-        } else Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-            head()
-            Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                PortionDial(s, p, Modifier.size(min(w - pad * 2 - 24.dp, h * .42f).coerceIn(170.dp, 460.dp))); todo(); Bags(p)
-            }
-            Box(Modifier.widthIn(max = 520.dp)) { low() }
+            } }
         }
     }
 }
 
+/** 지금까지 담은 것 */
 @Composable
-private fun PortionDial(s: Say, p: PortionUi, modifier: Modifier) = NumberDial(s.top, s.big, "무게(g)", s.under, s.turn, p.alive || p.phase == Phase.END, modifier)
+private fun Sums(p: PortionUi) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    listOf("담은 봉지" to "${p.bags.size}봉", "담은 양" to "${p.bags.sumOf { it.g }.g()}g", "남은 봉지" to "${max(0, p.count - p.bags.size)}봉").forEach { (k, v) -> Column(Modifier.weight(1f)) { Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall); Text(v, color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)) } }
+}
+
+@Composable
+private fun PortionDial(s: Say, p: PortionUi, modifier: Modifier) = NumberDial("", s.big, "무게(g)", s.under, s.turn, p.alive || p.phase == Phase.END, modifier)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

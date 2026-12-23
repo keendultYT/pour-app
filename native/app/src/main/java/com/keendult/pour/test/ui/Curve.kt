@@ -54,8 +54,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 
 /** 무게(파랑)·유량(청록) 곡선. 축이 바뀔 때 뚝 끊기지 않고 부드럽게 늘어남 */
 @Composable
-fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, /** 짚은 시각과, 끌 때 부를 것 */ at: Double? = null, onAt: ((Double) -> Unit)? = null) {
-    val c = pour
+fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, /** 짚은 시각과, 끌 때 부를 것 */ at: Double? = null, /** 지난 추출: 회색 점선 */ past: Boolean = false, onAt: ((Double) -> Unit)? = null) {
+    val c = pour.let { if (past) it.copy(water = it.sub, flow = it.sub.copy(alpha = .6f)) else it }
     val s = remember(samples) { smooth(samples) }
     val f = remember(samples) { flows(s) }
     val last = s.lastOrNull()?.t ?: 0.0

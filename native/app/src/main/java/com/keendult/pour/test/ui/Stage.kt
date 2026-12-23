@@ -60,14 +60,16 @@ fun stageDial(): Dp {
 
 /** 원이 있는 화면의 제목 줄 */
 @Composable
-fun StageHead(title: String, sub: String, onClose: () -> Unit, back: Boolean = false, end: @Composable () -> Unit = {}) = com.keendult.pour.test.Capped { Row(
+fun StageHead(title: String, sub: String, /** null = 오른쪽 칸에 놓인 자세히라 닫을 곳이 없음 */ onClose: (() -> Unit)?, back: Boolean = false, end: @Composable () -> Unit = {}) = com.keendult.pour.test.Capped { Row(
     Modifier.fillMaxWidth().height(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
 ) {
-    IconButton(onClose, Modifier.offset(x = (-10).dp)) { Glyph(if (back) Ico.back else Ico.close, if (back) "뒤로" else "그만두기", tint = pour.txt) }
-    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+    if (onClose != null) IconButton(onClose, Modifier.offset(x = (-10).dp)) { Glyph(if (back) Ico.back else Ico.close, if (back) "뒤로" else "그만두기", tint = pour.txt) }
+    val page = LocalPage.current
+    Column((if (page != null) Modifier.width(page - 48.dp) else Modifier.weight(1f)).padding(end = 8.dp)) {
         Text(title, color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+    if (page != null) Spacer(Modifier.weight(1f))
     end()
 } }
 
@@ -104,9 +106,10 @@ fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: (
     TopBack(open, onClose)
     if (!open && p.value <= .001f) return
     var box by remember { mutableStateOf<Rect?>(null) }
-    BoxWithConstraints(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val spot = panelSpot((maxHeight - 124.dp).coerceAtLeast(240.dp))
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f * p.value.coerceIn(0f, 1f))).clickable(remember { MutableInteractionSource() }, null, enabled = open, onClick = onClose))
-        Box(Modifier.then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier).padding(14.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = (maxHeight - 124.dp).coerceAtLeast(240.dp)).onGloballyPositioned { box = it.boundsInWindow() }) {
+        Box(Modifier.align(spot.align).then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier).padding(14.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).onGloballyPositioned { box = it.boundsInWindow() }) {
             Surface(
                 Modifier.fillMaxWidth().semantics { paneTitle = title }.graphicsLayer {
                     val k = p.value; val b = box

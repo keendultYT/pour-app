@@ -1,5 +1,12 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.ui.hingeOf
+import com.keendult.pour.test.ui.StageEdge
+import com.keendult.pour.test.ui.LocalHinge
+import com.keendult.pour.test.ui.LocalStageEdge
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import com.keendult.pour.test.ui.paneDirective
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
@@ -212,7 +219,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else cv.start() }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
 
     val info = currentWindowAdaptiveInfoV2()
-    val hinge = info.windowPosture.takeIf { it.isTabletop }?.hingeList?.firstOrNull { !it.isVertical }?.bounds?.let { Hinge(it.top, it.bottom) }
+    val hinge = hingeOf(info); val edge = remember { StageEdge() }
     val c = pour
     val scaleOnes = remember(records) { records.filter { it.fromScale } }
     val bookOnes = remember(records) { records.count { !it.fromScale } }
@@ -230,7 +237,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         { gv.leave(); openRecord(it.id) },
     )
     val linkable = scale.link == Link.OFF && vm.scale.known().isEmpty()
-    androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }) { Box(Modifier.fillMaxSize().background(c.bg)) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }, LocalHinge provides hinge, LocalStageEdge provides edge) { Box(Modifier.fillMaxSize().background(c.bg)) {
         Shell(tab, { tab = it }) {
             when (tab) { 0 -> if (part == 2 && vm.ui.idle) {
                 androidx.activity.compose.BackHandler { part = 0 }
@@ -245,11 +252,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
                     openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = ::addCup, settings = { settings = true },
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울 화면은 아래 저울 칸에 있어요") }) else null,
-                ), hinge,
+                ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } },
             )
             1 -> if (bookPart == 2) {
                 androidx.activity.compose.BackHandler { bookPart = 0 }
-                CommunityTab(cm, hot, bookOnes, { bookPart = it }, ::fromBook)
+                CommunityTab(cm, hot, bookOnes, { bookPart = it }, records, rc.book.all, br.flavors, ::fromBook)
             } else if (bookPart == 1) Column(Modifier.fillMaxSize()) {
                 androidx.activity.compose.BackHandler { bookPart = 0 }
                 BookBar(1, bookOnes, { bookPart = it })
@@ -329,7 +336,7 @@ private fun pickWater(sh: ShelfViewModel, now: String?, bean: String?, f: (Strin
 /** 메뉴: 폰은 아래, 넓은 화면은 옆 (창 크기에 따라 저절로) */
 @Composable
 fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
-    val c = pour
+    val c = pour; val edge = LocalStageEdge.current
     NavigationSuiteScaffold(
         navigationSuiteItems = {
             listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "입자 분석" to Ico.grind, "커핑" to Ico.cup).forEachIndexed { i, (l, ic) ->
@@ -340,7 +347,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
         navigationSuiteColors = NavigationSuiteDefaults.colors(navigationBarContainerColor = c.bg, navigationRailContainerColor = c.bg),
     ) {
         // 메뉴가 아래에 있으면 시스템 바 자리는 메뉴가 이미 채움(스캐폴드가 뺌). 메뉴가 옆에 있으면 아래 바 자리를 여기서 비움
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { content() }
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).onGloballyPositioned { edge.x = it.positionInWindow().x }) { content() }
     }
 }
 
@@ -356,15 +363,15 @@ fun RecordsTab(
     val stack = rememberNavBackStack(ListKey); var only by rememberSaveable(kind) { mutableStateOf(kind) }
     val list = remember(records, only) { when (only) { "s" -> records.filter { it.fromScale }; "b" -> records.filter { !it.fromScale }; else -> records } }
     LaunchedEffect(first) { if (first != null) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(DetailKey(first)); onOpened() } }
-    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
+    val directive = paneDirective()
     val two = directive.maxHorizontalPartitions > 1
     val open = (stack.lastOrNull() as? DetailKey)?.id
     NavDisplay(
         backStack = stack, onBack = { stack.removeLastOrNull() },
         sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
-            entry<ListKey>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("기록을 고르면 여기에 나와요") })) {
-                RecordList(list, if (two) open else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup, kind = only, onKind = { only = it })
+            entry<ListKey>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = list.firstOrNull(); if (f == null) Empty("기록을 고르면 여기에 나와요") else androidx.compose.runtime.key(f.id) { RecordDetail(f, false, {}, onDelete, onBean, onWater, acts = acts) } })) {
+                RecordList(list, if (two) open ?: list.firstOrNull()?.id else null, { id -> if (stack.lastOrNull() is DetailKey) stack.removeLastOrNull(); stack.add(DetailKey(id)) }, onBackup, kind = only, onKind = { only = it })
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
                 RecordDetail(records.find { it.id == k.id }, !two, { stack.removeLastOrNull() }, { stack.removeLastOrNull(); onDelete(it) }, onBean, onWater, acts = acts)

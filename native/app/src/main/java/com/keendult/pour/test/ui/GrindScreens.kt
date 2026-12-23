@@ -1,5 +1,6 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.layout.layout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -73,7 +74,7 @@ fun GrindTab(vm: GrindViewModel, records: List<Record>, acts: GrindActs, /** 그
     BackHandler(vm.view != GrindView.MEASURE) { vm.view = GrindView.MEASURE }
     TopBar(if (LocalDensity.current.fontScale < 1.15f) "입자 분석" else null, { SubTabs(listOf(GrindView.MEASURE to "측정", GrindView.RECORDS to if (shown.isEmpty()) "기록" else "기록 ${shown.size}", GrindView.MILL to "그라인더"), vm.view) { vm.view = it } })
     if (!vm.ready) return@Column
-    when (vm.view) { GrindView.MEASURE -> Measure(vm, acts); GrindView.RECORDS -> Kept(vm, shown); GrindView.MILL -> Mill(vm, records, others) }
+    when (vm.view) { GrindView.MEASURE -> Measure(vm, acts); GrindView.RECORDS -> Kept(vm, shown, records, acts); GrindView.MILL -> Mill(vm, records, others) }
 }
 
 /** 화면을 덮는 결과 · 등록 · 저장 뒤 · 비교 */
@@ -127,8 +128,7 @@ private fun date(ms: Long) = SimpleDateFormat("M월 d일", Locale.KOREAN).format
 @Composable
 private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxSize()) {
     val by = vm.method; val first = by == Method.SHEET && vm.print == null
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Page(Modifier.weight(1f)) {
+    val look = @Composable {
             Text(if (first) "처음 한 번만 준비해요" else "가루를 얇게 펴고 찍어요", color = pour.txt, style = MaterialTheme.typography.titleLarge)
             Text(if (first) "가루 크기를 재려면 종이 시트가 필요해요." else if (by == Method.SHEET) "검은 표식 네 개가 화면에 꽉 차게, 위에서 똑바로." else "코스터 원 전체가 화면에 꽉 차게, 위에서 똑바로.", Modifier.padding(top = 3.dp, bottom = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
             vm.fail?.let { Alert(it.title, it.how); Spacer(Modifier.height(12.dp)) }
@@ -139,15 +139,21 @@ private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxS
                 }
             }
             Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) { if (by == Method.SHEET) SheetPicture(first) else CoasterPicture() }
+    }
+    val how = @Composable {
             Label(if (first) "다른 방법" else "지난번과 같게")
             Setting("측정 방법", by.title) { vm.show("way", it) }
             if (by == Method.SHEET && !first) Setting("인쇄 크기", vm.print!!.let { "${pct(it.scale)} · ${date(it.ts)} 등록" }) { vm.show("cal", it) }
             Setting("찍는 법", "그림자 없이 · 1~2배 · 플래시 끄기") { vm.show("tip", it) }
             if (first) Text("시트가 이미 있으면 카드와 같이 찍기부터 하면 돼요. 앨범에 있는 사진은 아래 줄에서 골라요.", Modifier.padding(top = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
             if (first) LineButton("앨범에서 사진 고르기", acts.album, Modifier.fillMaxWidth().padding(top = 10.dp))
-        }
+    }
+    val low = @Composable {
         if (first) Two("시트 받기", { vm.show("sheet") }, "카드와 같이 찍기", acts.shoot, !vm.busy) else Two("사진 고르기", acts.album, "찍기", acts.shoot, !vm.busy)
     }
+    if (twoUp()) TwoPage(Modifier.fillMaxHeight(), { Column(Modifier.fillMaxSize().scrolls().padding(top = 4.dp, bottom = 14.dp)) { look() } }) {
+        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(top = 4.dp, bottom = 14.dp)) { how() }; Box(Modifier.layout { m, c -> val e = EDGE.roundToPx(); val q = m.measure(c.copy(minWidth = c.maxWidth + e * 2, maxWidth = c.maxWidth + e * 2)); layout(c.maxWidth, q.height) { q.place(-e, 0) } }) { low() }
+    } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) { Page(Modifier.weight(1f)) { look(); how() }; low() }
     if (vm.busy) Busy()
 }
 
@@ -166,7 +172,7 @@ private fun CoasterPicture() = Canvas(Modifier.size(190.dp).semantics { contentD
 }
 
 @Composable
-private fun Registered(vm: GrindViewModel, v: Double, acts: GrindActs) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Registered(vm: GrindViewModel, v: Double, acts: GrindActs) = Column(Modifier.onePage().fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     Box(Modifier.padding(horizontal = EDGE)) { StageHead("인쇄 크기", "카드로 잰 값", vm::leave) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Text("등록했어요", color = pour.t2, style = MaterialTheme.typography.titleSmall)
@@ -180,9 +186,9 @@ private fun Registered(vm: GrindViewModel, v: Double, acts: GrindActs) = Column(
 // ---------- 결과 ----------
 /** 사진에서 분석한 둥근 자리만 */
 @Composable
-private fun Disc(w: Work, size: Dp, onClick: () -> Unit) {
+private fun Disc(w: Work, modifier: Modifier, onClick: () -> Unit) {
     val c = w.r.circle; val r = c.r * 1.02
-    Canvas(Modifier.size(size).clip(CircleShape).background(pour.line).clickable(onClickLabel = "붙은 가루 골라내기", role = Role.Button, onClick = onClick).semantics { contentDescription = "가루 사진, 입자 ${w.stats.n}개" }) {
+    Canvas(modifier.clip(CircleShape).background(pour.line).clickable(onClickLabel = "붙은 가루 골라내기", role = Role.Button, onClick = onClick).semantics { contentDescription = "가루 사진, 입자 ${w.stats.n}개" }) {
         drawImage(w.image, IntOffset((c.cx - r).roundToInt().coerceAtLeast(0), (c.cy - r).roundToInt().coerceAtLeast(0)), IntSize((2 * r).toInt().coerceAtMost(w.r.w), (2 * r).toInt().coerceAtMost(w.r.h)), IntOffset.Zero, IntSize(this.size.width.toInt(), this.size.height.toInt()), filterQuality = FilterQuality.Medium)
         drawCircle(Color(0x33000000), style = Stroke(4.dp.toPx()))
     }
@@ -224,7 +230,7 @@ private fun Result(vm: GrindViewModel, w: Work, acts: GrindActs) {
     BackHandler(vm.sheet == null) { quit = true }
     val head = @Composable { StageHead(listOf(m.grinder, m.setting).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { "입자 분석" }, listOfNotNull(w.r.method.title, if (w.r.method == Method.SHEET) pct(w.r.scale) else null, "입자 ${s.n}개").joinToString(" · "), { quit = true }) }
     val line = @Composable { Box(Modifier.fillMaxWidth().height(STAGE_LINE), Alignment.Center) { Text("원을 누르면 붙은 가루를 골라낼 수 있어요", color = pour.t2, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
-    val disc = @Composable { Disc(w, stageDial()) { vm.show("zoom") } }
+    val disc = @Composable { m: Modifier -> Disc(w, m) { vm.show("zoom") } }
     val body = @Composable {
         Both(s)
         Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -240,13 +246,13 @@ private fun Result(vm: GrindViewModel, w: Work, acts: GrindActs) {
         Setting("메모", m.note.ifEmpty { "없음" }) { memo = true }
     }
     val low = @Composable { Two("다시 찍기", acts.shoot, "저장", vm::save, !vm.busy) }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    StageFrame(head, line, disc, {}, {}, { m, _ -> Column(m) { Column(Modifier.weight(1f).fillMaxWidth().scrolls()) { body() }; Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(10.dp)) { LineButton("다시 찍기", acts.shoot, Modifier.weight(1f), enabled = !vm.busy); MainButton("저장", vm::save, Modifier.weight(1f), enabled = !vm.busy) } } }) {
         if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-            Box(Modifier.weight(.46f), Alignment.Center) { disc() }
+            Box(Modifier.weight(.46f), Alignment.Center) { disc(Modifier.size(stageDial())) }
             Column(Modifier.weight(.54f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) { head(); line(); Column(Modifier.weight(1f).fillMaxWidth().scrolls()) { body() }; low() }
         } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) { head(); line(); Spacer(Modifier.height(STAGE_GAP)); disc(); Spacer(Modifier.height(10.dp)) }
-            Page(Modifier.weight(1f)) { body() }; low()
+            Column(Modifier.padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) { head(); line() }
+            Stand { Spacer(Modifier.height(STAGE_GAP)); disc(Modifier.size(stageDial())); Spacer(Modifier.height(10.dp)); Page(Modifier.weight(1f)) { body() }; low() }
         }
     }
     if (quit) AskDialog("이 결과를 버릴까요?", "저장하지 않은 값과 사진이 없어져요.", "버리기", vm::leave) { quit = false }
@@ -264,7 +270,7 @@ private fun MemoDialog(first: String, onDone: (String) -> Unit, onClose: () -> U
 @Composable
 private fun Done(vm: GrindViewModel, acts: GrindActs) {
     val l = vm.done; val odd = vm.odd; val end = { vm.leave(); vm.view = GrindView.RECORDS }
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.onePage().fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.padding(horizontal = EDGE)) { StageHead(l.last().title, "저장했어요", { end() }) }
         Page(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.Bottom) { Text("${l.size}", color = pour.txt, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.SemiBold); Text("/ 3장", Modifier.padding(bottom = 8.dp), color = pour.sub, style = MaterialTheme.typography.titleSmall) }
@@ -282,10 +288,11 @@ private fun Done(vm: GrindViewModel, acts: GrindActs) {
 
 // ---------- 기록 ----------
 @Composable
-private fun Kept(vm: GrindViewModel, all: List<Grind>) {
+private fun Kept(vm: GrindViewModel, all: List<Grind>, records: List<Record>, acts: GrindActs) {
     if (all.isEmpty()) { Empty("아직 잰 기록이 없어요.\n측정에서 찍고 저장하면 여기에 모여요."); return }
     val gs = all.map { it.grinder }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }; val only = vm.only.takeIf { it in gs }.orEmpty(); val l = all.filter { only.isEmpty() || it.grinder.equals(only, true) }
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+    val two = twoUp(); var side by rememberSaveable { mutableStateOf("") }; val shown = if (two) l.find { it.id == side } ?: l.firstOrNull() else null
+    val list = @Composable { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (gs.size > 1) ChipRow(listOf("" to "모두") + gs.map { it to it }, only, { vm.only = it }, Modifier.padding(horizontal = EDGE).padding(bottom = 4.dp))
         HintList(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), PaddingValues(start = 8.dp, end = EDGE, bottom = 16.dp)) {
             items(l.size, { l[it].id }) { i -> val g = l[i]; val on = g.id in vm.picked
@@ -293,9 +300,9 @@ private fun Kept(vm: GrindViewModel, all: List<Grind>) {
                     Box(Modifier.size(48.dp).toggleable(on, role = Role.Checkbox) { vm.pick(g.id) }.semantics { contentDescription = "${g.title} 고르기" }, Alignment.Center) {
                         Box(Modifier.size(22.dp).background(if (on) pour.btn else pour.card, RoundedCornerShape(6.dp)).border(1.5.dp, if (on) pour.btn else pour.sub, RoundedCornerShape(6.dp)), Alignment.Center) { if (on) Glyph(Ico.check, null, 16.dp, pour.btnInk) }
                     }
-                    Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { vm.compare = listOf(g.id) }.heightIn(min = 66.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { if (two) side = g.id else vm.compare = listOf(g.id) }.heightIn(min = 66.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(g.title + if (g.merged > 1) " · ${g.merged}장 합침" else "", color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(g.title + if (g.merged > 1) " · ${g.merged}장 합침" else "", color = if (g.id == shown?.id) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(listOf(day(g.ts), g.beans).filter { it.isNotEmpty() }.joinToString(" · "), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End) { Text(um(g.stats.d50), color = pour.txt, style = num()); Text("면적 ${um(g.stats.d50a)}", color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM)) }
@@ -306,20 +313,22 @@ private fun Kept(vm: GrindViewModel, all: List<Grind>) {
             item { Text("큰 숫자는 부피 기준 가운데 크기(µm)예요", Modifier.fillMaxWidth().padding(12.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
         }
         val n = vm.picked.size; if (n > 0) MainButton(if (n > 1) "${n}개 비교" else "1개 보기", { vm.compare = all.filter { it.id in vm.picked }.map { it.id } }, Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = WIDE).fillMaxWidth())
-    }
+    } }
+    if (two) TwoPage(Modifier.fillMaxHeight(), { list() }) { if (shown != null) androidx.compose.runtime.key(shown.id) { Compare(vm, listOf(shown), records, acts, side = true) } } else list()
 }
 
 /** 하나 자세히 보기 또는 여러 개 겹쳐 비교 */
 @Composable
-private fun Compare(vm: GrindViewModel, l: List<Grind>, records: List<Record>, acts: GrindActs) {
+private fun Compare(vm: GrindViewModel, l: List<Grind>, records: List<Record>, acts: GrindActs, /** 목록 옆 칸에 놓임 */ side: Boolean = false) {
     if (l.isEmpty()) return
     val col = listOf(pour.btn, pour.water, pour.green, pour.amber, pour.red); val one = l.singleOrNull(); var ask by rememberSaveable { mutableStateOf(false) }; var grind by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.padding(horizontal = EDGE)) { StageHead(one?.title ?: "${l.size}개 비교", if (one != null) day(one.ts) else "µm · 곡선은 부피 기준", vm::leave, back = true) }
-        Page(Modifier.weight(1f)) {
+    val two = !side && twoUp()
+    val graph = @Composable {
             if (one != null) { Both(one.stats); Text(coarseness(one.stats.d50), Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), color = pour.acc, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center); Three(one.stats); Spacer(Modifier.height(14.dp)) }
-            GrindCurve(remember(l) { l.map { it.d to it.stats } }, col, Modifier.fillMaxWidth().height(190.dp))
+            GrindCurve(remember(l) { l.map { it.d to it.stats } }, col, Modifier.fillMaxWidth().height(if (two) 300.dp else 190.dp))
             Text("세모는 가운데 크기 자리예요", Modifier.padding(top = 6.dp, bottom = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+    }
+    val facts = @Composable {
             if (one == null) {
                 Cells(null, "", listOf("D10", "D50", "면적", "D90", "미분"), true)
                 l.forEachIndexed { i, g -> Cells(col[i % col.size], g.title, g.stats.let { listOf(um(it.d10), um(it.d50), um(it.d50a), um(it.d90), "%.1f%%".format(Locale.US, it.fines)) }) }
@@ -334,8 +343,13 @@ private fun Compare(vm: GrindViewModel, l: List<Grind>, records: List<Record>, a
                 if (brews.isNotEmpty()) { Label("이 분쇄도로 내린 추출"); brews.take(8).forEach { r -> Pop({ acts.record(r) }, Modifier.padding(vertical = 6.dp)) { Column(Modifier.weight(1f)) { Text(r.name, color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("${day(r.date)} · ${amount(r)}", color = pour.sub, style = MaterialTheme.typography.bodySmall) }; Glyph(Ico.next, null, 18.dp, pour.sub) } } }
                 LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth().padding(top = 18.dp), color = pour.red)
             }
-        }
-        LineButton("다른 기록 고르기", vm::leave, Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = WIDE).fillMaxWidth())
+    }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.padding(horizontal = if (side) 0.dp else EDGE)) { StageHead(one?.title ?: "${l.size}개 비교", if (one != null) day(one.ts) else "µm · 곡선은 부피 기준", if (side) null else vm::leave, back = true) }
+        if (side) Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(bottom = 14.dp)) { graph(); facts() }
+        else if (two) TwoPage(Modifier.weight(1f), { Column(Modifier.fillMaxSize().scrolls()) { graph() } }) { Column(Modifier.weight(1f).fillMaxWidth().scrolls()) { facts() }; LineButton("다른 기록 고르기", vm::leave, Modifier.fillMaxWidth().padding(vertical = 10.dp)) }
+        else Page(Modifier.weight(1f)) { graph(); facts() }
+        if (!side && !two) LineButton("다른 기록 고르기", vm::leave, Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = WIDE).fillMaxWidth())
     }
     if (one != null && ask) AskDialog("이 기록을 지울까요?", if (one.merged > 1) "합친 기록만 지워지고 원본 ${one.merged}장은 다시 목록에 나와요." else "그라인더 추천에서도 빠져요.", "지우기", { vm.leave(); vm.delete(one) }) { ask = false }
     if (one != null && grind) GrindDialog(one.grinder, one.setting, grinders(records), emptyList(), null, { g, s -> vm.edit(one) { it.grind(g, s) } }) { grind = false }
@@ -357,18 +371,24 @@ private fun Mill(vm: GrindViewModel, records: List<Record>, others: @Composable 
     val gs = Measured.shown.filter { it.grinder.isNotEmpty() && it.number != null }.map { it.grinder }.distinctBy { it.lowercase() }
     if (gs.isEmpty()) { Page(Modifier.fillMaxSize()) { Empty("아직 잰 그라인더가 없어요.\n그라인더와 분쇄도를 적어 저장하면\n원하는 크기의 분쇄도를 알려 줘요.", Modifier.fillMaxWidth().heightIn(min = 220.dp)); others(null, vm.target.toDouble()) }; return }
     val g = vm.mill?.takeIf { it in gs } ?: gs[0]; val k = remember(g, Measured.all) { Calib(records, g) }; val t = vm.target.toDouble(); val at = k.set(t)?.takeIf { it > 0 }; val inside = k.pts.size > 1 && t in k.pts.minOf { it.second }..k.pts.maxOf { it.second }
-    Page(Modifier.fillMaxSize()) {
+    val two = twoUp()
+    val pickSize = @Composable {
         if (gs.size > 1) ChipRow(gs.map { it to it }, g, { vm.mill = it }, Modifier.padding(bottom = 8.dp))
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Text(at?.let(::setText) ?: "-", color = pour.txt, style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = TNUM), fontWeight = FontWeight.SemiBold); if (at != null) Text("번쯤", Modifier.padding(bottom = 8.dp), color = pour.sub, style = MaterialTheme.typography.titleSmall) }
             Text("$g · ${um(t)}µm", color = pour.acc, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center); Text("${coarseness(t)} · 부피 기준", color = pour.sub, style = MaterialTheme.typography.bodySmall)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Text("맞추고 싶은 크기", Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleSmall); Stepper(um(t), "크기", { vm.aim(vm.target - 50) }, { vm.aim(vm.target + 50) }, Modifier.width(180.dp), card = true) }
-        MillGraph(k.pts, t, at, Modifier.fillMaxWidth().padding(top = 8.dp).height(200.dp))
+    }
+    val graph = @Composable {
+        MillGraph(k.pts, t, at, Modifier.fillMaxWidth().padding(top = 8.dp).height(if (two) 300.dp else 200.dp))
+    }
+    val about = @Composable {
         Text(if (k.pts.size < 2) "한 가지 분쇄도만 쟀어요. 다른 분쇄도로 한 번 더 재면 숫자를 알려 줄 수 있어요." else if (at == null) "잰 값이 서로 비슷해서 숫자를 구하지 못했어요." else if (!inside) "잰 적 없는 범위라 대략이에요. 한 번 재면 정확해져요." else "잰 분쇄도 ${k.pts.size}가지 사이를 이어서 구했어요.", Modifier.padding(top = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
         Text("이 숫자는 레시피 준비와 커핑의 분쇄도 추천에도 쓰여요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-        others(g, t)
     }
+    if (two) TwoPage(Modifier.fillMaxHeight(), { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 14.dp)) { pickSize(); about() } }) { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 14.dp)) { graph(); others(g, t) } }
+    else Page(Modifier.fillMaxSize()) { pickSize(); graph(); about(); others(g, t) }
 }
 
 // ---------- 떠오르는 창 ----------

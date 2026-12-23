@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.ui.paneDirective
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,17 +64,32 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ready by vm.shelf.ready.collectAsStateWithLifecycle()
     val stack = rememberNavBackStack(ShelfList)
-    val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2()).copy(horizontalPartitionSpacerSize = 0.dp)
+    val directive = paneDirective()
     val two = directive.maxHorizontalPartitions > 1
     fun open(k: NavKey) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(k) }
     fun back() { if (stack.size > 1) stack.removeLastOrNull() }
-    LaunchedEffect(vm.goTo) { vm.goTo?.let { if (it is PackKey) vm.showPart(1); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
-    val at = stack.lastOrNull()
+    LaunchedEffect(vm.goTo) { vm.goTo?.let { vm.showPart(when (it) { is PackKey -> 1; is WaterKey -> 2; else -> 0 }); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
+    val top = stack.lastOrNull()
+    // 갈래가 바뀌면 앞 갈래의 자세히가 옆에 남지 않게
+    LaunchedEffect(vm.part) { val fits = when (stack.lastOrNull()) { is BeanKey -> vm.part == 0; is PackKey -> vm.part == 1; is WaterKey -> vm.part == 2; else -> true }; if (!fits) while (stack.size > 1) stack.removeLastOrNull() }
+    /** 넓은 화면에서 아무것도 안 골랐을 때 열어 두는 목록의 첫 줄 */
+    fun first(): NavKey? = if (!two || !ready) null else when (vm.part) {
+        0 -> com.keendult.pour.test.ui.beanOrder(vm, beans).firstOrNull()?.let { BeanKey(it.id) }
+        1 -> listOf("f", "g").firstNotNullOfOrNull { k -> beans.find { it.live(k).isNotEmpty() }?.let { PackKey(it.id, k) } }
+        else -> waters.firstOrNull()?.let { WaterKey(it.id) }
+    }
+    val at = if (top == null || top is ShelfList) first() else top
+    val detail = @Composable { k: NavKey, back: Boolean -> when (k) {
+        is BeanKey -> BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, back, ::back, onRecord)
+        is PackKey -> PackDetail(vm, beans.find { it.id == k.bean }, k, records, back, ::back)
+        is WaterKey -> WaterDetail(vm, waters.find { it.id == k.id }, waters, records, back, ::back)
+        else -> {}
+    } }
     NavDisplay(
         backStack = stack, onBack = { back() },
         sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
-            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { Empty("고르면 여기에 자세히 나와요") })) {
+            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
                     TopBar("원두/물", { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } })
                     if (ready) when (vm.part) {
@@ -83,11 +99,9 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
                     }
                 }
             }
-            entry<BeanKey>(metadata = ListDetailSceneStrategy.detailPane()) { k ->
-                BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, !two, ::back, onRecord)
-            }
-            entry<PackKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> PackDetail(vm, beans.find { it.id == k.bean }, k, records, !two, ::back) }
-            entry<WaterKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> WaterDetail(vm, waters.find { it.id == k.id }, waters, records, !two, ::back) }
+            entry<BeanKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two) }
+            entry<PackKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two) }
+            entry<WaterKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two) }
         },
     )
 }

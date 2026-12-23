@@ -122,10 +122,12 @@ fun CompareScreen(a: Record, b: Record, onBack: () -> Unit, onOther: () -> Unit)
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }; Text("두 추출 비교", color = pour.txt, style = MaterialTheme.typography.titleLarge)
         }
-        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+        val two = twoUp(); val high = if (two) 300.dp else 210.dp
+        val who = @Composable {
                 Who(na, a, false); Who(nb, b, true)
-                if (a.samples.size > 2 || b.samples.size > 2) TwoCurves(a, b, Modifier.fillMaxWidth().padding(top = 10.dp).height(210.dp).background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(12.dp))
+                if (a.samples.size > 2 || b.samples.size > 2) TwoCurves(a, b, Modifier.fillMaxWidth().padding(top = 10.dp).height(high).background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(12.dp))
+        }
+        val what = @Composable {
                 Label("다른 것")
                 if (diff.isEmpty()) Note("적어 둔 항목이 모두 같아요.") else {
                     Line3("", na, nb, "", pour.water, pour.acc, MaterialTheme.typography.labelLarge); diff.forEach { DiffLine(it) }
@@ -137,8 +139,9 @@ fun CompareScreen(a: Record, b: Record, onBack: () -> Unit, onOther: () -> Unit)
                     if (open) same.forEach { d -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) { Text(d.name, Modifier.width(NAME), color = pour.sub, style = MaterialTheme.typography.bodyMedium); Text(d.a.orEmpty(), Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyLarge) }; HorizontalDivider(color = pour.line) }
                 }
                 LineButton("다른 기록과 비교", onOther, Modifier.fillMaxWidth().padding(vertical = 14.dp))
-            }
         }
+        if (two) TwoPage(Modifier.weight(1f), { Column(Modifier.fillMaxSize().scrolls()) { who() } }) { Column(Modifier.fillMaxSize().scrolls()) { what() } }
+        else Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { who(); what() } }
     }
 }
 

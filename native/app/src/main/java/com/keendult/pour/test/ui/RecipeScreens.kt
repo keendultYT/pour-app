@@ -50,7 +50,8 @@ private val TAGS = listOf("" to "전체", "nocomp" to "대회 빼고", "공식" 
 @Composable
 fun BookBar(at: Int, count: Int, onPick: (Int) -> Unit, end: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) {
     val k = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    androidx.compose.foundation.layout.BoxWithConstraints { val w = maxWidth / k; TopBar(if (w >= 350.dp) "레시피북" else null, { SubTabs(listOf(0 to "레시피", 1 to if (count > 0 && w >= 400.dp) "기록 $count" else "기록", 2 to "커뮤니티"), at, onPick) }, endPad = 4.dp, end = end) }
+    androidx.compose.foundation.layout.BoxWithConstraints { val h = LocalHinge.current?.takeIf { it.book }; val x = LocalStageEdge.current.x.coerceAtLeast(0f)
+        val w = (if (h != null) minOf(maxWidth, with(androidx.compose.ui.platform.LocalDensity.current) { (h.left - x).toDp() }) else maxWidth) / k; TopBar(if (w >= 350.dp) "레시피북" else null, { SubTabs(listOf(0 to "레시피", 1 to if (count > 0 && w >= 400.dp) "기록 $count" else "기록", 2 to "커뮤니티"), at, onPick) }, endPad = 4.dp, end = end) }
 }
 
 @Composable
@@ -139,7 +140,7 @@ private fun Numbers(r: Recipe, modifier: Modifier = Modifier) {
     }
     val t = r.tempText.split(Regex("\\s*[→(]")).first().trim().let { s -> Regex("^[\\d.~\\s]+[℃°]C?").find(s)?.value ?: s }
     // 글자를 크게 쓰는 폰에서는 두 줄로
-    val big = LocalDensity.current.fontScale > 1.2f
+    val big = LocalDensity.current.fontScale > 1.2f || LocalHinge.current?.book == true
     Column(modifier, Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             cell("원두 → 물", "${r.dose.n()} → ${r.pourWater.n()}g", if (big) 1.45f else 1.3f, r.scaled)

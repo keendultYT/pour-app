@@ -106,7 +106,7 @@ fun AgeBar(b: Bean, modifier: Modifier = Modifier) {
 
 @Composable
 fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pack: Int = 0) {
-    val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size; val low = com.keendult.pour.test.tight()   // 글씨가 크고 폰이 좁으면 날짜와 양을 이름 아래로
+    val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size; val low = com.keendult.pour.test.tight() || LocalHinge.current?.book == true   // 글씨가 크고 폰이 좁으면 날짜와 양을 이름 아래로
     Surface(
         onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
         border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
@@ -144,6 +144,14 @@ fun Ice(s: String) = Row(horizontalArrangement = Arrangement.spacedBy(3.dp), ver
 }
 
 // ---------- 목록 ----------
+private fun inside(b: Bean, f: String?) = f == null || b.status().let { if (it == St.OLD) St.READY else it }.name == f || (f == "FROZEN" && b.live("f").isNotEmpty())
+/** 원두 목록에 보이는 순서 */
+fun beanOrder(vm: ShelfViewModel, beans: List<Bean>): List<Bean> {
+    val f = vm.filter?.takeIf { x -> beans.any { inside(it, x) } }; val q = vm.query.trim()
+    val (gone, live) = beans.filter { inside(it, f) && it.hit(q) }.partition { it.status() == St.DONE }
+    return (if (vm.byAdded) live.sortedByDescending { it.created } else live.byReady()) + gone.sortedByDescending { it.created }
+}
+
 @Composable
 fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (String) -> Unit) {
     if (beans.isEmpty()) {
@@ -153,15 +161,10 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
         }
         return
     }
-    fun kind(b: Bean) = b.status().let { if (it == St.OLD) St.READY else it }
-    fun inside(b: Bean, f: String?) = f == null || kind(b).name == f || (f == "FROZEN" && b.live("f").isNotEmpty())
     val names = listOf(null to "전체", "READY" to "마시기 좋음", "RESTING" to "디개싱 중", "FROZEN" to "냉동", "DONE" to "다 마심")
         .map { (k, l) -> Triple(k, l, beans.count { inside(it, k) }) }.filter { it.first == null || it.third > 0 }
     val f = vm.filter.takeIf { x -> names.any { it.first == x } }
-    val q = vm.query.trim()
-    val hit = beans.filter { inside(it, f) && it.hit(q) }
-    val (gone, live) = hit.partition { it.status() == St.DONE }
-    val list = (if (vm.byAdded) live.sortedByDescending { it.created } else live.byReady()) + gone.sortedByDescending { it.created }
+    val q = vm.query.trim(); val list = beanOrder(vm, beans)
     val sum = beans.sumOf { max(0.0, it.left) }
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item("find") {

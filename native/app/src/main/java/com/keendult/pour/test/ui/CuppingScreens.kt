@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.keendult.pour.test.CupSheet
 import com.keendult.pour.test.CupWeight
@@ -78,12 +79,16 @@ private fun like(k: String) = CUP_LIKES.find { it.first == k }?.second
 fun CuppingTab(vm: CuppingViewModel, scale: ScaleState, acts: CuppingActs) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     val old = vm.view?.let { id -> vm.saved.find { it.id == id } }
     BackHandler(vm.history) { if (old != null) vm.view = null else vm.history = false }
-    if (vm.history && old != null) { CupResult(old, { vm.view = null }, { vm.delete(old.id) }); return@Column }
+    val two = twoUp()
+    if (vm.history && old != null && !two) { CupResult(old, { vm.view = null }, { vm.delete(old.id) }); return@Column }
     TopBar("커핑", { SubTabs(listOf(false to "준비", true to if (vm.saved.isEmpty()) "기록" else "기록 ${vm.saved.size}"), vm.history) { vm.history = it; vm.view = null } }) {
         Box(Modifier.weight(1f), Alignment.CenterEnd) { ScaleChip(scale, acts.scale, Modifier.widthIn(max = 170.dp)) }
     }
     val c = vm.now ?: return@Column
-    if (vm.history) CupHistory(vm.saved) { vm.view = it } else if (c.step != Cupping.SETUP) Resume(vm, c) else Setup(vm, c, scale, acts)
+    if (vm.history && two && vm.saved.isNotEmpty()) {
+        val x = old ?: vm.saved.first()
+        TwoPage(Modifier.weight(1f), { CupHistory(vm.saved, x.id, 0.dp) { vm.view = it } }) { androidx.compose.runtime.key(x.id) { CupResult(x, null, { vm.delete(x.id) }) } }
+    } else if (vm.history) CupHistory(vm.saved) { vm.view = it } else if (c.step != Cupping.SETUP) Resume(vm, c) else Setup(vm, c, scale, acts)
 }
 
 /** 나갔다 온 커핑 */
@@ -102,21 +107,27 @@ private fun Resume(vm: CuppingViewModel, c: Cupping) = Column(Modifier.fillMaxSi
 }
 
 @Composable
-private fun Setup(vm: CuppingViewModel, c: Cupping, scale: ScaleState, acts: CuppingActs) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-    Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(horizontal = EDGE).padding(top = 4.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-            Text("무엇을 비교할까요?", color = pour.txt, style = MaterialTheme.typography.titleLarge)
-            Text("샘플을 눌러 원두와 분쇄도를 정해요. 그냥 시작해도 돼요.", Modifier.padding(top = 3.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-            Label("샘플")
-            c.samples.forEachIndexed { i, x -> Row2("${CUP_L[i]}", x.name.ifEmpty { "원두 고르기" }, x.grind.ifEmpty { "분쇄도 안 적음" }, x.name.isEmpty()) { vm.show(CupSheet("smp", i), it) } }
-            if (c.samples.size < CUP_L.length) TextButton(vm::add, Modifier.offset(x = (-12).dp)) { Text("샘플 더하기", color = pour.acc, style = MaterialTheme.typography.titleSmall) }
-            Label("지난번과 같게")
-            SetLine("한 컵", c.sub) { vm.show(CupSheet("cup"), it) }
-            if (c.samples.size > 1) SetLine("붓는 간격", gapText(c)) { vm.show(CupSheet("gap"), it) }
-            SetLine("적는 방식", if (c.pro) "점수로 (SCA 100점)" else "간단히") { vm.show(CupSheet("how"), it) }
-        }
+private fun Setup(vm: CuppingViewModel, c: Cupping, scale: ScaleState, acts: CuppingActs) {
+    val what = @Composable {
+        Text("무엇을 비교할까요?", color = pour.txt, style = MaterialTheme.typography.titleLarge)
+        Text("샘플을 눌러 원두와 분쇄도를 정해요. 그냥 시작해도 돼요.", Modifier.padding(top = 3.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+        Label("샘플")
+        c.samples.forEachIndexed { i, x -> Row2("${CUP_L[i]}", x.name.ifEmpty { "원두 고르기" }, x.grind.ifEmpty { "분쇄도 안 적음" }, x.name.isEmpty()) { vm.show(CupSheet("smp", i), it) } }
+        if (c.samples.size < CUP_L.length) TextButton(vm::add, Modifier.offset(x = (-12).dp)) { Text("샘플 더하기", color = pour.acc, style = MaterialTheme.typography.titleSmall) }
     }
-    MainButton(if (scale.link == Link.ON) "저울로 가루 담기" else "마른 향부터 시작", acts.start, Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = 640.dp).fillMaxWidth())
+    val same = @Composable {
+        Label("지난번과 같게")
+        SetLine("한 컵", c.sub) { vm.show(CupSheet("cup"), it) }
+        if (c.samples.size > 1) SetLine("붓는 간격", gapText(c)) { vm.show(CupSheet("gap"), it) }
+        SetLine("적는 방식", if (c.pro) "점수로 (SCA 100점)" else "간단히") { vm.show(CupSheet("how"), it) }
+    }
+    val go = @Composable { m: Modifier -> MainButton(if (scale.link == Link.ON) "저울로 가루 담기" else "마른 향부터 시작", acts.start, m) }
+    if (twoUp()) TwoPage(Modifier.fillMaxHeight(), { Column(Modifier.fillMaxSize().scrolls().padding(top = 4.dp, bottom = 12.dp)) { what() } }) {
+        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(top = 4.dp, bottom = 12.dp)) { same() }; go(Modifier.fillMaxWidth().padding(vertical = 10.dp))
+    } else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(horizontal = EDGE).padding(top = 4.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) { what(); same() } }
+        go(Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = 640.dp).fillMaxWidth())
+    }
 }
 private fun gapText(c: Cupping) = when (val s = c.gap) { null -> "직접 정함"; 0 -> "한꺼번에"; autoGap(c.samples.size, c.cups) -> "자동 · ${s}초씩 차례로"; else -> "${if (s == 60) "1분" else "${s}초"}씩 차례로" }
 
@@ -148,12 +159,12 @@ private fun SetLine(name: String, value: String, f: (Rect?) -> Unit) = Tap(f, Mo
 }
 
 @Composable
-private fun CupHistory(l: List<Cupping>, onOpen: (String) -> Unit) {
+private fun CupHistory(l: List<Cupping>, on: String? = null, edge: Dp = EDGE, onOpen: (String) -> Unit) {
     if (l.isEmpty()) { Empty("아직 커핑 기록이 없어요.\n커핑을 끝내고 기록 저장을 누르면 여기에 모여요."); return }
-    HintList(Modifier.fillMaxSize(), PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), Arrangement.spacedBy(10.dp)) {
+    HintList(Modifier.fillMaxSize(), PaddingValues(edge, 4.dp, edge, 20.dp), Arrangement.spacedBy(10.dp)) {
         items(l.size, { l[it].id }) { j ->
             val c = l[j]; val top = c.rank().first()
-            Surface({ onOpen(c.id) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+            Surface({ onOpen(c.id) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = if (c.id == on) BorderStroke(1.5.dp, pour.acc) else BorderStroke(1.dp, pour.line)) {
                 Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Text(c.short(top), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -239,14 +250,17 @@ private fun Run(vm: CuppingViewModel, c: Cupping, scale: ScaleState, acts: Cuppi
     val free = c.t0 != null && c.sc == null
     val bar = @Composable { StepBar(names, at - first, onPick = { i -> vm.peek(when (i + first) { 3 -> CupStage.BREAK; 4 -> CupStage.TASTE; else -> CupStage.COOL }) }, can = { free && it + first >= 3 }) }
     val dial = @Composable { m: Modifier -> NumberDial(s.top, s.big, s.unit, s.under, s.turn.coerceIn(0.0, 1.0), true, m, s.two, s.says) }
-    val body = @Composable {
+    val words = @Composable {
+        Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+            Text(if (at >= 4) STEPS[at] else s.title, color = pour.acc, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
+            Text(if (at == 4) "뜨거울 때 떠서 후루룩 맛봐요" else if (at == 5) "식으면서 달라진 맛을 봐요" else s.sub, color = pour.txt, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (at < 4 && s.note.isNotEmpty()) Text(s.note, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+    }
+    val body = @Composable { alone: Boolean ->
         if (at >= 4) Score(vm, c, sel, at == 5, st)
         else {
-            Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
-                Text(s.title, color = pour.acc, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
-                Text(s.sub, color = pour.txt, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (s.note.isNotEmpty()) Text(s.note, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-            }
+            if (!alone) words()
             Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)) { c.samples.indices.forEach { Slot(vm, c, it, at, st, weighing) } }
         }
     }
@@ -264,20 +278,20 @@ private fun Run(vm: CuppingViewModel, c: Cupping, scale: ScaleState, acts: Cuppi
             Box(Modifier.fillMaxWidth().height(48.dp), Alignment.Center) { if (c.sc != null) TextButton(vm::noScale) { Text("저울 없이 하기", color = pour.t2) } }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val short = maxHeight < 480.dp
+    StageFrame(head, bar, { dial(it) }, { words() }, {}, { m, _ -> Column(m, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Column(Modifier.weight(1f).fillMaxWidth().scrolls()) { body(true) }; low() } }) {
         if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE, vertical = 10.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-            if (short) dial(Modifier.fillMaxHeight()) else Box(Modifier.weight(.46f), Alignment.Center) { dial(Modifier.size(stageDial())) }
-            Column(Modifier.weight(if (short) 1f else .54f).fillMaxHeight(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                head(); bar(); Column(Modifier.weight(1f).fillMaxWidth().scrolls()) { body() }; low()
+            dial(Modifier.fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
+                head(); bar(); Column(Modifier.weight(1f).fillMaxWidth().scrolls()) { body(false) }; low()
             }
         } else Column(Modifier.fillMaxSize().padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
-            head(); bar(); Spacer(Modifier.height(STAGE_GAP)); dial(Modifier.size(stageDial()))
+            head(); bar(); Stand {
+            Spacer(Modifier.height(STAGE_GAP)); dial(Modifier.size(stageDial()))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().widthIn(max = 520.dp).padding(top = 10.dp)) {
-                Column(Modifier.fillMaxWidth().scrolls().heightIn(min = maxHeight), if (at >= 4) Arrangement.Top else Arrangement.SpaceBetween) { body() }
+                Column(Modifier.fillMaxWidth().scrolls().heightIn(min = maxHeight), if (at >= 4) Arrangement.Top else Arrangement.SpaceBetween) { body(false) }
             }
             low()
-        }
+        } }
     }
 }
 
@@ -378,7 +392,7 @@ private fun LikeRow(vm: CuppingViewModel, c: Cupping, i: Int) = Column(Modifier.
 
 // ---------- 결과 ----------
 @Composable
-fun CupResult(c: Cupping, onBack: () -> Unit, onDelete: (() -> Unit)? = null, onFix: (() -> Unit)? = null, onSave: (() -> Unit)? = null, onCell: ((Int) -> Unit)? = null) = Column(Modifier.fillMaxSize().padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
+fun CupResult(c: Cupping, /** null = 목록 옆 칸 */ onBack: (() -> Unit)?, onDelete: (() -> Unit)? = null, onFix: (() -> Unit)? = null, onSave: (() -> Unit)? = null, onCell: ((Int) -> Unit)? = null) = Column((if (onBack == null) Modifier else Modifier.onePage()).fillMaxSize().padding(horizontal = if (onBack == null) 0.dp else EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
     var ask by rememberSaveable { mutableStateOf(false) }
     val rank = c.rank(); val small = MaterialTheme.typography.bodySmall; val one = Modifier.widthIn(max = 640.dp).fillMaxWidth()
     StageHead(if (onSave != null) "커핑 결과" else "커핑 기록", "${cupDay(c.date)} · 샘플 ${c.samples.size}개 · ${c.cups}잔씩", onBack, back = true)

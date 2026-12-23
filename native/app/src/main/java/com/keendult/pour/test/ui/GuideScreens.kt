@@ -1,5 +1,7 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import android.content.Context
 import android.os.SystemClock
 import android.os.VibrationEffect
@@ -181,10 +183,12 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, now: () ->
     }
     LaunchedEffect(st.settledPage) { if (st.settledPage == end && since > 0) { stop(); if (kept >= 10) time = clock(kept) } }
     BackHandler { if (st.currentPage > 0) to(st.currentPage - 1) else onClose() }
-    Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = EDGE)) {
-        StageHead(r.name, "책처럼 보기", onClose)
+    val head = @Composable { StageHead(r.name, "책처럼 보기", onClose) }
+    val names = @Composable {
         StepBar(listOf("준비") + r.pours.mapIndexed { i, p -> p.title(i).removeSuffix("푸어").trim() } + "기다리기" + "기록", st.currentPage)
-        HorizontalPager(st, Modifier.weight(1f).fillMaxWidth(), pageSpacing = 24.dp) { i ->
+    }
+    val pages = @Composable { m: Modifier ->
+        HorizontalPager(st, m, pageSpacing = 24.dp) { i ->
             Column(Modifier.fillMaxSize().scrolls().padding(top = 24.dp, bottom = 16.dp).widthIn(max = 560.dp), Arrangement.spacedBy(10.dp)) {
                 val head = type.headlineMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 36.sp); val body = type.bodyLarge.copy(lineBreak = LineBreak.Paragraph)
                 @Composable fun lab(s: String) = Text(s, color = c.acc, style = type.titleMedium.copy(fontFeatureSettings = TNUM))
@@ -223,12 +227,13 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, now: () ->
                 }
             }
         }
+    }
         val i = st.currentPage
         val low = LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp >= 560 }
         @Composable fun Timer(m: Modifier) = BookTimerBar(sec, tm.say(i, sec, used, since > 0), used, since > 0, m, { used = false; since = 0; kept = 0.0; sec = 0.0 }) {
             if (since > 0) stop() else { since = now(); if (!used) { used = true; if (i == 0) to(1) } }
         }
-        if (!low && i < end) Timer(Modifier.fillMaxWidth())
+    val keys = @Composable {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (low && i < end) Timer(Modifier.weight(3.4f))   // 눕힌 폰: 버튼 옆에
             LineButton(if (i == end) "닫기" else "이전", { if (i == end || i == 0) onClose() else to(i - 1) }, Modifier.weight(1f))
@@ -240,6 +245,45 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, now: () ->
                 }
             }, Modifier.weight(2f))
         }
+    }
+    val list = @Composable { m: Modifier -> BookList(r, i, m, ::to) }
+    var here by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }; val hinge = LocalHinge.current; val two = twoUp()
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).onGloballyPositioned { here = it.positionInWindow() }) {
+        val t = table(hinge, here); val b = book(hinge, here)
+        when {
+            // 접어 세움: 위는 읽기만, 아래에 버튼과 순서
+            t != null -> Column(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
+                Column(Modifier.height(t.at).fillMaxWidth()) { head(); names(); pages(Modifier.weight(1f).fillMaxWidth()) }
+                Spacer(Modifier.height(t.gap + 10.dp))
+                if (i < end) Timer(Modifier.fillMaxWidth())
+                keys(); list(Modifier.weight(1f).fillMaxWidth().padding(bottom = 10.dp))
+            }
+            two -> Column(Modifier.fillMaxSize()) {
+                Column(Modifier.padding(horizontal = EDGE)) {
+                    CompositionLocalProvider(LocalPage provides b?.let { it.at - EDGE - 10.dp }) { head() }
+                    Box(if (b != null) Modifier.width(b.at - EDGE - 10.dp) else Modifier.fillMaxWidth()) { names() }
+                }
+                TwoPage(Modifier.weight(1f), { pages(Modifier.weight(1f).fillMaxWidth()); keys() }) { list(Modifier.weight(1f).fillMaxWidth().padding(top = 16.dp)); if (i < end) Timer(Modifier.fillMaxWidth().padding(vertical = 10.dp)) else Spacer(Modifier.height(10.dp)) }
+            }
+            else -> Column(Modifier.fillMaxSize().padding(horizontal = EDGE)) { head(); names(); pages(Modifier.weight(1f).fillMaxWidth()); if (!low && i < end) Timer(Modifier.fillMaxWidth()); keys() }
+        }
+    }
+}
+
+/** 책 옆에 두는 순서. 누르면 그 장으로 */
+@Composable
+private fun BookList(r: Recipe, now: Int, modifier: Modifier, onPick: (Int) -> Unit) {
+    val c = pour; val type = MaterialTheme.typography; val n = r.pours.size
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(c.card).border(1.dp, c.line, RoundedCornerShape(16.dp)).scrolls().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        @Composable fun line(i: Int, name: String, sub: String, at: String) {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(i) }.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(name, color = if (i == now) c.acc else c.txt, style = type.titleSmall); if (sub.isNotEmpty()) Text(sub, color = c.sub, style = type.bodySmall.copy(fontFeatureSettings = TNUM)) }
+                Text(at, color = c.txt, style = type.titleSmall.copy(fontFeatureSettings = TNUM))
+            }
+            if (i <= n) HorizontalDivider(color = c.line)
+        }
+        r.pours.forEachIndexed { k, p -> line(k + 1, p.title(k), "${p.goal}까지", p.at?.let(::clock).orEmpty()) }
+        line(n + 1, "기다리기", if (r.endMin != null && r.endMax != null) "${clock(r.endMin)}~${clock(r.endMax)}에 끝" else "물이 다 빠질 때까지", "")
     }
 }
 

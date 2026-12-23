@@ -1,5 +1,13 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import com.keendult.pour.test.data.Record
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -86,37 +94,25 @@ class ScaleActions(
     /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null, /** 설정 창 열기 */ val settings: (() -> Unit)? = null,
 )
 
-/** 반쯤 접어 세운 폴드의 접힌 줄 위치(창 기준 px). 펼쳐져 있거나 폴드가 아니면 null */
-data class Hinge(val top: Float, val bottom: Float)
-
 /**
  * 창 크기로만 배치를 정함 (기기 이름을 보지 않음):
- *  - 반 접어 세운 폴드: 위 = 원 + 곡선, 아래 = 버튼
- *  - 가로로 넓음: 왼쪽 원·버튼, 오른쪽 큰 곡선
+ *  - 접는 자세와 가로로 넓은 화면은 [StageFrame]
  *  - 세로: 위 원·버튼, 아래 남는 자리를 곡선이 다 씀
  */
 @Composable
-fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = null, modifier: Modifier = Modifier) {
-    var topPx by remember { mutableFloatStateOf(0f) }
-    BoxWithConstraints(modifier.fillMaxSize().background(pour.bg).onGloballyPositioned { topPx = it.positionInWindow().y }) {
+fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = LocalHinge.current, modifier: Modifier = Modifier, /** 재기 전 넓은 화면에 보여 줄 지난 추출 */ past: Record? = null) {
+    val curve = @Composable { m: Modifier -> CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = m) }
+    val big = LocalDensity.current.fontScale >= 1.4f
+    StageFrame(
+        { ScaleTop(ui, scale, act) }, { RecipeLine(ui, scale, act) }, { Dial(ui, time, it) }, { Hint(ui, scale) },
+        { t -> Controls(ui, act, labels = !big || !t && LocalWindowInfo.current.containerSize.height / LocalDensity.current.density > 780); AutoRow(ui, act) },
+        { m, _ -> if (past != null && ui.idle && ui.recipe == null && ui.ghost == null) PastCard(past, m) else curve(m) },
+        modifier.background(pour.bg), hinge = hinge,
+    ) {
         val w = maxWidth; val h = maxHeight
         val den = LocalDensity.current
-        val foldTop = hinge?.let { with(den) { (it.top - topPx).toDp() } }?.takeIf { it > 220.dp && it < h - 140.dp }
         val pad = EDGE // 큰 화면에서도 제목 자리가 다른 탭과 같게
         when {
-            foldTop != null -> Column(Modifier.fillMaxSize()) {
-                Column(Modifier.height(foldTop).padding(horizontal = pad).padding(bottom = 12.dp)) {
-                    Header(ui, scale, act)
-                    Row(Modifier.weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-                        Dial(ui, time, Modifier.fillMaxHeight())
-                        CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.weight(1f).fillMaxHeight())
-                    }
-                }
-                Spacer(Modifier.height(with(den) { (hinge!!.bottom - hinge.top).toDp() }))
-                Column(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-                    Hint(ui, scale); Controls(ui, act); AutoRow(ui, act)
-                }
-            }
             w > h && w >= 560.dp && h < 480.dp -> Row(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 10.dp), Arrangement.spacedBy(20.dp)) {
                 // 눕힌 폰: 높이가 모자라 원이 왼쪽을 다 쓰고 제목 줄은 오른쪽 칸 위에
                 Dial(ui, time, Modifier.padding(top = 10.dp).fillMaxHeight().align(Alignment.CenterVertically))
@@ -124,16 +120,6 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Header(ui, scale, act)
                     CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
-                }
-            }
-            w > h && w >= 560.dp -> Column(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 12.dp)) {
-                Header(ui, scale, act)
-                Row(Modifier.weight(1f).padding(top = STAGE_GAP), Arrangement.spacedBy(20.dp)) {
-                    Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-                        Dial(ui, time, Modifier.size(stageDial()))
-                        Hint(ui, scale); Controls(ui, act, labels = den.fontScale < 1.4f || h > 700.dp); AutoRow(ui, act)
-                    }
-                    CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.weight(.54f).fillMaxHeight())
                 }
             }
             // 화면 분할처럼 아주 낮은 창: 원과 버튼을 나란히
@@ -201,9 +187,30 @@ private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(
 
 @Composable
 private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(Modifier.fillMaxWidth()) {
-    ScaleBar(0, act.count, if (ui.running) null else act.part, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) }
+    ScaleTop(ui, scale, act)
     RecipeLine(ui, scale, act)
 }
+@Composable
+private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(0, act.count, if (ui.running) null else act.part, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) }
+
+/** 재기 전에만 보이는 지난 추출. 지금 재는 그래프(파랑 · 청록 실선)와 헷갈리지 않게 이름표를 붙이고 회색 점선으로 그림 */
+@Composable
+fun PastCard(r: Record, modifier: Modifier = Modifier) { val line = pour.line; Column(
+    modifier.semantics { contentDescription = "지난 추출 기록" }.background(pour.card, RoundedCornerShape(16.dp)).drawBehind { drawRoundRect(line, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())))) }.padding(14.dp),
+    Arrangement.spacedBy(6.dp),
+) {
+    val small = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM)
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Text("지난 추출 기록", Modifier.background(pour.txt, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp), color = pour.bg, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        Text(day(r.date), Modifier.weight(1f).padding(start = 10.dp), color = pour.sub, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Text(r.name, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("${clock(r.seconds)} · 물 ${r.poured.n()}g", color = pour.sub, style = small, maxLines = 1, softWrap = false)
+    }
+    Curve(r.samples, Modifier.fillMaxWidth().weight(1f), past = true)
+    Text("시작을 누르면 지금 추출 그래프로 바뀌어요", Modifier.fillMaxWidth(), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+} }
 
 @Composable
 fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier) {

@@ -53,7 +53,7 @@ fun TopBack(open: Boolean, onBack: () -> Unit) { if (open) BackHandler(onBack = 
 fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     TopBack(open) { (onBack ?: onDismiss)?.invoke() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val most = maxHeight - (maxHeight * .14f).coerceIn(40.dp, 124.dp)
+        val most = maxHeight - (maxHeight * .14f).coerceIn(40.dp, 124.dp); val spot = panelSpot(most)
         AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f))
@@ -61,12 +61,12 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
             )
         }
         AnimatedVisibility(
-            open, Modifier.align(Alignment.BottomCenter),
+            open, Modifier.align(spot.align),
             enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { it } + fadeIn(),
             exit = slideOutVertically(spring(stiffness = 500f)) { it } + fadeOut(),
         ) {
             Surface(
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = 520.dp).fillMaxWidth().heightIn(max = most)
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height)
                     .clickable(remember0(), indication = null) {},
                 shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
             ) {

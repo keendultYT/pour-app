@@ -35,7 +35,12 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = PourApp::class)
 abstract class DeviceWalk {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val folds = androidx.window.testing.layout.WindowLayoutInfoPublisherRule()
+    val rule = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: org.junit.rules.RuleChain = org.junit.rules.RuleChain.outerRule(folds).around(rule)
+    /** 접힌 줄 (px). 여기에 글자나 버튼이 걸치면 안 됨 */
+    private var bend: Rect? = null
+    private val dials = LinkedHashMap<String, Rect>()
     private inline fun <reified T : androidx.lifecycle.ViewModel> of() = ViewModelProvider(rule.activity)[T::class.java]
     private val app get() = of<ShelfViewModel>().getApplication<PourApp>()
     private var safe = Rect.Zero; private var dev = ""; private val found = LinkedHashMap<String, MutableSet<String>>(); private var under = emptySet<Int>(); private var pages = 0
@@ -55,13 +60,18 @@ abstract class DeviceWalk {
         fun rolls(n: SemanticsNode, k: SemanticsPropertyKey<ScrollAxisRange>) = up(n).any { k in it.config }
         val V = SemanticsProperties.VerticalScrollAxisRange; val H = SemanticsProperties.HorizontalScrollAxisRange
         val tap = l.filter { SemanticsActions.OnClick in it.config && it.size.width > 0 && !(it.size.width >= safe.width && it.size.height >= safe.height) }; val txt = l.filter { text(it)?.isNotBlank() == true }
-        for (n in l.filter { V in it.config }) if (n.boundsInRoot.bottom > safe.bottom + 2 || n.boundsInRoot.top < safe.top - 2) bad += "미는 칸이 시스템 바 밑으로 ${(n.boundsInRoot.bottom - safe.bottom) / 2}dp"
+        for (n in l.filter { V in it.config && it.size.width > 0 && it.size.height > 0 }) if (n.boundsInRoot.bottom > safe.bottom + 2 || n.boundsInRoot.top < safe.top - 2) bad += "미는 칸이 시스템 바 밑으로 ${(n.boundsInRoot.bottom - safe.bottom) / 2}dp"
         for (n in (tap + txt).distinctBy { it.id }) {
             val f = full(n); val b = n.boundsInRoot; val v = rolls(n, V); val h = rolls(n, H); val w = "'${words(n).take(24)}'"
             if (!v && (f.bottom > safe.bottom + 2 || f.top < safe.top - 2)) bad += "$w 위아래로 화면이나 시스템 바에 가림 (${((f.bottom - safe.bottom) / 2).toInt()}dp)"
             if (!h && (f.right > safe.right + 2 || f.left < safe.left - 2)) bad += "$w 옆으로 넘침"
             if (!v && !h && (f.height - b.height > 3 || f.width - b.width > 3)) bad += "$w 잘림 ${((f.height - b.height) / 2).toInt()}dp · ${((f.width - b.width) / 2).toInt()}dp"
         }
+        bend?.let { h -> for (n in (tap + txt).distinctBy { it.id }) n.boundsInRoot.let { b ->
+            val cross = if (h.width > h.height) !rolls(n, V) && b.top < h.top - 2 && b.bottom > h.bottom + 2 else b.left < h.left - 2 && b.right > h.right + 2
+            if (cross && !(n in tap && txt.any { t -> up(t).any { it.id == n.id } } && n.size.width > h.width * 3 && n.size.height > 400)) bad += "'${words(n).take(24)}' 접힌 줄에 걸침"
+        } }
+        l.filter { it.config.getOrNull(SemanticsProperties.TestTag) == "dial" }.forEach { dials[name] = full(it) }
         for (n in txt) {
             val r = mutableListOf<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(r); val t = r.firstOrNull() ?: continue; val w = "'${text(n)!!.take(24)}'"
             val cut = (0 until t.lineCount).any { t.isLineEllipsized(it) }; val button = up(n).firstOrNull { SemanticsActions.OnClick in it.config }?.let { it.config.getOrNull(SemanticsProperties.Role) == Role.Button && it.size.height < 130 } == true
@@ -87,20 +97,32 @@ abstract class DeviceWalk {
 
     // ---------- 돌아보기 ----------
     /** [bars] = 위 · 아래 · 오른쪽 시스템 바 (dp) */
-    protected fun walk(q: String, bars: Triple<Int, Int, Int>, font: Float = 1f) {
-        dev = q.substringBefore("-port").substringBefore("-land").replace("dp", "").replace("-", "") + "_b${bars.second}r${bars.third}" + if (font > 1) "_f${(font * 100).toInt()}" else ""
+    protected fun walk(q: String, bars: Triple<Int, Int, Int>, font: Float = 1f, /** "table" 접어 세움 · "book" 책처럼 꺾음 */ fold: String = "") {
+        dev = q.substringBefore("-port").substringBefore("-land").replace("dp", "").replace("-", "") + "_b${bars.second}r${bars.third}" + (if (font > 1) "_f${(font * 100).toInt()}" else "") + if (fold.isEmpty()) "" else "_$fold"
         rule.mainClock.autoAdvance = false; pass(.5); app.net = FakeNet(); appFont(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate()
         val v = rule.activity.findViewById<android.view.View>(android.R.id.content)
         val i = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, bars.first * 2, 0, 0)).setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, bars.third * 2, bars.second * 2)).build()
         ViewCompat.setOnApplyWindowInsetsListener(v) { w, _ -> val g = w as android.view.ViewGroup; for (n in 0 until g.childCount) ViewCompat.dispatchApplyWindowInsets(g.getChildAt(n), i); WindowInsetsCompat.CONSUMED }
         ViewCompat.dispatchApplyWindowInsets(v, i); pass(2.0)
         val r = rule.onRoot().fetchSemanticsNode().boundsInRoot; safe = Rect(0f, bars.first * 2f, r.right - bars.third * 2, r.bottom - bars.second * 2)
+        if (fold.isNotEmpty()) {
+            val x = r.right / 2; val y = r.bottom / 2; bend = if (fold == "table") Rect(0f, y - 1, r.right, y + 1) else Rect(x - 1, 0f, x + 1, r.bottom)
+            fold(true); pass(1.0)
+        }
         val oops = runCatching { look() }.exceptionOrNull()
+        // 원은 어느 화면에서나 같은 자리 (눕힌 폰은 원이 왼쪽을 다 써서 예외)
+        if (r.bottom >= 960) dials["scale"]?.let { a -> dials.forEach { (n, b) -> if (kotlin.math.abs(a.left - b.left) > 2 || kotlin.math.abs(a.top - b.top) > 2 || kotlin.math.abs(a.width - b.width) > 2) found.getOrPut(n) { linkedSetOf() } += "원이 저울 탭과 다른 자리: ${b.left / 2},${b.top / 2} ${b.width / 2} (저울 탭 ${a.left / 2},${a.top / 2} ${a.width / 2})" } }
+        println("DIAL $dev ${dials.size}곳 ${dials["scale"]}")
         val l = found.filterValues { it.isNotEmpty() }
         println("DEV $dev 화면 $pages · 문제 ${l.values.sumOf { it.size }}"); l.forEach { (n, b) -> b.forEach { println("DEV $dev | $n | $it") } }
         if (oops != null) throw oops
         assertTrue(l.entries.joinToString("\n", "$dev\n") { "${it.key}: ${it.value.joinToString(" / ")}" }, l.isEmpty())
     }
+
+    /** 반쯤 접음 · 다 폄 */
+    private fun fold(half: Boolean) = folds.overrideWindowLayoutInfo(androidx.window.testing.layout.TestWindowLayoutInfo(listOf(androidx.window.testing.layout.FoldingFeature(rule.activity,
+        state = if (half) androidx.window.layout.FoldingFeature.State.HALF_OPENED else androidx.window.layout.FoldingFeature.State.FLAT,
+        orientation = if (bend!!.width > bend!!.height) androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL else androidx.window.layout.FoldingFeature.Orientation.VERTICAL))))
 
     private fun look() {
         val vm = of<ScaleViewModel>(); val sh = of<ShelfViewModel>(); val rc = of<RecipeViewModel>(); val br = of<BrewViewModel>(); val cv = of<CuppingViewModel>(); val gv = of<GrindViewModel>(); val cm = of<CommunityViewModel>(); val pr = of<PracticeViewModel>()
@@ -140,6 +162,11 @@ abstract class DeviceWalk {
         cv.discard(); cv.set { it.copy(pro = true) }; menu("커핑"); pass(6.0); page("cupping"); panel("cup_sample", { cv.show(CupSheet("smp", 0), null) }, { cv.closeSheet() })
         menu("저울")   // 덮는 화면 밑의 커핑 탭도 같이 바뀌어서 다른 탭에서 엶
         over { cv.start() }; page("cup_dry"); cv.pour(); pass(4.0); page("cup_pour"); cv.peek(CupStage.TASTE); pass(.5); page("cup_taste"); cv.peek(CupStage.COOL); pass(.5); page("cup_cool"); cv.result(); pass(1.0); page("cup_result"); shut { cv.discard() }
+        if (bend != null) { app.scale.startDemo(); br.start(lance); until("fold pour") { br.active }; pass(3.0); bend?.let {
+            // 붓는 중에 폈다가 다시 접어도 재던 값이 이어짐
+            val t = br.ui!!.seconds; val n = br.ui!!.samples.size; fold(false); pass(1.0); check(br.active && br.ui!!.seconds > t && br.ui!!.samples.size > n) { "펴는 동안 추출이 끊김" }
+            fold(true); pass(1.0); check(br.active && br.ui!!.seconds > t + 1) { "접는 동안 추출이 끊김" }
+        }; br.close(); app.scale.disconnect(); pass(1.0) }
         panel("backup", { of<BackupViewModel>().open = true }, { of<BackupViewModel>().close() })
     }
     protected val GEST = Triple(24, 24, 0); protected val KEYS = Triple(24, 48, 0); protected val DOCK = Triple(24, 56, 0)
@@ -156,6 +183,14 @@ class DeviceFoldTest : DeviceWalk() {
     @Test fun openPort() = walk("w701dp-h841dp-port", DOCK)
     @Test fun openLand() = walk("w841dp-h701dp-land", DOCK)
     @Test fun phoneLand() = walk("w892dp-h412dp-land", Triple(24, 0, 48))
+}
+/** 반쯤 접은 자세: 접어 세움(폴드 두 방향 · 플립)과 책처럼 꺾음 */
+class DevicePostureTest : DeviceWalk() {
+    @Test fun foldTable() = walk("w841dp-h701dp-land", DOCK, fold = "table")
+    @Test fun foldBook() = walk("w701dp-h841dp-port", DOCK, fold = "book")
+    @Test fun flipTable() = walk("w412dp-h915dp-port", GEST, fold = "table")
+    @Test fun foldTableBig() = walk("w841dp-h701dp-land-night", DOCK, 1.3f, "table")
+    @Test fun foldBookBig() = walk("w701dp-h841dp-port-night", DOCK, 1.3f, "book")
 }
 class DeviceTabletTest : DeviceWalk() {
     @Test fun t600() = walk("w600dp-h960dp-port", DOCK)

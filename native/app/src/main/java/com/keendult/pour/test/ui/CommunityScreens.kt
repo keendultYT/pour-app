@@ -79,7 +79,7 @@ internal fun Sheet2(modifier: Modifier = Modifier, content: @Composable ColumnSc
 internal fun Foot(content: @Composable RowScope.() -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) { Row(Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = WIDE).fillMaxWidth(), Arrangement.spacedBy(10.dp), content = content) }
 /** 화면을 덮는 바탕 */
 @Composable
-internal fun Cover(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing), content = content)
+internal fun Cover(/** 접힌 줄을 스스로 피하면 false */ page: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing).then(if (page) Modifier.onePage() else Modifier), content = content)
 /** 창 안의 설명과 버튼 */
 @Composable
 internal fun ColumnScope.PanelBody(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.weight(1f, fill = false).scrolls().padding(horizontal = 18.dp, vertical = 12.dp), content = content)
@@ -99,11 +99,15 @@ private fun ago(ms: Long): String { val f = SimpleDateFormat("yyyyMMdd", Locale.
 
 // ---------- 커뮤니티 탭 ----------
 @Composable
-fun CommunityTab(vm: CommunityViewModel, recipe: Recipe?, count: Int, onPart: (Int) -> Unit, onCook: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
+fun CommunityTab(vm: CommunityViewModel, recipe: Recipe?, count: Int, onPart: (Int) -> Unit, records: List<Record> = emptyList(), book: List<Recipe> = emptyList(), fl: Flavors? = null, onCook: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     BookBar(2, count, onPart)
     LaunchedEffect(Unit) { vm.refresh() }
     val w = vm.week; val ranks = remember(w, vm.me) { vm.seenBy(w?.ranks.orEmpty()) }; val free = remember(w, vm.me) { vm.seenBy(w?.free.orEmpty()) }; val my = remember(w, vm.me) { vm.my }
-    HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(EDGE, 4.dp, EDGE, 20.dp)) {
+    val two = twoUp(); var side by rememberSaveable { mutableStateOf("") }
+    val shown = if (!two || w == null || vm.failed) null else (when (vm.tab) { "rank" -> if (w.recipe == null) emptyList() else ranks; "free" -> free; else -> my }).let { l -> l.find { it.id == side } ?: l.firstOrNull() }
+    fun open(e: Entry) { if (two) side = e.id else vm.open(e) }
+    val list = @Composable {
+    HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(if (two) 0.dp else EDGE, 4.dp, if (two) 0.dp else EDGE, 20.dp)) {
         fun line(key: String, f: @Composable () -> Unit) = item(key) { Box(Modifier.fillMaxWidth().animateItem(), Alignment.Center) { Box(Modifier.widthIn(max = WIDE).fillMaxWidth()) { f() } } }
         if (w != null) line("challenge") { ChallengeCard(vm, w, recipe, onCook) }
         if (vm.failed) { line("off") { Quiet("커뮤니티를 불러오지 못했어요", "인터넷 연결을 확인해 주세요.\n내리기와 기록은 인터넷 없이도 돼요.") { LineButton("다시 불러오기", { vm.refresh(true) }, enabled = !vm.busy) } }; return@HintList }
@@ -112,13 +116,13 @@ fun CommunityTab(vm: CommunityViewModel, recipe: Recipe?, count: Int, onPart: (I
         when (vm.tab) {
             "rank" -> if (w.recipe == null) line("late") { Quiet("", "이번 주 레시피가 정해지면 순위가 시작돼요.\n그동안 올린 기록은 자유 기록에 모여요.") } else {
                 if (ranks.isEmpty()) line("none") { Quiet("", "아직 순위에 오른 기록이 없어요.\n첫 번째로 올려 보세요.") }
-                ranks.forEach { e -> line(e.id) { EntryRow(vm, e, vm.rankOf(e)) } }
+                ranks.forEach { e -> line(e.id) { EntryRow(vm, e, vm.rankOf(e), e.id == shown?.id, ::open) } }
                 line("foot") { Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(6.dp)) { w.winner?.takeIf { it.who !in vm.me.hidden }?.let { Words("지난주 1위는 ${it.who}, ${it.score}점이에요.") }; Words("저울로 잰 이번 주 레시피만 순위에 들어가요. 매주 월요일 0시에 새로 시작해요.") } }
             }
-            "free" -> { if (free.isEmpty()) line("none") { Quiet("", "이번 주에 올라온 자유 기록이 아직 없어요.") }; free.forEach { e -> line(e.id) { EntryRow(vm, e, null) } } }
+            "free" -> { if (free.isEmpty()) line("none") { Quiet("", "이번 주에 올라온 자유 기록이 아직 없어요.") }; free.forEach { e -> line(e.id) { EntryRow(vm, e, null, e.id == shown?.id, ::open) } } }
             else -> {
                 if (my.isEmpty()) line("none") { Quiet("", "아직 올린 기록이 없어요.\n추출을 마친 뒤 결과 화면에서 등록할 수 있어요.") }
-                my.forEach { e -> line(e.id) { EntryRow(vm, e, null) } }
+                my.forEach { e -> line(e.id) { EntryRow(vm, e, null, e.id == shown?.id, ::open) } }
                 if (vm.me.fixed) line("name") { Pair2("내 이름", vm.me.who) }
                 line("restore") { GoLine("예전 이름으로 기록 되찾기", vm.me.hidden.isEmpty()) { vm.show(CmSheet.RESTORE, it) } }
                 if (vm.me.hidden.isNotEmpty()) line("hidden") { GoLine("숨긴 사람 ${vm.me.hidden.size}명 다시 보기", true) { vm.unhide() } }
@@ -126,6 +130,8 @@ fun CommunityTab(vm: CommunityViewModel, recipe: Recipe?, count: Int, onPart: (I
             }
         }
     }
+    }
+    if (shown != null) TwoPage(Modifier.weight(1f), { list() }) { androidx.compose.runtime.key(shown.id) { One(vm, shown, records, book, fl, side = true) } } else Box(Modifier.weight(1f)) { list() }
 }
 
 @Composable
@@ -150,11 +156,11 @@ private fun ChallengeCard(vm: CommunityViewModel, w: Week, r: Recipe?, onCook: (
 }
 
 @Composable
-private fun EntryRow(vm: CommunityViewModel, e: Entry, rank: Int?) = Column(Modifier.background(if (vm.mine(e)) pour.acc.copy(alpha = .08f) else Color.Transparent)) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { vm.open(e) }.heightIn(min = 60.dp).padding(vertical = 9.dp, horizontal = if (vm.mine(e)) 6.dp else 0.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+private fun EntryRow(vm: CommunityViewModel, e: Entry, rank: Int?, on: Boolean = false, onOpen: (Entry) -> Unit = vm::open) = Column(Modifier.background(if (vm.mine(e)) pour.acc.copy(alpha = .08f) else Color.Transparent)) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { onOpen(e) }.heightIn(min = 60.dp).padding(vertical = 9.dp, horizontal = if (vm.mine(e)) 6.dp else 0.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         if (rank != null) Text("$rank", Modifier.widthIn(min = 22.dp), color = if (rank == 1) pour.acc else pour.txt, style = num(), textAlign = TextAlign.Center)
         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-            Text(if (vm.mine(e)) "나 · ${e.nick}" else e.who, color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (vm.mine(e)) "나 · ${e.nick}" else e.who, color = if (on) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text((if (rank != null) listOf(mmss(e.t), e.bean.ifEmpty { ago(e.at) }, e.grind) else listOf(e.name, mmss(e.t), e.bean.ifEmpty { ago(e.at) })).filter { it.isNotEmpty() }.joinToString(" · "), color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (rank == null && e.samples.size > 2) Spark(e.samples, Modifier.size(56.dp, 30.dp))
@@ -183,9 +189,9 @@ fun CommunityScreens(vm: CommunityViewModel, records: List<Record>, beans: List<
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.One(vm: CommunityViewModel, e: Entry, records: List<Record>, book: List<Recipe>, fl: Flavors?) {
+private fun ColumnScope.One(vm: CommunityViewModel, e: Entry, records: List<Record>, book: List<Recipe>, fl: Flavors?, /** 목록 옆 칸에 놓임 */ side: Boolean = false) {
     val mine = vm.mine(e) || vm.canTake(e)
-    Box(Modifier.padding(horizontal = EDGE)) { StageHead(if (mine) "나 · ${e.nick}" else e.who, listOf(e.name, ago(e.at)).joinToString(" · "), vm::back, true) {
+    Box(Modifier.padding(horizontal = EDGE)) { StageHead(if (mine) "나 · ${e.nick}" else e.who, listOf(e.name, ago(e.at)).joinToString(" · "), if (side) null else vm::back, true) {
         var at by remember { mutableStateOf<Rect?>(null) }
         IconButton({ vm.show(CmSheet.MORE, at, e) }, Modifier.offset(x = 10.dp).onGloballyPositioned { at = it.boundsInWindow() }) { Glyph(Ico.more, "더 보기", tint = pour.txt) }
     } }
