@@ -50,7 +50,7 @@ class BleRadio(private val ctx: Context) : Radio {
                 val n = r.scanRecord?.deviceName ?: r.device.name
                 if (looksLikeNiimbot(n) || r.scanRecord?.serviceUuids?.any { it.uuid == SERVICE } == true) main.post { if (scan === this) found(Near(r.device.address, n ?: "님봇")) }
             }
-            override fun onScanFailed(errorCode: Int) { main.post { fail("프린터 찾기를 시작하지 못했어요 (오류 $errorCode)") } }
+            override fun onScanFailed(errorCode: Int) { main.post { fail("프린터 찾기를 시작하지 못했어요 · 블루투스를 껐다 켜 주세요") } }
         }
         scan = cb
         try { s.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), cb) } catch (_: Exception) { scan = null; fail("블루투스를 켜 주세요") }

@@ -46,6 +46,20 @@ class AutoLinkTest {
         pass(60); assertEquals(Link.OFF, l.state.value.link); assertTrue("한 번 놓쳐도 다시 찾음", l.state.value.searching)
     }
 
+    private fun refuse() { shadowOf(adapter.bluetoothLeScanner).scanCallbacks.first().onScanFailed(2); pass(0) }
+    /** 폰이 찾기를 거절해도(오류 2) 저절로 찾을 때는 말없이 다시 */
+    @Test fun retriesQuietly() {
+        val l = link(); l.wake(); pass(1)
+        for (s in longArrayOf(2, 5, 10, 20, 30, 30)) { refuse(); assertFalse(l.state.value.searching); assertEquals(null, l.state.value.message); pass(s - 1); assertFalse("$s", l.state.value.searching); pass(2); assertTrue("$s", l.state.value.searching) }
+        refuse(); l.rest(); pass(120); assertFalse("화면에서 내려가면 다시 하지 않음", l.state.value.searching)
+    }
+    /** 직접 고르는 중에 거듭 안 되면 할 일을 알림 */
+    @Test fun tellsWhenPicking() {
+        val l = link(); l.startPicking(); pass(1); refuse(); pass(3); refuse(); assertEquals(null, l.state.value.message); pass(6); refuse()
+        assertTrue(l.state.value.message.orEmpty().contains("껐다 켜")); pass(11); assertTrue(l.state.value.searching)
+        l.stopPicking(); pass(120); assertFalse(l.state.value.searching)
+    }
+
     @Test fun staysOffWhenUserTurnsItOff() { val l = link(); l.wake(); l.rest(); l.wake(); l.disconnect(); l.stopScan(); l.autoConnect(); pass(5); assertFalse(l.state.value.searching) }
 
     private fun saw(l: ScaleLink, mac: String, name: String, rssi: Int) {

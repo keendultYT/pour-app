@@ -109,10 +109,21 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     // ---------- 찾기 ----------
     private val scanCb = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) { scope.launch { onFound(r) } }
-        override fun onScanFailed(errorCode: Int) { scope.launch { stopScan(); say("블루투스 찾기를 시작하지 못했어요 (오류 $errorCode)") } }
+        override fun onScanFailed(errorCode: Int) { scope.launch { missed() } }
+    }
+    private var misses = 0
+    private var again: Job? = null
+
+    /** 폰이 찾기를 받아 주지 않음(오류 2 등은 폰 블루투스 쪽 사정). 간격을 늘려 가며 다시 해 보고, 사람이 고르는 중에 거듭 안 될 때만 알림 */
+    private fun missed() {
+        val pick = picking; val wait = longArrayOf(2000, 5000, 10_000, 20_000, 30_000)[misses.coerceAtMost(4)]; misses++
+        stopScan()
+        if (pick && misses == 3) say("폰이 블루투스 찾기를 시작하지 못하고 있어요 · 블루투스를 껐다 켜 주세요")
+        again = scope.launch { delay(wait); again = null; if (picking) startScan(60_000) else if (active) autoConnect() }
     }
 
     private fun onFound(r: ScanResult) {
+        misses = 0
         val addr = r.device.address
         val known = known()
         val name = r.scanRecord?.deviceName ?: r.device.name ?: known[addr]
@@ -145,7 +156,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     /** 저울 고르기: 주변 저울을 목록으로 */
     fun startPicking() {
-        picking = true; seen.clear()
+        picking = true; misses = 0; seen.clear()
         _state.update { it.copy(found = emptyList()) }
         startScan(60_000)
     }
@@ -157,7 +168,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     var active = false
     /** 처음 1분은 빠르게, 그 뒤로는 배터리를 아끼며 찾음 */
     private var calm = false
-    fun wake() { active = true; byUser = false; skip.clear(); calm = false; autoConnect() }
+    fun wake() { active = true; byUser = false; skip.clear(); calm = false; misses = 0; autoConnect() }
     /** 화면에서 내려가면 찾기를 멈춤 (연결된 저울은 그대로) */
     fun rest() { active = false; if (!picking) stopScan() }
 
@@ -168,6 +179,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     private fun startScan(ms: Long) {
         val s = adapter?.bluetoothLeScanner ?: return
+        again?.cancel(); again = null
         if (scanStop == null) {
             val set = ScanSettings.Builder().setScanMode(if (calm && !picking) ScanSettings.SCAN_MODE_BALANCED else ScanSettings.SCAN_MODE_LOW_LATENCY).build()
             try { s.startScan(null, set, scanCb) } catch (_: Exception) { say("블루투스를 켜 주세요"); return }
@@ -178,7 +190,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     }
 
     fun stopScan() {
-        scanStop?.cancel(); scanStop = null
+        scanStop?.cancel(); scanStop = null; again?.cancel(); again = null
         try { adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}
         _state.update { it.copy(searching = false) }
     }
