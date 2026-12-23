@@ -147,7 +147,7 @@ fun RecordDetail(
                     Surface({ acts.share!!(r) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = if (done == null) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (done == null) pour.acc else pour.txt, border = BorderStroke(if (done == null) 1.5.dp else 1.dp, if (done == null) pour.acc else pour.line)) {
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                             Glyph(Ico.people, null, 22.dp)
-                            Text(if (done == null) "커뮤니티 기록 등록" else if (done.listed) "커뮤니티에 등록한 기록 보기" else "주소로 나눈 기록 보기", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(if (done == null) "커뮤니티 기록 등록" else if (done.listed) "커뮤니티에 등록한 기록 보기" else "주소로 공유한 기록 보기", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                             Glyph(Ico.next, null, 18.dp)
                         }
                     }

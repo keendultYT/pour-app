@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -182,5 +183,17 @@ fun DateDialog(first: Long?, onDone: (Long) -> Unit, onClose: () -> Unit) {
     val col = DatePickerDefaults.colors(containerColor = pour.card, selectedDayContainerColor = pour.btn, selectedDayContentColor = pour.btnInk, todayDateBorderColor = pour.acc, todayContentColor = pour.acc)
     DatePickerDialog(onClose, colors = col, confirmButton = { TextButton({ st.selectedDateMillis?.let { onDone(move(it, utc, TimeZone.getDefault())) }; onClose() }) { Text("확인", color = pour.acc) } }, dismissButton = { TextButton(onClose) { Text("취소", color = pour.t2) } }) {
         DatePicker(st, colors = col, title = null)
+    }
+}
+
+/** 켬·끔 스위치 그림 40 × 24. 누르는 자리는 이 그림이 든 줄 전체(높이 48 이상) */
+@Composable
+internal fun Knob(on: Boolean) {
+    val p by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, label = "knob"); val c = pour
+    androidx.compose.foundation.Canvas(Modifier.size(40.dp, 24.dp)) {
+        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2); val w = 1.5.dp.toPx()
+        drawRoundRect(androidx.compose.ui.graphics.lerp(c.well, c.btn, p), cornerRadius = r)
+        if (p < 1f) drawRoundRect(c.sub, androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), r, androidx.compose.ui.graphics.drawscope.Stroke(w), alpha = (1 - p) * .55f)
+        drawCircle(androidx.compose.ui.graphics.lerp(c.sub, c.btnInk, p), (7 + 1 * p).dp.toPx(), androidx.compose.ui.geometry.Offset((12 + 16 * p).dp.toPx(), size.height / 2))
     }
 }

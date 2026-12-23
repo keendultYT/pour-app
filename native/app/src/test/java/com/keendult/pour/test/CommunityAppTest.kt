@@ -97,7 +97,7 @@ class CommunityAppTest {
         rule.onNodeWithContentDescription("더 보기").performClick(); pass(1.0); see("신고하기", "이 사람 기록 안 보기"); snap("more"); tap("신고하기"); see("왜 신고하나요?"); snap("report"); tap("광고나 도배")
         until("report") { cm.step == null }; assertEquals("ad", net.calls.last { it.first == "/report" }.second!!.getString("why")); pass(1.0); gone("뜸들이는케틀#4821"); see("느긋한게이샤#1107")
         tap("내 기록"); see("숨긴 사람 1명"); tap("숨긴 사람 1명 다시 보기"); until("back") { cm.me.hidden.isEmpty() }; tap("순위"); see("뜸들이는케틀#4821")
-        tap("뜸들이는케틀#4821"); tap("주소 나누기"); see("beta.keendult.com/r/a1"); snap("link"); tap("보내기"); assertTrue(shadowOf(rule.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!.endsWith("/r/a1"))
+        tap("뜸들이는케틀#4821"); tap("공유하기"); see("beta.keendult.com/r/a1"); snap("link"); tap("보내기"); assertTrue(shadowOf(rule.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!.endsWith("/r/a1"))
         tap("따라 내리기"); see("준비하기", "20 → 300g"); snap("follow"); tap("준비하기"); assertNull(cm.step); see("따라 내리기 · 테츠 10푸어"); snap("follow_scale")
     }
 
@@ -110,7 +110,7 @@ class CommunityAppTest {
         tap("순위 보기"); see("나 · $nick", "내 최고 88점", "지금 3위"); snap("rank_me"); tap("내 기록"); see("내 이름", "한 주에 10개까지"); snap("mine")
         tap("나 · $nick"); see("커뮤니티에서 내리기"); snap("one_me"); tap("커뮤니티에서 내리기"); see("그대로 남아요"); snap("down"); tap("내리기"); until("down") { cm.step == null }; pass(1.0); see("아직 올린 기록이 없어요"); until("mark") { app.records.list.value.first { it.id == r.id }.shared == null }
         // 두 번째는 이름을 다시 묻지 않고, 주소로만
-        cm.register(app.records.list.value.first { it.id == r.id }); pass(1.0); see("어디에 보일까요?"); tap("주소로만 나누기"); tap("주소 만들기"); until("link") { cm.sheet == CmSheet.LINK }; pass(1.0); assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); see("beta.keendult.com/r/"); assertTrue(net.entries.none { it.getString("id").startsWith("n") })
+        cm.register(app.records.list.value.first { it.id == r.id }); pass(1.0); see("어디에 보일까요?"); tap("주소로만 공유하기"); tap("주소 만들기"); until("link") { cm.sheet == CmSheet.LINK }; pass(1.0); assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); see("beta.keendult.com/r/"); assertTrue(net.entries.none { it.getString("id").startsWith("n") })
     }
 
     @Test fun notSharable() { begin(); assertTrue(brewed().sharable); assertFalse(brewed(id = "me2").tried(true).sharable) }

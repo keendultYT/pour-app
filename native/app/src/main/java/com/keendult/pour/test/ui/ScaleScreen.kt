@@ -42,8 +42,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -218,10 +216,10 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
     val c = pour
     val on = s.link == Link.ON
     val edge by animateColorAsState(if (on) c.line else c.acc, label = "edge")
-    Surface(onClick, modifier.heightIn(min = 40.dp), shape = CircleShape, color = c.card, border = BorderStroke(1.dp, edge)) {
+    Surface(onClick, modifier.heightIn(min = 32.dp), shape = CircleShape, color = c.card, border = BorderStroke(1.dp, edge)) {
         val m = s.mug?.takeIf { on && it.link == Link.ON }
         if (m != null) { // 듀얼: 아래 저울(초록) · 컵 저울(노랑). 점과 글자를 두 줄 모두 같은 자리에
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
                 for ((x, dot) in listOf(m to c.amber, s to c.green)) Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(dot, CircleShape))
                     ScaleName(x, c.t2, MaterialTheme.typography.labelMedium)
@@ -229,7 +227,7 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
             }
             return@Surface
         }
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             when (s.link) {
                 Link.ON -> Box(Modifier.size(8.dp).background(c.green, CircleShape))
                 Link.CONNECTING -> CircularProgressIndicator(Modifier.size(14.dp), c.acc, 2.dp)
@@ -327,7 +325,7 @@ private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (act.noScale != null) T
     Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
 ) {
     Text("붓기 시작하면 자동 시작", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-    Switch(ui.autoStart, null, colors = SwitchDefaults.colors(checkedTrackColor = pour.btn, checkedThumbColor = pour.btnInk, uncheckedTrackColor = pour.well, uncheckedThumbColor = pour.sub, uncheckedBorderColor = pour.line))
+    Knob(ui.autoStart)
 }
 
 // ---------- 결과 ----------
@@ -481,7 +479,7 @@ fun ScalePanel(
     }
     if (book && !forCup) Row(Modifier.fillMaxWidth().toggleable(true, role = Role.Switch, onValueChange = onBook).padding(top = 8.dp).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("앱을 열면 레시피북부터", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-        Switch(true, null, colors = SwitchDefaults.colors(checkedTrackColor = pour.btn, checkedThumbColor = pour.btnInk))
+        Knob(true)
     }
 }
 

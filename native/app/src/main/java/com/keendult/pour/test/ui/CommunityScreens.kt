@@ -224,12 +224,10 @@ private fun ColumnScope.One(vm: CommunityViewModel, e: Entry, records: List<Reco
     Foot {
         var a by remember { mutableStateOf<Rect?>(null) }; var b by remember { mutableStateOf<Rect?>(null) }
         val m1 = Modifier.weight(1f).onGloballyPositioned { a = it.boundsInWindow() }; val m2 = Modifier.weight(1f).onGloballyPositioned { b = it.boundsInWindow() }
-        if (mine) { if (vm.canTake(e)) LineButton("커뮤니티에서 내리기", { vm.show(CmSheet.DOWN, a, e) }, m1); MainButton("주소 나누기", { vm.show(CmSheet.LINK, b, e) }, m2) }
-        else { LineButton("주소 나누기", { vm.show(CmSheet.LINK, a, e) }, m1); MainButton("따라 내리기", { vm.loadGrinds(); vm.show(CmSheet.FOLLOW, b, e) }, m2, e.samples.size > 2) }
+        if (mine) { if (vm.canTake(e)) LineButton("커뮤니티에서 내리기", { vm.show(CmSheet.DOWN, a, e) }, m1); MainButton("결과 공유하기", { vm.show(CmSheet.LINK, b, e) }, m2) }
+        else { LineButton("공유하기", { vm.show(CmSheet.LINK, a, e) }, m1); MainButton("따라 내리기", { vm.loadGrinds(); vm.show(CmSheet.FOLLOW, b, e) }, m2, e.samples.size > 2) }
     }
 }
-@Composable internal fun Knob(on: Boolean) = Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = pour.btn, checkedThumbColor = pour.btnInk, uncheckedTrackColor = pour.well, uncheckedThumbColor = pour.sub, uncheckedBorderColor = pour.line))
-
 @Composable
 private fun ColumnScope.NameStep(vm: CommunityViewModel) {
     Box(Modifier.padding(horizontal = EDGE)) { StageHead("처음 등록하기", "한 번만 정해요", vm::back) }
@@ -256,7 +254,7 @@ private fun ColumnScope.UpStep(vm: CommunityViewModel, r: Record, info: ShareInf
     Box(Modifier.padding(horizontal = EDGE)) { StageHead("커뮤니티 기록 등록", "${r.name} · ${mmss(r.seconds)}", vm::back) }
     Sheet2(Modifier.weight(1f)) {
         Head("어디에 보일까요?")
-        listOf(Triple(true, "커뮤니티에 등록", if (hot) "누구나 봐요. 이번 주 챌린지라 순위에도 들어가요." else "누구나 봐요. 자유 기록에 모여요."), Triple(false, "주소로만 나누기", "목록과 순위에는 안 나와요. 주소를 받은 사람만 열어요.")).forEach { (k, a, b) ->
+        listOf(Triple(true, "커뮤니티에 등록", if (hot) "누구나 봐요. 이번 주 챌린지라 순위에도 들어가요." else "누구나 봐요. 자유 기록에 모여요."), Triple(false, "주소로만 공유하기", "목록과 순위에는 안 나와요. 주소를 받은 사람만 열어요.")).forEach { (k, a, b) ->
             val on = vm.listed == k; val sh = RoundedCornerShape(12.dp)
             Surface(Modifier.fillMaxWidth().padding(top = 8.dp).clip(sh).selectable(on, role = Role.RadioButton) { vm.listed = k }, sh, if (on) pour.acc.copy(alpha = .1f) else pour.card, pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line)) {
                 Column(Modifier.padding(14.dp, 12.dp)) { Text(a, color = if (on) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall); Text(b, color = pour.t2, style = MaterialTheme.typography.bodySmall) }
@@ -297,7 +295,7 @@ private fun ColumnScope.DoneStep(vm: CommunityViewModel, s: CmStep.Done) {
     }
     Foot {
         var a by remember { mutableStateOf<Rect?>(null) }
-        LineButton("주소 나누기", { vm.show(CmSheet.LINK, a, s.e) }, Modifier.weight(1f).onGloballyPositioned { a = it.boundsInWindow() }); MainButton(if (s.rank != null) "순위 보기" else "자유 기록 보기", { vm.close(); vm.onList++ }, Modifier.weight(1f))
+        LineButton("결과 공유하기", { vm.show(CmSheet.LINK, a, s.e) }, Modifier.weight(1f).onGloballyPositioned { a = it.boundsInWindow() }); MainButton(if (s.rank != null) "순위 보기" else "자유 기록 보기", { vm.close(); vm.onList++ }, Modifier.weight(1f))
     }
 }
 
@@ -310,19 +308,19 @@ fun CommunityPanels(vm: CommunityViewModel, records: List<Record>, acts: CmActs)
     if (e != null) {
         pop(CmSheet.MORE, "이 기록") {
             val mine = vm.mine(e) || vm.canTake(e)
-            PanelBody { GoLine("주소 나누기", mine) { vm.show(CmSheet.LINK, it) }; if (!mine) { GoLine("신고하기") { vm.show(CmSheet.REPORT, it) }; GoLine("이 사람 기록 안 보기", true) { vm.hide() } } }
+            PanelBody { GoLine(if (mine) "결과 공유하기" else "공유하기", mine) { vm.show(CmSheet.LINK, it) }; if (!mine) { GoLine("신고하기") { vm.show(CmSheet.REPORT, it) }; GoLine("이 사람 기록 안 보기", true) { vm.hide() } } }
             PanelFoot { LineButton("닫기", vm::closeSheet, Modifier.weight(1f)) }
         }
         pop(CmSheet.REPORT, "왜 신고하나요?") {
             PanelBody { listOf("abuse" to "욕설이나 불쾌한 말", "ad" to "광고나 도배", "private" to "개인정보가 보여요", "fake" to "사실과 다른 기록 같아요").forEach { (k, t) -> GoLine(t) { vm.report(k) } }; Words("신고하면 내 화면에서는 바로 안 보이고, 운영자가 확인해요.", Modifier.padding(top = 10.dp)) }
             PanelFoot { LineButton("취소", vm::closeSheet, Modifier.weight(1f)) }
         }
-        pop(CmSheet.LINK, "주소 나누기") {
+        pop(CmSheet.LINK, if (vm.on?.let(vm::mine) == true) "결과 공유하기" else "공유하기") {
             val u = pageOf(e.id, e.beta)
             PanelBody { Text(u.removePrefix("https://"), color = pour.txt, style = MaterialTheme.typography.titleMedium); Words("앱이 없어도 누구나 열어 볼 수 있어요. 커뮤니티에서 내리면 주소도 닫혀요.", Modifier.padding(top = 6.dp)) }
             PanelFoot {
                 LineButton("복사", { ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Pour", u)); vm.closeSheet(); acts.say("주소를 복사했어요") }, Modifier.weight(1f))
-                MainButton("보내기", { vm.closeSheet(); send(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), "주소 보내기") }, Modifier.weight(1f))
+                MainButton("보내기", { vm.closeSheet(); send(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), "공유하기") }, Modifier.weight(1f))
             }
         }
         pop(CmSheet.FOLLOW, "이 그래프 따라 내리기") {
@@ -334,7 +332,7 @@ fun CommunityPanels(vm: CommunityViewModel, records: List<Record>, acts: CmActs)
             PanelFoot { MainButton("준비하기", { acts.follow(e) }, Modifier.weight(1f)) }
         }
         pop(CmSheet.DOWN, "커뮤니티에서 내릴까요?") {
-            PanelBody { Words("순위에서 빠지고, 나눈 주소도 열리지 않아요. 내 폰의 기록은 그대로 남아요.") }
+            PanelBody { Words("순위에서 빠지고, 공유한 주소도 열리지 않아요. 내 폰의 기록은 그대로 남아요.") }
             PanelFoot { LineButton("취소", vm::closeSheet, Modifier.weight(1f)); MainButton("내리기", vm::takeDown, Modifier.weight(1f), !vm.busy) }
         }
     }

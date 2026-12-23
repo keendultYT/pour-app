@@ -117,7 +117,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     fun back() { steps = steps.dropLast(1); (step as? CmStep.One)?.let { on = it.e } }
     fun close() { steps = emptyList(); sheet = null }
     /** 기록에서 '커뮤니티 기록 등록' */
-    /** [link] = 라벨 QR용: 주소로만 나누기를 골라 두고, 끝나도 주소 창을 띄우지 않음 */
+    /** [link] = 라벨 QR용: 주소로만 공유하기를 골라 두고, 끝나도 주소 창을 띄우지 않음 */
     fun register(r: Record, link: Boolean = false) { listed = !link; quiet = link; steps = steps + if (me.fixed) CmStep.Up(r.id) else CmStep.Name(r.id) }
     /** 이미 올린 내 기록 열기 */
     fun openMine(r: Record) {

@@ -17,8 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -331,7 +329,7 @@ private fun Toggle(title: String, sub: String, on: Boolean, f: (Boolean) -> Unit
     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(on, role = Role.Switch, onValueChange = f).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) { Text(title, color = pour.txt, style = MaterialTheme.typography.titleSmall); if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }
-    Switch(on, null, colors = SwitchDefaults.colors(checkedTrackColor = pour.btn, checkedThumbColor = pour.btnInk, uncheckedTrackColor = pour.well, uncheckedThumbColor = pour.sub, uncheckedBorderColor = pour.line))
+    Knob(on)
 }
 fun Double.f2(): String = String.format(Locale.US, "%.2f", this)
 
