@@ -203,7 +203,7 @@ class RecipeShotTest {
     @Test fun e3() = go("e_result_wide", "w1280dp-h800dp-land", fill = setup) { v -> v.result != null && app.records.list.value.any { it.id == v.result } }
 
     // ---------- 저울 둘 ----------
-    private val both = on.copy(mug = ScaleState(com.keendult.pour.test.scale.Link.ON, "BOOKOO", 64))
+    private val both = on.copy(mug = ScaleState(com.keendult.pour.test.scale.Link.ON, "Bookoo", 64))
     private fun duo(r: Recipe, band: Pair<Double, Double>? = null, until: (Brew) -> Boolean): ScaleUi {
         val b = Brew(r, coffee = band); var t = 0.0; val fl = com.keendult.pour.test.scale.Flow(); var cup = 0.0; var peak = 0.0
         fun go(z: Double, f: (Double) -> Double, stop: () -> Boolean) { val a = t; while (!stop() && t - a < 900) { t += .05; val w = f(t - a); if (z > 0) { peak = maxOf(peak, w); cup += maxOf(0.0, peak - r.dose * 2 - cup) * .0045 }; fl.tick(t, .05, t, cup); b.tick(t, w, true, Math.floor(t * 10) / 10, com.keendult.pour.test.scale.CupNow(cup, fl.value)) } }

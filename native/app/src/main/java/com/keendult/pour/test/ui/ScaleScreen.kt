@@ -211,25 +211,34 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
     val on = s.link == Link.ON
     val edge by animateColorAsState(if (on) c.line else c.acc, label = "edge")
     Surface(onClick, modifier.heightIn(min = 40.dp), shape = CircleShape, color = c.card, border = BorderStroke(1.dp, edge)) {
+        val m = s.mug?.takeIf { on && it.link == Link.ON }
+        if (m != null) { // 듀얼: 아래 저울(초록) · 컵 저울(노랑). 점과 글자를 두 줄 모두 같은 자리에
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                for ((x, dot) in listOf(m to c.amber, s to c.green)) Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(dot, CircleShape))
+                    ScaleName(x, c.t2, MaterialTheme.typography.labelMedium)
+                }
+            }
+            return@Surface
+        }
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             when (s.link) {
                 Link.ON -> Box(Modifier.size(8.dp).background(c.green, CircleShape))
                 Link.CONNECTING -> CircularProgressIndicator(Modifier.size(14.dp), c.acc, 2.dp)
                 Link.OFF -> {}
             }
-            val t = when (s.link) {
-                Link.ON -> s.label + (s.battery?.let { " · $it%" } ?: "")
-                Link.CONNECTING -> "연결 중"
-                Link.OFF -> "저울 연결"
-            }
-            val m = s.mug?.takeIf { on && it.link == Link.ON }
-            if (m == null) Text(t, color = if (on) c.t2 else c.acc, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else Column { // 아래 저울(초록) · 컵 저울(노랑)
-                Text(t, color = c.t2, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(c.amber, CircleShape)); Text(m.label + (m.battery?.let { " · $it%" } ?: ""), Modifier.padding(start = 5.dp), color = c.t2, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
+            if (on) ScaleName(s, c.t2, MaterialTheme.typography.labelLarge)
+            else Text(if (s.link == Link.CONNECTING) "연결 중" else "저울 연결", color = c.acc, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** 저울 이름과 배터리. 자리가 모자라면 배터리를 빼고, 그래도 모자라면 짧은 이름으로 (배터리는 칩을 누르면 보임) */
+@Composable
+private fun ScaleName(s: ScaleState, color: androidx.compose.ui.graphics.Color, style: androidx.compose.ui.text.TextStyle) = androidx.compose.foundation.layout.BoxWithConstraints {
+    val m = androidx.compose.ui.text.rememberTextMeasurer(); val short = s.label.removeSuffix(" Link")
+    val all = listOfNotNull(s.battery?.let { "${s.label} · $it%" }, s.battery?.let { "$short · $it%" }, s.label, short)
+    Text(all.firstOrNull { m.measure(it, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth } ?: short, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

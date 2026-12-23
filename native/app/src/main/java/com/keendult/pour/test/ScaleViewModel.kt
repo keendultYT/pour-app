@@ -106,8 +106,9 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val g = r.ghost() ?: run { scale.say("이 기록에는 곡선이 없어요"); return false }
         pick(null); meter.ghost = g; publish(); scale.say("${r.name} 곡선을 따라 부어 보세요"); return true
     }
+    private var fresh = false
     private fun arm() {
-        val zero = brew?.offset ?: meter.offset
+        val zero = if (fresh) 0.0 else brew?.offset ?: meter.offset; fresh = false
         absorb = absorbOf(records.list.value)
         brew = recipe?.let { Brew(it, zero, absorb = absorb, coffee = band) }; buzz = 0; alarm = 0
         if (brew == null) meter.offset = zero
@@ -138,6 +139,12 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val busy = pour.pouring || pour.portioning || checking || brew?.active == true || meter.running || t - maxOf(scale.taredAt, c.taredAt) < 2.5
         if (roles.tick(t, scale.raw, c.raw, busy)) { scale.say("컵 저울과 아래 저울이 바뀐 것 같아 서로 바꿨어요"); swap() }
     }
+    /** 재는 중이 아닐 때 아래 저울이 없으면 남은 컵 저울로 한 대 모드. 재는 중에 끊겼으면 끝난 뒤에 */
+    private fun settle() {
+        if (pour.pouring || pour.portioning || brew?.active == true || meter.running || !scale.promote()) return
+        checking = false; meter.tare(0.0, true)
+        if (brew != null) { fresh = true; if (result == null) { brew = null; arm() } }
+    }
     fun swap() {
         if (!scale.swap()) return
         swapped = scale.address + pour.cup.address
@@ -146,7 +153,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun step() {
         val t = now()
-        watchRoles(t)
+        settle(); watchRoles(t)
         // 소분하는 동안은 원두 무게를 추출로 보지 않음
         if (pour.portioning || pour.brewing) { away = true; return }
         if (away) { away = false; if (meter.idle) meter.reset() }

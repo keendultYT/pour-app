@@ -296,7 +296,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
                 delay(200); send(Protocol.timemore(3, 8, 1, 0))
                 delay(100); send(Protocol.timemore(2, 5))
             }
-            Kind.DIFLUID -> { delay(300); send(Protocol.difluidCmd(3, 5)) }
+            Kind.DIFLUID -> { delay(300); send(Protocol.difluidCmd(3, 5)); delay(100); send(Protocol.difluidCmd(1, 0, 1)) } // 저울이 스스로 계속 보내게 (공식 규격)
             Kind.ACAIA -> { delay(300); send(Protocol.acaiaIdent); delay(300); send(Protocol.acaiaNotify) }
             Kind.DECENT -> { delay(300); send(Protocol.decentStart) }
             else -> {}
@@ -314,7 +314,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         var n = 0
         while (scope.isActive) {
             when (kind) {
-                Kind.DIFLUID -> { n++; send(if (n % 50 == 0) Protocol.difluidCmd(3, 5) else Protocol.difluidCmd(3, 0)); delay(200) }
+                // 스스로 보내는 동안은 묻지 않고, 0.09초 넘게 조용하면 물어봄 (전에는 0.2초마다 물어 초당 5번뿐이었음)
+                Kind.DIFLUID -> { n++; if (n % 100 == 0) send(Protocol.difluidCmd(3, 5)) else if (SystemClock.elapsedRealtime() - gotAt > 90) send(Protocol.difluidCmd(3, 0)); delay(100) }
                 Kind.ACAIA -> { delay(3000); send(Protocol.acaiaBeat) }
                 else -> return
             }
@@ -367,7 +368,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     fun disconnect() {
         byUser = true; retrying = false
-        if (!cup) other?.disconnect()
+        // 듀얼에서 아래 저울만 끊으면 컵 저울은 남겨 두고, 추출 중이 아니면 [promote]로 한 대 모드가 됨
+        if (!cup && _state.value.demo) other?.disconnect()
         if (_state.value.demo) { stopDemo(); return }
         session?.cancel()
         try { gatt?.disconnect() } catch (_: Exception) {}
@@ -406,6 +408,21 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             retrying = false
             say("컵 저울에 다시 연결하지 못했어요 · 저울 이름을 눌러 다시 연결해 주세요")
         }
+    }
+
+    /** 아래 저울이 없어지고 컵 저울만 남음 → 남은 저울을 아래 저울로 삼아 한 대로 재는 모드로 (2026-12-23 사용자) */
+    fun promote(): Boolean {
+        val o = other ?: return false
+        if (cup || picking || o.picking || _state.value.link != Link.OFF || !o.isConnected || _state.value.demo || o._state.value.demo) return false
+        stopScan(); session?.cancel(); o.session?.cancel(); closeGatt(); byUser = false; retrying = false; o.retrying = false
+        gatt = o.gatt; kind = o.kind; cmd = o.cmd; raw = o.raw; gotAt = o.gotAt; gotCount = o.gotCount; target = o.target; name = o.name
+        val was = o._state.value
+        o.gatt = null; o.kind = null; o.cmd = null; o.raw = 0.0; o.gotAt = 0; o.gotCount = 0; o.target = ""; o.name = ""; o._state.value = ScaleState()
+        _state.update { it.copy(link = Link.ON, label = was.label, battery = was.battery) }
+        prefs.edit { putString("dev:$target", name) }
+        session = scope.launch { keepTalking() }
+        say("${was.label} 한 대로 재요")
+        return true
     }
 
     /** 반대로 골랐을 때: 연결은 그대로 두고 맡은 일만 바꿈 */
@@ -465,6 +482,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     fun demoAs(keep: Boolean = false, f: ((Double) -> Double)?) { demoShape = f; demoFrom = SystemClock.elapsedRealtime() / 1000.0; if (!keep) demoBase = 0.0 }
 
     fun startDemo() {
+        if (!cup) other?.disconnect()
         disconnect(); byUser = false; dripped = 0.0; dripTop = 0.0
         raw = 0.0; demoBase = 0.0; demoFrom = 0.0; gotCount = 1; kind = null
         _state.update { it.copy(link = Link.ON, label = if (cup) "체험 컵" else "체험 저울", demo = true, battery = null) }
