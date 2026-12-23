@@ -157,7 +157,7 @@ abstract class DeviceWalk {
         over { app.scale.startDemo(); sh.choosePortion("d1"); sh.portionOnScale(sh.sheet as Sheet.Setup) }; pass(3.0); page("portion"); shut { sh.portionClose(); app.scale.disconnect(); sh.sheet = null }
         sh.showPart(1); pass(1.0); page("packs"); sh.showPart(2); pass(1.0); page("waters"); panel("water_add", { sh.sheet = Sheet.AddWater }, { sh.sheet = null })
 
-        menu("입자 분석"); gv.view = GrindView.MEASURE; pass(1.0); page("grind"); gv.view = GrindView.RECORDS; pass(1.0); page("grind_records"); panel("grind_compare", { gv.compare = listOf("g1", "g2") }, { gv.leave() }); gv.view = GrindView.MILL; pass(1.0); page("grind_mill"); gv.view = GrindView.MEASURE; pass(.5)
+        menu("입자 분석"); gv.view = GrindView.MEASURE; pass(1.0); page("grind"); rule.onNode(hasContentDescription("붙은 가루는 빼요", substring = true) and hasContentDescription("번째 장면", substring = true)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(4.5); page("grind_pick"); gv.view = GrindView.RECORDS; pass(1.0); page("grind_records"); panel("grind_compare", { gv.compare = listOf("g1", "g2") }, { gv.leave() }); gv.view = GrindView.MILL; pass(1.0); page("grind_mill"); gv.view = GrindView.MEASURE; pass(.5)
 
         cv.discard(); cv.set { it.copy(pro = true) }; menu("커핑"); pass(6.0); page("cupping"); panel("cup_sample", { cv.show(CupSheet("smp", 0), null) }, { cv.closeSheet() })
         menu("저울")   // 덮는 화면 밑의 커핑 탭도 같이 바뀌어서 다른 탭에서 엶

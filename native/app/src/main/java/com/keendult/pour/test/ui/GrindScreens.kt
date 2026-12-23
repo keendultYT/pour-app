@@ -127,26 +127,22 @@ private fun date(ms: Long) = SimpleDateFormat("M월 d일", Locale.KOREAN).format
 // ---------- 측정 ----------
 @Composable
 private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxSize()) {
-    val by = vm.method; val first = by == Method.SHEET && vm.print == null
+    val by = vm.method; val first = by == Method.SHEET && vm.print == null; var whole by rememberSaveable { mutableStateOf(false) }
     val look = @Composable {
-            Text(if (first) "처음 한 번만 준비해요" else "가루를 얇게 펴고 찍어요", color = pour.txt, style = MaterialTheme.typography.titleLarge)
-            Text(if (first) "가루 크기를 재려면 종이 시트가 필요해요." else if (by == Method.SHEET) "검은 표식 네 개가 화면에 꽉 차게, 위에서 똑바로." else "코스터 원 전체가 화면에 꽉 차게, 위에서 똑바로.", Modifier.padding(top = 3.dp, bottom = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
             vm.fail?.let { Alert(it.title, it.how); Spacer(Modifier.height(12.dp)) }
-            if (first) listOf("시트 인쇄" to "A4에 실제 크기(100%)로 뽑아요.", "인쇄 크기 등록" to "교통카드를 뒷면이 보이게 카드 자리에 놓고 시트 전체를 찍어요.", "가루 찍기" to "네모 안에 얇게 펴고 네모만 가까이 찍어요.").forEachIndexed { i, (a, b) ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(26.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).background(pour.txt, CircleShape), Alignment.Center) { Text("${i + 1}", color = pour.bg, style = MaterialTheme.typography.labelLarge) }
-                    Column(Modifier.weight(1f)) { Text(a, color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(b, color = pour.t2, style = MaterialTheme.typography.bodyMedium) }
-                }
+            if (by == Method.SHEET) { val l = if (first || whole) Scene.entries else Scene.again; key(l.size) { GrindGuide(l) } }
+            else {
+                Text("가루를 얇게 펴고 찍어요", color = pour.txt, style = MaterialTheme.typography.titleLarge)
+                Text("코스터 원 전체가 화면에 꽉 차게, 위에서 똑바로.", Modifier.padding(top = 3.dp, bottom = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) { CoasterPicture() }
             }
-            Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), Alignment.Center) { if (by == Method.SHEET) SheetPicture(first) else CoasterPicture() }
     }
     val how = @Composable {
-            Label(if (first) "다른 방법" else "지난번과 같게")
             Setting("측정 방법", by.title) { vm.show("way", it) }
             if (by == Method.SHEET && !first) Setting("인쇄 크기", vm.print!!.let { "${pct(it.scale)} · ${date(it.ts)} 등록" }) { vm.show("cal", it) }
             Setting("찍는 법", "그림자 없이 · 1~2배 · 플래시 끄기") { vm.show("tip", it) }
-            if (first) Text("시트가 이미 있으면 카드와 같이 찍기부터 하면 돼요. 앨범에 있는 사진은 아래 줄에서 골라요.", Modifier.padding(top = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            if (first) LineButton("앨범에서 사진 고르기", acts.album, Modifier.fillMaxWidth().padding(top = 10.dp))
+            if (first) { Setting("있는 사진", "앨범에서 고르기") { acts.album() }; Text("시트가 이미 있으면 카드와 같이 찍기부터 하면 돼요.", Modifier.padding(top = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+            else if (by == Method.SHEET && !whole) Setting("안내", "처음부터 다시 보기") { whole = true }
     }
     val low = @Composable {
         if (first) Two("시트 받기", { vm.show("sheet") }, "카드와 같이 찍기", acts.shoot, !vm.busy) else Two("사진 고르기", acts.album, "찍기", acts.shoot, !vm.busy)
@@ -159,13 +155,6 @@ private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxS
 
 private val SPECK = java.util.Random(3).let { r -> List(170) { val a = r.nextDouble() * 6.283; val d = Math.sqrt(r.nextDouble()); Triple((d * Math.cos(a)).toFloat(), (d * Math.sin(a)).toFloat(), .009f + r.nextFloat() * .014f) } }
 private val PAPER = Color(0xFFFBFAF7); private val GROUND = Color(0xFF3A2618); private val INK = Color(0xFF15120E)
-@Composable
-private fun SheetPicture(card: Boolean) = Canvas(Modifier.size(180.dp, 206.dp).semantics { contentDescription = "인쇄 시트 모양" }) {
-    val k = size.width / 210f; fun box(x: Float, y: Float, w: Float, h: Float, c: Color) = drawRect(c, Offset(x * k, y * k), Size(w * k, h * k))
-    box(0f, 0f, 210f, 240f, PAPER); for ((x, y) in listOf(45f to 25f, 165f to 25f, 165f to 145f, 45f to 145f)) box(x - 7, y - 7, 14f, 14f, INK); box(42f, 22f, 6f, 6f, PAPER)
-    drawRect(INK, Offset(55 * k, 35 * k), Size(100 * k, 100 * k), style = Stroke(1.dp.toPx())); SPECK.forEach { (x, y, r) -> drawCircle(GROUND, r * 92 * k / 2 * 1.6f, Offset((105 + x * 44) * k, (85 + y * 44) * k)) }
-    if (card) drawRoundRect(Color(0xFFFFD9B5), Offset(30 * k, 165 * k), Size(86 * k, 54 * k), androidx.compose.ui.geometry.CornerRadius(4 * k)); drawRoundRect(Color(0xFF6B6660), Offset(30 * k, 165 * k), Size(86 * k, 54 * k), androidx.compose.ui.geometry.CornerRadius(4 * k), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
-}
 @Composable
 private fun CoasterPicture() = Canvas(Modifier.size(190.dp).semantics { contentDescription = "코스터 모양" }) {
     val r = size.width / 2; drawCircle(Color(0xFFF1ECE2)); drawCircle(INK, r * .84f, style = Stroke(r * .04f)); SPECK.forEach { (x, y, d) -> drawCircle(GROUND, d * r * .8f, Offset(r + x * r * .74f, r + y * r * .74f)) }
