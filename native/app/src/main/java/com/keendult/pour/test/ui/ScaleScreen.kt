@@ -444,7 +444,7 @@ class CupActs(val add: () -> Unit = {}, val check: () -> Unit = {}, val off: () 
 fun ScalePanel(
     open: Boolean, s: ScaleState, known: Map<String, String>, onDismiss: () -> Unit,
     onPick: (String, String) -> Unit, onDisconnect: () -> Unit, onForget: (String) -> Unit, onDemo: () -> Unit,
-    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {},
+    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {}, /** 저울이 안 붙을 때 의견 보내기 */ onTell: (() -> Unit)? = null,
 ) = BottomPanel(open, onDismiss, help = if (forCup) cup.help else null) {
     Row(Modifier.fillMaxWidth().padding(end = if (forCup) 88.dp else 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(if (forCup) "컵 저울 고르기" else if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
@@ -471,6 +471,7 @@ fun ScalePanel(
             TextButton({ onForget(a) }) { Text("지우기", color = pour.sub) }
         }
     }
+    if (onTell != null) LinkRow("저울이 안 붙나요?", "저울 이름을 알려 주시면 살펴볼게요", onTell)
     if (!forCup) LineButton("저울 없이 체험하기", { onDemo(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 12.dp))
     var list by rememberSaveable { mutableStateOf(false) }
     TextButton({ list = !list }, Modifier.fillMaxWidth()) { Text(if (list) "지원 저울 접기" else "지원 저울 보기", color = pour.t2) }

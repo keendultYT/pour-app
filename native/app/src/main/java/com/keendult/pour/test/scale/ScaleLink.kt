@@ -57,6 +57,17 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     var other: ScaleLink? = null
     /** 연결했거나 연결 중인 기기 */
     val address get() = if (_state.value.demo) "demo" else if (_state.value.link == Link.OFF && !retrying) "" else target
+    /** 앱 사용 로그에 적는 곳 */
+    var log: (String) -> Unit = {}
+    /** 의견 보내기용: 저울이 보낸 최근 30초 신호와 주변에서 보인 이름. 폰에 저장하지 않음 */
+    private val packets = ArrayDeque<Pair<Long, ByteArray>>()
+    private val heard = LinkedHashMap<String, String>()
+    fun signals(): String {
+        val now = SystemClock.elapsedRealtime()
+        fun part(l: ScaleLink, t: String) = if (l.packets.isEmpty()) "" else "$t ${l.kind ?: ""}\n" + l.packets.toList().joinToString("\n") { (at, b) -> "-%.1f초 %s".format((now - at) / 1000.0, b.joinToString(" ") { "%02x".format(it) }) }
+        val near = (heard + other?.heard.orEmpty()).values.distinct()
+        return listOf(if (near.isEmpty()) "주변에 보인 이름 없음" else "주변에 보인 이름\n" + near.joinToString("\n"), part(this, "저울"), other?.let { part(it, "컵 저울") }.orEmpty()).filter { it.isNotEmpty() }.joinToString("\n\n").take(36_000)
+    }
     private var name = ""
     private var retrying = false
     /** 영점을 보낸 시각(초) */
@@ -113,7 +124,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     // ---------- 찾기 ----------
     private val scanCb = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) { scope.launch { onFound(r) } }
-        override fun onScanFailed(errorCode: Int) { scope.launch { missed() } }
+        override fun onScanFailed(errorCode: Int) { scope.launch { log("찾기 거절 $errorCode"); missed() } }
     }
     private var misses = 0
     private var again: Job? = null
@@ -140,6 +151,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         misses = 0
         val addr = r.device.address
         val left = stillGone(addr)
+        r.scanRecord?.let { s -> s.deviceName }.let { it ?: r.device.name }?.takeIf { it.isNotBlank() }?.let { n -> if (addr in heard || heard.size < 60) heard[addr] = "${n.take(40)} (${r.rssi})" + r.scanRecord?.serviceUuids?.joinToString("") { " " + it.uuid.toString().removeSuffix("-0000-1000-8000-00805f9b34fb") }.orEmpty() }
         val known = known()
         val name = r.scanRecord?.deviceName ?: r.device.name ?: known[addr]
         val isKnown = addr in known || cup && prefs.contains("cup:$addr")
@@ -221,7 +233,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         if (_state.value.demo) stopDemo()
         stopPicking()
         session?.cancel(); closeGatt()
-        byUser = false; retrying = false; target = address; this.name = name
+        byUser = false; retrying = false; target = address; this.name = name; log("연결 시도 $name")
         _state.update { it.copy(link = Link.CONNECTING, label = scaleShown(name).ifEmpty { "저울" }, battery = null) }
         session = scope.launch {
             var ok = false
@@ -230,14 +242,16 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
                 if (open(address)) { ok = true; break }
                 closeGatt()
             }
+            if (!ok) log("연결 못 함 $name")
             if (!ok && quiet) { if (address !in known()) skip[address] = SystemClock.elapsedRealtime() + 10_000; fail(null); delay(3000); autoConnect(); return@launch } // 저절로 붙다가 놓치면 다시 찾음
             if (!ok) { fail("연결하지 못했어요 · 저울이 켜져 있는지 봐 주세요"); return@launch }
             val err = setup(name)
+            if (err != null) log("$err · " + gatt?.services?.joinToString(" ") { it.uuid.toString().take(8) }.orEmpty())
             if (err != null && quiet && address !in known()) { skip[address] = if (err.startsWith("지원하지")) Long.MAX_VALUE else SystemClock.elapsedRealtime() + 10_000; fail(null); delay(1000); autoConnect(); return@launch }
             if (err != null) { fail(err); return@launch }
             val first = quiet && address !in known()
             prefs.edit { putString(if (cup) "cup:$address" else "dev:$address", name) }; gone -= address
-            _state.update { it.copy(link = Link.ON, label = scaleLabel(name, kind!!)) }
+            _state.update { it.copy(link = Link.ON, label = scaleLabel(name, kind!!)) }; log("연결됨 $name · $kind")
             if (cup) say("컵 저울 ${_state.value.label} 연결됨") else if (first) say("${_state.value.label} 연결됨 · 다른 저울이면 오른쪽 위를 눌러 바꿔요")
             keepTalking()
         }
@@ -372,6 +386,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     }
 
     fun disconnect() {
+        if (_state.value.link != Link.OFF) log("연결 끊음")
         byUser = true; retrying = false
         // 듀얼에서 아래 저울만 끊으면 컵 저울은 남겨 두고, 추출 중이 아니면 [promote]로 한 대 모드가 됨
         if (!cup && _state.value.demo) other?.disconnect()
@@ -388,7 +403,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     }
 
     private fun onLost() {
-        val label = _state.value.label
+        val label = _state.value.label; log("연결 끊김 $label")
         session?.cancel(); closeGatt()
         _state.update { it.copy(link = Link.OFF, label = "", battery = null) }
         if (byUser) return
@@ -450,7 +465,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         val copy = v.copyOf()
         scope.launch {
             val o = owner(g); val k = o?.kind ?: return@launch
-            val r = Protocol.parse(k, copy)
+            val r = Protocol.parse(k, copy); val now = SystemClock.elapsedRealtime()
+            o.packets += now to copy; while (o.packets.size > 400 || now - o.packets.first().first > 30_000) o.packets.removeFirst()
             r.weight?.let { o.raw = it; o.gotCount++; o.gotAt = SystemClock.elapsedRealtime() }
             r.battery?.let { b -> if (o._state.value.battery != b) o._state.update { it.copy(battery = b) } }
         }

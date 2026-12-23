@@ -23,7 +23,7 @@ import com.keendult.pour.test.Looks
 
 /** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
 @Composable
-fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
     PanelTitle("설정")
     Head("글씨 크기", 6)
@@ -50,6 +50,8 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     HorizontalDivider(color = pour.line)
     LinkRow("백업", "저장하기와 불러오기", onBackup)
     HorizontalDivider(color = pour.line)
+    LinkRow("의견 보내기", "안 되는 것, 불편한 것, 바라는 점", onTell)
+    HorizontalDivider(color = pour.line)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("버전", color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(BuildConfig.VERSION_NAME, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     }
@@ -73,6 +75,6 @@ private fun Option(on: Boolean, f: () -> Unit, modifier: Modifier, content: @Com
 ) { Box(contentAlignment = Alignment.Center) { content() } }
 
 @Composable
-private fun <T> Options(l: List<Pair<T, String>>, now: T, f: (T) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+internal fun <T> Options(l: List<Pair<T, String>>, now: T, f: (T) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
     l.forEach { (k, t) -> Option(k == now, { f(k) }, Modifier.weight(t.length.coerceIn(3, 5).toFloat()).fillMaxHeight().heightIn(min = 48.dp)) { Text(t, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center) } }
 }

@@ -141,6 +141,7 @@ abstract class DeviceWalk {
         val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
 
         menu("저울"); page("scale"); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("창 닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
+        val fb = of<FeedbackViewModel>(); panel("tell", { fb.open() }, { fb.close() }); panel("tell_scale", { fb.open(FeedbackViewModel.SCALE); fb.text = "닷을 켰는데 목록에 안 나와요"; fb.details = true }, { fb.close() })
         tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
         panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", tall = true) }, { sh.sheet = null })
         over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }

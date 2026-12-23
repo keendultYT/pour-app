@@ -18,8 +18,9 @@ class NetError(message: String, val code: String = "") : Exception(message)
 fun interface Net { suspend fun call(path: String, body: JSONObject?, beta: Boolean): JSONObject }
 
 /** pour-guide worker/worker.js */
-class HttpNet(private val base: String = "https://pour-community.keendult.workers.dev") : Net {
-    override suspend fun call(path: String, body: JSONObject?, beta: Boolean): JSONObject = withContext(Dispatchers.IO) {
+class HttpNet(private val base: String = "https://pour-community.keendult.workers.dev", private val log: (String) -> Unit = {}) : Net {
+    override suspend fun call(path: String, body: JSONObject?, beta: Boolean): JSONObject = try { ask(path, body, beta) } catch (e: NetError) { log("${path.substringBefore('?')} 실패 ${e.code.ifEmpty { "인터넷" }}"); throw e }
+    private suspend fun ask(path: String, body: JSONObject?, beta: Boolean): JSONObject = withContext(Dispatchers.IO) {
         val offline = NetError("인터넷 연결을 확인해 주세요")
         val (code, text) = try {
             val c = URL(base + path + if (beta) (if ('?' in path) "&beta=1" else "?beta=1") else "").openConnection() as HttpURLConnection

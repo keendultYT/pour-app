@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
     private val gv by viewModels<GrindViewModel>()
     private val cm by viewModels<CommunityViewModel>()
     private val pr by viewModels<PracticeViewModel>()
+    private val fb by viewModels<FeedbackViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     /** 폰의 글자 크기 · 글씨 굵게 대신 앱에서 고른 것으로 */
@@ -133,7 +134,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, opened) } }
+        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, opened) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); opened++ }
@@ -141,7 +142,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, opened: Int) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, fb: FeedbackViewModel, opened: Int) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
@@ -156,6 +157,20 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val ctx = view.context
     val snack = remember { SnackbarHostState() }
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
+
+    // 앱 사용 로그: 연 화면과 추출 시작·끝만. 원두·닉네임·기록 내용은 적지 않음
+    val trail = remember { (ctx.applicationContext as PourApp).trail }
+    val here = when {
+        br.open -> if (br.active) "레시피 추출 · 붓기" else if (br.result != null) "레시피 추출 · 결과" else "레시피 추출 · 준비"
+        cv.open -> "커핑 중"; pr.open -> "연습 중"; sh.portion != null -> "소분 저울"; cm.step != null -> "커뮤니티 창"; rc.reading != null -> "책 보기"; gv.full -> "입자 분석 결과"
+        tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 연습")[part.coerceIn(0, 2)]
+        tab == 1 -> listOf("레시피북", "레시피북 · 기록", "레시피북 · 커뮤니티")[bookPart.coerceIn(0, 2)]
+        else -> listOf("원두/물", "입자 분석", "커핑")[(tab - 2).coerceIn(0, 2)]
+    }
+    LaunchedEffect(here) { trail.add("화면 · $here") }
+    val still = vm.ui.idle; val first = remember { booleanArrayOf(true) }
+    LaunchedEffect(still) { if (first[0]) first[0] = false else trail.add(if (still) "저울 추출 끝" else "저울 추출 시작") }
+    if (sh.sheet is Sheet.Print) { val at = sh.desk.at; LaunchedEffect(at) { trail.add("프린터 · ${sh.desk.printer?.model?.name ?: "고르기"} · $at") } }
 
     LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full && !pr.open && cm.step == null) tab = 0 }
     SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open || pr.open }
@@ -178,11 +193,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun addCup() { if (scale.demo) { cup.startDemo(); return }; forCup = true; picking = true; if (allowed()) search() else ask.launch(BLE_PERMS) }
     fun openScale() { forCup = false; picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } }
     LifecycleStartEffect(Unit) {
-        vm.visible = true
+        vm.visible = true; fb.visible(true)
         vm.scale.active = true
         if (allowed()) vm.scale.wake()
         else ctx.getSharedPreferences("scale", 0).let { p -> if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) } } // 처음 한 번만 물음
-        onStopOrDispose { vm.visible = false; vm.scale.rest() }
+        onStopOrDispose { vm.visible = false; fb.visible(false); vm.scale.rest(); trail.add("앱이 화면에서 내려감"); kotlin.concurrent.thread { trail.save() } }
     }
 
     fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r, r?.let(rc.book::band))) { rc.sheet = null; tab = 0; part = 0 } }
@@ -301,9 +316,10 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             picking, if (forCup) mug else scale, if (forCup) emptyMap() else vm.scale.known(), { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect() },
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, vm.scale::disconnect, vm.scale::forget, vm.scale::startDemo,
             forCup, CupActs({ sh.learn(Guide.DUAL, ::addCup) }, { picking = false; vm.checking = true }, cup::disconnect) { picking = false; cup.stopPicking(); sh.showGuide(Guide.DUAL, ::addCup) }, vm.bookFirst, vm::startWithBook,
+            { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
-        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }) { settings = false }
+        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }) { settings = false }
         val kept by bk.kept.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
         val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
@@ -323,6 +339,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         val hap = LocalHapticFeedback.current
         ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
+        com.keendult.pour.test.ui.FeedbackPanel(fb)
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     } }
 }

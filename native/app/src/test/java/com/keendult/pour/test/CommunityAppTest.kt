@@ -47,6 +47,7 @@ class FakeNet : Net {
             path == "/delete" -> { if (!entries.removeAll { it.getString("id") == body!!.getString("id") }) throw NetError("없음", "gone"); JSONObject().put("ok", true) }
             path == "/restore" -> JSONObject().put("entries", JSONArray(entries.filter { it.getString("nick") == body!!.getString("nick") && it.getString("tag") == body.getString("tag") }.map { JSONObject(it.toString()).put("week", "2026-W52") }))
             path == "/report" -> JSONObject().put("ok", true)
+            path == "/feedback" -> JSONObject().put("ok", true).put("id", 12)
             path == "/grinders" -> JSONObject().put("entries", JSONArray(mills.toList()))
             path == "/grind-share" -> { val id = "g${calls.size}"; val r = body!!.getJSONObject("rec"); mills += JSONObject(r.toString()).put("id", id).put("nick", body.getString("nick")).put("tag", body.getString("tag")); JSONObject().put("id", id).put("key", "k") }
             path == "/grind-delete" -> { mills.removeAll { it.getString("id") == body!!.getString("id") }; JSONObject().put("ok", true) }
