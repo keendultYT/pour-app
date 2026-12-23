@@ -134,7 +134,7 @@ private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxS
             vm.fail?.let { Alert(it.title, it.how); Spacer(Modifier.height(12.dp)) }
             if (first) listOf("시트 인쇄" to "A4에 실제 크기(100%)로 뽑아요.", "인쇄 크기 등록" to "교통카드를 뒷면이 보이게 카드 자리에 놓고 시트 전체를 찍어요.", "가루 찍기" to "네모 안에 얇게 펴고 네모만 가까이 찍어요.").forEachIndexed { i, (a, b) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(26.dp).background(pour.txt, CircleShape), Alignment.Center) { Text("${i + 1}", color = pour.bg, style = MaterialTheme.typography.labelLarge) }
+                    Box(Modifier.size(26.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).background(pour.txt, CircleShape), Alignment.Center) { Text("${i + 1}", color = pour.bg, style = MaterialTheme.typography.labelLarge) }
                     Column(Modifier.weight(1f)) { Text(a, color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(b, color = pour.t2, style = MaterialTheme.typography.bodyMedium) }
                 }
             }

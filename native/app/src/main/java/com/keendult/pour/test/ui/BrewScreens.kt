@@ -433,7 +433,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                 head(); bar()
                 Row(Modifier.weight(1f).padding(top = STAGE_GAP), Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(.46f).fillMaxHeight(), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-                        Dial(ui, time, Modifier.size(stageDial())); Hint(ui, scale); PourControls(ui, act)
+                        Dial(ui, time, Modifier.size(stageDial())); Hint(ui, scale); PourControls(ui, act, den.fontScale < 1.2f || h > 800.dp)
                         Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     }
                     if (h >= 620.dp) Column(Modifier.weight(.54f).fillMaxHeight(), Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) }

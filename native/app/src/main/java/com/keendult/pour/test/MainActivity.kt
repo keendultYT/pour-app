@@ -15,11 +15,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.material3.SnackbarHost
@@ -324,7 +326,8 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
         containerColor = c.bg, contentColor = c.txt,
         navigationSuiteColors = NavigationSuiteDefaults.colors(navigationBarContainerColor = c.bg, navigationRailContainerColor = c.bg),
     ) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) { content() }
+        // 메뉴가 아래에 있으면 시스템 바 자리는 메뉴가 이미 채움(스캐폴드가 뺌). 메뉴가 옆에 있으면 아래 바 자리를 여기서 비움
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { content() }
     }
 }
 

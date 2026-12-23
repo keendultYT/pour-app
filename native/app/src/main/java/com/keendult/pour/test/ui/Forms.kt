@@ -112,15 +112,17 @@ fun PickRow(title: String, sub: String, none: Boolean, onClick: () -> Unit, modi
 }
 
 @Composable
-fun Stepper(value: String, name: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, /** 바탕 위에 바로 놓을 때 */ card: Boolean = false, onTap: (() -> Unit)? = null) = Row(
-    modifier.background(if (card) pour.card else pour.well, RoundedCornerShape(12.dp)).then(if (card) Modifier.border(1.dp, pour.line, RoundedCornerShape(12.dp)) else Modifier), verticalAlignment = Alignment.CenterVertically,
-) {
-    IconButton(onMinus) { Glyph(Ico.minus, "$name 줄이기", tint = pour.t2) }
+fun Stepper(value: String, name: String, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier, /** 바탕 위에 바로 놓을 때 */ card: Boolean = false, onTap: (() -> Unit)? = null) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    // 아주 좁으면 가운데 숫자가 잘리지 않게 단추 폭을 줄임
+    val b = Modifier.width(if (maxWidth < 96.dp + 40.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale) 36.dp else 48.dp)
+    Row(Modifier.fillMaxWidth().background(if (card) pour.card else pour.well, RoundedCornerShape(12.dp)).then(if (card) Modifier.border(1.dp, pour.line, RoundedCornerShape(12.dp)) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+    IconButton(onMinus, b) { Glyph(Ico.minus, "$name 줄이기", tint = pour.t2) }
     Box(Modifier.weight(1f), Alignment.Center) {
         val t = @Composable { Text(value, Modifier.padding(vertical = 12.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false) }
         if (onTap != null) Surface(onTap, color = androidx.compose.ui.graphics.Color.Transparent, modifier = Modifier.semantics { contentDescription = "$name $value, 눌러서 적기" }) { Box(Modifier.fillMaxWidth(), Alignment.Center) { t() } } else t()
     }
-    IconButton(onPlus) { Glyph(Ico.plus, "$name 늘리기", tint = pour.t2) }
+    IconButton(onPlus, b) { Glyph(Ico.plus, "$name 늘리기", tint = pour.t2) }
+    }
 }
 
 /** 사실 줄: 이름 · 값 */

@@ -1,0 +1,166 @@
+package com.keendult.pour.test
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.keendult.pour.test.data.*
+import com.keendult.pour.test.scale.Game
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+/**
+ * 기기 크기마다 주요 화면을 모두 열어 보고, 시스템 바에 가림 · 잘림 · 글자 넘침 · 겹침을 찾음.
+ * 문제가 있는 화면은 build/shots/dev_*.png로 남김 (환경 변수 DEV_ALL=1이면 모두).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = PourApp::class)
+abstract class DeviceWalk {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private inline fun <reified T : androidx.lifecycle.ViewModel> of() = ViewModelProvider(rule.activity)[T::class.java]
+    private val app get() = of<ShelfViewModel>().getApplication<PourApp>()
+    private var safe = Rect.Zero; private var dev = ""; private val found = LinkedHashMap<String, MutableSet<String>>(); private var under = emptySet<Int>(); private var pages = 0
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
+    private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(5); pass(.1) }; error("$dev $what") }
+    @After fun back() = RuntimeEnvironment.setFontScale(1f)
+
+    // ---------- 검사 ----------
+    private fun all() = rule.onAllNodes(SemanticsMatcher("all") { true }, true).fetchSemanticsNodes()
+    private fun up(n: SemanticsNode) = generateSequence(n.parent) { it.parent }
+    private fun full(n: SemanticsNode) = Rect(n.positionInRoot, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat()))
+    private fun text(n: SemanticsNode) = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+    private fun words(n: SemanticsNode): String = text(n) ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("") ?: n.children.firstNotNullOfOrNull { c -> words(c).ifEmpty { null } } ?: ""
+    private fun page(name: String) {
+        pages++; val bad = found.getOrPut(name) { linkedSetOf() }
+        val l = all().filter { n -> n.id !in under && (sequenceOf(n) + up(n)).none { SemanticsActions.Dismiss in it.config && SemanticsProperties.LiveRegion in it.config } }   // 잠깐 뜨는 알림은 뺌
+        fun rolls(n: SemanticsNode, k: SemanticsPropertyKey<ScrollAxisRange>) = up(n).any { k in it.config }
+        val V = SemanticsProperties.VerticalScrollAxisRange; val H = SemanticsProperties.HorizontalScrollAxisRange
+        val tap = l.filter { SemanticsActions.OnClick in it.config && it.size.width > 0 && !(it.size.width >= safe.width && it.size.height >= safe.height) }; val txt = l.filter { text(it)?.isNotBlank() == true }
+        for (n in l.filter { V in it.config }) if (n.boundsInRoot.bottom > safe.bottom + 2 || n.boundsInRoot.top < safe.top - 2) bad += "미는 칸이 시스템 바 밑으로 ${(n.boundsInRoot.bottom - safe.bottom) / 2}dp"
+        for (n in (tap + txt).distinctBy { it.id }) {
+            val f = full(n); val b = n.boundsInRoot; val v = rolls(n, V); val h = rolls(n, H); val w = "'${words(n).take(24)}'"
+            if (!v && (f.bottom > safe.bottom + 2 || f.top < safe.top - 2)) bad += "$w 위아래로 화면이나 시스템 바에 가림 (${((f.bottom - safe.bottom) / 2).toInt()}dp)"
+            if (!h && (f.right > safe.right + 2 || f.left < safe.left - 2)) bad += "$w 옆으로 넘침"
+            if (!v && !h && (f.height - b.height > 3 || f.width - b.width > 3)) bad += "$w 잘림 ${((f.height - b.height) / 2).toInt()}dp · ${((f.width - b.width) / 2).toInt()}dp"
+        }
+        for (n in txt) {
+            val r = mutableListOf<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(r); val t = r.firstOrNull() ?: continue; val w = "'${text(n)!!.take(24)}'"
+            val cut = (0 until t.lineCount).any { t.isLineEllipsized(it) }; val button = up(n).firstOrNull { SemanticsActions.OnClick in it.config }?.let { it.config.getOrNull(SemanticsProperties.Role) == Role.Button && it.size.height < 130 } == true
+            if (!cut && (t.didOverflowHeight || (0 until t.lineCount).any { t.getLineRight(it) - t.getLineLeft(it) > n.size.width + 3 })) bad += "$w 글자가 칸을 넘음"
+            if (cut && button && "에티오피아" !in text(n)!!) bad += "$w 버튼 글자가 …로 줄어듦"
+            if (t.lineCount > 2 && t.size.width < t.layoutInput.style.fontSize.value * t.layoutInput.density.fontScale * t.layoutInput.density.density * 2.6) bad += "$w 너무 좁아 ${t.lineCount}줄로 쪼개짐"
+        }
+        fun over(l: List<SemanticsNode>, what: String, part: Float) { for (i in l.indices) for (j in i + 1 until l.size) {
+            val a = l[i]; val b = l[j]; val x = a.boundsInRoot.intersect(b.boundsInRoot); if (x.width <= 8 || x.height <= maxOf(8f, part * minOf(a.size.height, b.size.height))) continue
+            if (up(a).any { it.id == b.id } || up(b).any { it.id == a.id }) continue
+            if (part > 0 && maxOf(a.size.height, b.size.height) > 1.8 * minOf(a.size.height, b.size.height)) continue   // 원 안의 큰 숫자는 줄 높이만 겹치고 글자는 안 겹침
+            bad += "$what 겹침: '${words(a).take(16)}' × '${words(b).take(16)}'"
+        } }
+        over(tap, "누르는 곳", 0f); over(txt, "글자", .35f)
+        if (bad.isNotEmpty() || System.getenv("DEV_ALL") != null) rule.onRoot().captureRoboImage("build/shots/dev_${name}_$dev.png")
+    }
+    /** 덮는 화면이나 창: 밑에 깔린 것은 빼고 봄 */
+    private fun over(open: () -> Unit) { under = all().map { it.id }.toSet(); open(); pass(1.0) }
+    private fun shut(close: () -> Unit) { close(); pass(1.0); under = emptySet() }
+    private fun panel(name: String, open: () -> Unit, close: () -> Unit) { over(open); page(name); shut(close) }
+    private fun menu(n: String) { rule.onAllNodes(hasText(n) and hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).let { a -> val l = a.fetchSemanticsNodes(); a[l.indices.maxBy { i -> l[i].boundsInRoot.let { b -> maxOf(b.top / safe.bottom, 1 - b.left / safe.right) } }] }.performClick(); pass(1.0) }
+    private fun tap(s: String) { rule.onAllNodes(hasText(s, substring = true) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(1.0) }
+
+    // ---------- 돌아보기 ----------
+    /** [bars] = 위 · 아래 · 오른쪽 시스템 바 (dp) */
+    protected fun walk(q: String, bars: Triple<Int, Int, Int>, font: Float = 1f) {
+        dev = q.substringBefore("-port").substringBefore("-land").replace("dp", "").replace("-", "") + "_b${bars.second}r${bars.third}" + if (font > 1) "_f${(font * 100).toInt()}" else ""
+        rule.mainClock.autoAdvance = false; pass(.5); app.net = FakeNet(); RuntimeEnvironment.setFontScale(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate()
+        val v = rule.activity.findViewById<android.view.View>(android.R.id.content)
+        val i = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, bars.first * 2, 0, 0)).setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, bars.third * 2, bars.second * 2)).build()
+        ViewCompat.setOnApplyWindowInsetsListener(v) { w, _ -> val g = w as android.view.ViewGroup; for (n in 0 until g.childCount) ViewCompat.dispatchApplyWindowInsets(g.getChildAt(n), i); WindowInsetsCompat.CONSUMED }
+        ViewCompat.dispatchApplyWindowInsets(v, i); pass(2.0)
+        val r = rule.onRoot().fetchSemanticsNode().boundsInRoot; safe = Rect(0f, bars.first * 2f, r.right - bars.third * 2, r.bottom - bars.second * 2)
+        val oops = runCatching { look() }.exceptionOrNull()
+        val l = found.filterValues { it.isNotEmpty() }
+        println("DEV $dev 화면 $pages · 문제 ${l.values.sumOf { it.size }}"); l.forEach { (n, b) -> b.forEach { println("DEV $dev | $n | $it") } }
+        if (oops != null) throw oops
+        assertTrue(l.entries.joinToString("\n", "$dev\n") { "${it.key}: ${it.value.joinToString(" / ")}" }, l.isEmpty())
+    }
+
+    private fun look() {
+        val vm = of<ScaleViewModel>(); val sh = of<ShelfViewModel>(); val rc = of<RecipeViewModel>(); val br = of<BrewViewModel>(); val cv = of<CuppingViewModel>(); val gv = of<GrindViewModel>(); val cm = of<CommunityViewModel>(); val pr = of<PracticeViewModel>()
+        until("ready") { sh.shelf.ready.value && rc.ready && cv.now != null && gv.ready }
+        val long = "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간"; val now = System.currentTimeMillis()
+        // 채워 넣기: 긴 이름과 빈 값을 섞음
+        var b = Bean("d1", long, roaster = "아주 긴 이름의 로스터리 커피 컴퍼니", notes = "블루베리 · 딸기잼 · 밀크초콜릿 · 라벤더", roast = now - 20 * 86_400_000L, left = 320.5, total = 500.0); repeat(3) { b = b.addPack(18.1, 18.0, "f") }
+        sh.shelf.beans.value.forEach { sh.shelf.removeBean(it.id) }; sh.shelf.waters.value.forEach { sh.shelf.removeWater(it.id) }; sh.shelf.put(Bean("d2", "케냐 AA", left = 40.0, total = 200.0)); sh.shelf.put(b)
+        fun rec(id: String, name: String, sec: Double, book: Boolean) = recordFrom(JSONObject().put("id", id).put("date", now - sec.toLong() * 1_000_000).put("name", name).put("t", sec).put("w", 300).put("dose", 20).put("endKind", "cup").put("src", "dot").put("score", 88).put("beanName", long).put("beanId", "d1").put("tempC", 93).put("grinder", "코만단테 C40 MK4 레드클릭스").put("setting", "28.5").put("flavors", JSONArray(listOf("자두", "홍차", "복숭아"))).put("memo", "조금 빨리 빠졌다. 다음에는 한 칸 가늘게 갈아 보기.")
+            .put("samples", JSONArray((0..100).map { i -> val t = i * sec / 100; JSONArray(listOf(t, minOf(300.0, t * 2))) })).put("steps", JSONArray(listOf(JSONObject().put("name", "1차 푸어").put("target", 150).put("at", 0).put("endW", 150), JSONObject().put("name", "2차 푸어").put("target", 300).put("at", 60).put("endW", 300)))).apply { if (!book) put("via", "scm") })
+        val rs = listOf(rec("r1", "테츠 10푸어 · 20g", 187.0, false), rec("r2", "테츠 10푸어 · 20g", 214.0, false), rec("r3", "테츠 10푸어 · 20g", 201.0, true))
+        val rnd = java.util.Random(3)
+        fun ground(id: String, set: String, um: Double) = JSONObject().put("id", id).put("ts", now - um.toLong() * 1000).put("grinder", "코만단테 C40 MK4").put("setting", set).put("beans", long).put("method", "sheet").put("d", JSONArray().also { a -> repeat(400) { a.put(Math.round(um * Math.exp(.3 * rnd.nextGaussian()))) } })
+        runBlocking { app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) }; rs.forEach { app.records.add(it) }; app.backup.edit { listOf("practice", "cmKeys", "cmGrind", "flags").forEach(it::remove); it.put("grindscope", JSONArray(listOf(ground("g1", "24", 730.0), ground("g2", "28", 830.0)))) } }
+        until("data") { app.records.list.value.size == 3 && Measured.all.size == 2 }; until("idle") { !cm.busy }; cm.refresh(true); until("week") { !cm.busy }; pass(.5)
+        val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
+
+        menu("저울"); page("scale"); app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
+        tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
+        panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", tall = true) }, { sh.sheet = null })
+        over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
+        menu("저울"); rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(1.0); rule.onAllNodes(hasText("연습") and hasClickAction()).onFirst().let { if (it.isDisplayed()) it.performSemanticsAction(SemanticsActions.OnClick) }; pass(1.0); page("practice")
+        over { app.scale.startDemo(); pr.start(Game.BLIND) }; pass(4.0); page("practice_play"); shut { pr.close(); app.scale.disconnect() }; panel("practice_note", { pr.tasting(app.records.list.value[0]) }, { pr.close() })
+
+        menu("레시피북"); page("recipes"); panel("recipe_pick", { rc.sheet = RecipeSheet.Pick }, { rc.sheet = null }); panel("recipe_form", { rc.sheet = RecipeSheet.Form(lance, true) }, { rc.sheet = null }); panel("recipe_ratio", { rc.sheet = RecipeSheet.Ratio }, { rc.sheet = null }); panel("recipe_drippers", { rc.sheet = RecipeSheet.Drippers }, { rc.sheet = null })
+        panel("book", { rc.reading = lance }, { rc.reading = null })
+        tap("커뮤니티"); page("community"); panel("community_one", { cm.open(cm.week!!.ranks[0]) }, { cm.close() }); over { cm.register(app.records.list.value[0]) }; page("community_name"); cm.named(); pass(1.0); page("community_up"); shut { cm.close() }
+        over { br.start(lance) }; page("brew_guide"); br.grind("코만단테", "24"); br.pickBean("d1", 0); pass(.5); page("brew_guide_set"); var k = 0; while (br.ui == null && k++ < 12) { br.next(); pass(1.0); page("brew_prep$k") }; pass(1.0); page("brew_ready"); shut { br.close() }
+        over { app.scale.startDemo(); br.start(lance) }; until("pour") { br.active }; pass(5.0); page("brew_pour"); for (n in 0..500) { if (br.result != null) break; pass(1.0) }; until("done") { br.result != null }; pass(1.5); page("brew_result"); shut { br.close(); app.scale.disconnect() }
+
+        menu("원두/물"); sh.showPart(0); pass(1.0); page("beans"); sh.goTo = BeanKey("d1"); pass(1.5); page("bean"); panel("bean_form", { sh.form("d1") }, { sh.sheet = null }); panel("portion_setup", { sh.choosePortion("d1") }, { sh.sheet = null }); panel("bean_label", { sh.labels("d1", listOf(1, 2, 3)) }, { sh.sheet = null }); panel("print", { sh.labels("d1", listOf(1)); sh.sheet = Sheet.Print(sh.sheet as Sheet.Label) }, { sh.sheet = null })
+        over { app.scale.startDemo(); sh.choosePortion("d1"); sh.portionOnScale(sh.sheet as Sheet.Setup) }; pass(3.0); page("portion"); shut { sh.portionClose(); app.scale.disconnect(); sh.sheet = null }
+        sh.showPart(1); pass(1.0); page("packs"); sh.showPart(2); pass(1.0); page("waters"); panel("water_add", { sh.sheet = Sheet.AddWater }, { sh.sheet = null })
+
+        menu("입자 분석"); gv.view = GrindView.MEASURE; pass(1.0); page("grind"); gv.view = GrindView.RECORDS; pass(1.0); page("grind_records"); panel("grind_compare", { gv.compare = listOf("g1", "g2") }, { gv.leave() }); gv.view = GrindView.MILL; pass(1.0); page("grind_mill"); gv.view = GrindView.MEASURE; pass(.5)
+
+        cv.discard(); cv.set { it.copy(pro = true) }; menu("커핑"); pass(6.0); page("cupping"); panel("cup_sample", { cv.show(CupSheet("smp", 0), null) }, { cv.closeSheet() })
+        menu("저울")   // 덮는 화면 밑의 커핑 탭도 같이 바뀌어서 다른 탭에서 엶
+        over { cv.start() }; page("cup_dry"); cv.pour(); pass(4.0); page("cup_pour"); cv.peek(CupStage.TASTE); pass(.5); page("cup_taste"); cv.peek(CupStage.COOL); pass(.5); page("cup_cool"); cv.result(); pass(1.0); page("cup_result"); shut { cv.discard() }
+        panel("backup", { of<BackupViewModel>().open = true }, { of<BackupViewModel>().close() })
+    }
+    protected val GEST = Triple(24, 24, 0); protected val KEYS = Triple(24, 48, 0); protected val DOCK = Triple(24, 56, 0)
+}
+
+class DevicePhoneTest : DeviceWalk() {
+    @Test fun p360() = walk("w360dp-h740dp-port", KEYS)
+    @Test fun p360big() = walk("w360dp-h740dp-port-night", KEYS, 1.3f)
+    @Test fun p320() = walk("w320dp-h640dp-port", KEYS)
+    @Test fun p412() = walk("w412dp-h915dp-port", GEST)
+}
+class DeviceFoldTest : DeviceWalk() {
+    @Test fun closed() = walk("w345dp-h840dp-port", KEYS)
+    @Test fun openPort() = walk("w701dp-h841dp-port", DOCK)
+    @Test fun openLand() = walk("w841dp-h701dp-land", DOCK)
+    @Test fun phoneLand() = walk("w892dp-h412dp-land", Triple(24, 0, 48))
+}
+class DeviceTabletTest : DeviceWalk() {
+    @Test fun t600() = walk("w600dp-h960dp-port", DOCK)
+    @Test fun t960() = walk("w960dp-h600dp-land", DOCK)
+    @Test fun t800() = walk("w800dp-h1280dp-port", DOCK)
+    @Test fun t1280() = walk("w1280dp-h800dp-land", DOCK)
+    @Test fun t1280big() = walk("w1280dp-h800dp-land-night", DOCK, 1.3f)
+}

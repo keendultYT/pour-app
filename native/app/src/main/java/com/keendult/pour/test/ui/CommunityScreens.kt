@@ -238,7 +238,7 @@ private fun ColumnScope.NameStep(vm: CommunityViewModel) {
         GoLine("전에 쓰던 이름이 있어요", true) { vm.show(CmSheet.RESTORE, it) }
         Head("같이 지킬 것")
         listOf("내가 내린 기록만 올려요.", "욕설, 광고, 남의 개인정보는 적지 않아요.", "신고된 글은 운영자가 보고 지울 수 있어요.").forEachIndexed { i, t ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.size(26.dp).background(pour.txt, CircleShape), Alignment.Center) { Text("${i + 1}", color = pour.bg, style = MaterialTheme.typography.labelLarge) }; Text(t, color = pour.txt, style = MaterialTheme.typography.bodyMedium) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.size(26.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).background(pour.txt, CircleShape), Alignment.Center) { Text("${i + 1}", color = pour.bg, style = MaterialTheme.typography.labelLarge) }; Text(t, color = pour.txt, style = MaterialTheme.typography.bodyMedium) }
         }
     }
     Foot { MainButton("약속하고 계속", vm::named, Modifier.weight(1f)) }
