@@ -23,7 +23,7 @@ import com.keendult.pour.test.Looks
 
 /** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
 @Composable
-fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
     PanelTitle("설정")
     Head("글씨 크기", 6)
@@ -46,6 +46,8 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     Head("처음 여는 화면")
     Options(listOf(false to "저울", true to "레시피북"), bookFirst, onBookFirst)
     HorizontalDivider(Modifier.padding(top = 18.dp), color = pour.line)
+    AlertRow("챌린지가 끝난 월요일 아침에 한 번 알려요", onAlert)
+    HorizontalDivider(color = pour.line)
     LinkRow("사용 안내", "움직이는 그림으로 다시 보기", onGuides)
     HorizontalDivider(color = pour.line)
     LinkRow("백업", "저장하기와 불러오기", onBackup)

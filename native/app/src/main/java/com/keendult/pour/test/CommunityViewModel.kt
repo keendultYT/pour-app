@@ -85,7 +85,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh(force: Boolean = false) {
         if (busy || !force && !failed && now() - at < 60_000 && (week?.to ?: 0) > now()) return
         busy = true
-        viewModelScope.launch { load(); busy = false; try { lastWeek() } catch (_: NetError) { } }
+        viewModelScope.launch { load(); busy = false; plan(); try { lastWeek() } catch (_: NetError) { } }
     }
     private suspend fun load() = try {
         val o = pour.net.call("/week", null, BETA); week = Week(o); at = now(); failed = false
@@ -100,8 +100,12 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
         flags { put("cmSeen", w.prev) }
         if (i < 0) return
         val r = Won(old!!.recipe ?: old.ranks[i].name, i + 1, old.ranks.size, old.ranks[i])
+        com.keendult.pour.test.data.WinnerAlert.clear(pour)
         if (i == 0) { won = r; from = null; sheet = CmSheet.WON } else say("지난주 챌린지는 ${r.of}명 가운데 ${r.rank}위였어요")
     }
+
+    /** 순위에 내 기록이 있으면 끝난 뒤 1위인지 확인하도록 걸어 둠 (알림을 켠 경우만) */
+    fun plan() { val w = week ?: return; if (best != null) com.keendult.pour.test.data.WinnerAlert.plan(pour, w.week, w.to) }
 
     fun mine(e: Entry) = me.fixed && e.who == me.who && e.beta == BETA
     fun seenBy(l: List<Entry>) = l.filter { it.who !in me.hidden }
@@ -175,7 +179,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
                 if (gone != null) unmark(gone)
                 pour.records.edit(r.id) { x -> x.with { put("shared", JSONObject().put("week", wk).put("id", id).put("key", o.optString("key")).put("ranked", o.optBoolean("ranked")).put("reason", o.optString("reason")).put("score", o.opt("score") ?: JSONObject.NULL).put("beta", BETA).apply { if (!pub) put("unl", true).put("keep", true) }) } }
                 val e = Entry(JSONObject(rec.toString()).put("id", id).put("at", now()).put("nick", n).put("tag", t).put("ranked", o.optBoolean("ranked")).put("score", o.opt("score") ?: JSONObject.NULL).put("flavors", JSONArray(r.flavors)).put("memo", r.memo.orEmpty()).apply { i.keys().forEach { put(it, i.get(it)) } }, wk)
-                if (pub) load()
+                if (pub) { load(); plan() }
                 steps = steps.filter { it !is CmStep.Up } + if (pub) listOf(CmStep.Done(e, if (e.ranked) rankOf(e) else null, o.optString("reason"))) else emptyList()
                 if (pub) { tab = if (e.ranked) "rank" else "free"; if (gone != null) say("이번 주 10개를 넘어서 점수가 가장 낮은 기록과 바꿨어요") } else if (!quiet) show(CmSheet.LINK, null, e)
             }

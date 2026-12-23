@@ -13,6 +13,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -292,6 +293,7 @@ private fun ColumnScope.DoneStep(vm: CommunityViewModel, s: CmStep.Done) {
             }
         }
         if (s.rank != null && top != null && !vm.mine(top)) LineButton("1위 그래프 보기", { vm.close(); vm.open(top) }, Modifier.fillMaxWidth().padding(top = 20.dp))
+        if (s.rank != null) Box(Modifier.padding(top = 16.dp).fillMaxWidth().background(pour.card, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp)) { AlertRow("다음 주 월요일 아침에 한 번 알려요", vm::plan) }
     }
     Foot {
         var a by remember { mutableStateOf<Rect?>(null) }

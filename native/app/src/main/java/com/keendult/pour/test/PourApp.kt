@@ -6,7 +6,10 @@ import com.keendult.pour.test.data.Records
 import com.keendult.pour.test.data.Shelf
 import com.keendult.pour.test.scale.ScaleLink
 
-class PourApp : Application() {
+class PourApp : Application(), androidx.work.Configuration.Provider {
+    /** 1위 알림(data/WinnerAlert)의 예약이 처음 쓰일 때 준비됨 */
+    override val workManagerConfiguration get() = androidx.work.Configuration.Builder().build()
+
     /** 앱 사용 로그. 폰에만 두고 의견을 보낼 때만 같이 감 */
     val trail by lazy { com.keendult.pour.test.data.Trail(filesDir) }
     override fun onCreate() { super.onCreate(); com.keendult.pour.test.data.Trail.watch(trail) }

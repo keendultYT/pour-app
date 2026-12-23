@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- 커뮤니티: 이번 주 챌린지와 기록을 주고받음 -->
     <uses-permission android:name="android.permission.VIBRATE" />   <!-- 책 보기 타이머: 부을 때 알림 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />   <!-- 챌린지 1위 알림: 사용자가 켤 때만 물음 -->
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- 권한 때문에 '꼭 있어야 함'으로 잡히는 것들: 저울 없이도 쓰는 앱이라 없어도 되는 것으로 (스토어에서 태블릿이 빠지지 않게) -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
@@ -24,6 +25,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 1위 알림 예약은 켠 사람에게만 필요해, 앱을 열 때 미리 준비하지 않음 (PourApp.workManagerConfiguration) -->
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">
+            <meta-data android:name="androidx.work.WorkManagerInitializer" android:value="androidx.startup" tools:node="remove" />
+        </provider>
         <!-- 봉지 라벨 QR 읽기: 구글 플레이 서비스의 스캔 화면 (카메라 권한 없이) -->
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
