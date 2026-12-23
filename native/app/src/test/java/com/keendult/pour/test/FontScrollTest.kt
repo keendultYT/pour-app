@@ -58,7 +58,7 @@ class FontScrollTest {
         RuntimeEnvironment.setQualifiers("w412dp-h892dp-port-xhdpi")
         var k by mutableIntStateOf(0)
         rule.setContent { PourTheme(false) { key(k) { Column(Modifier.background(pour.bg)) {
-            Box(Modifier.height(700.dp).testTag("app")) { BookScreen(lance, emptyList(), {}, { _, _, _, _, _ -> }) }
+            Box(Modifier.height(700.dp).testTag("app")) { BookScreen(lance, emptyList(), {}) { _, _, _, _, _ -> } }
             Text("Pour 123", Modifier.testTag("sys"), fontFamily = FontFamily.Default)
         } } } }
         fun again() { k++; rule.waitForIdle(); rule.onNodeWithText("다음").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); rule.waitForIdle(); rule.mainClock.advanceTimeBy(6000); rule.waitForIdle() }

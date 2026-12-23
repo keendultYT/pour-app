@@ -1,8 +1,13 @@
 package com.keendult.pour.test.ui
 
+import android.content.Context
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -17,6 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
@@ -24,14 +32,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.keendult.pour.test.Capped
 import com.keendult.pour.test.RecipeSheet
 import com.keendult.pour.test.RecipeViewModel
+import com.keendult.pour.test.data.BookTimer
 import com.keendult.pour.test.data.Pour
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.data.Record
+import com.keendult.pour.test.data.Tone
 import com.keendult.pour.test.data.clock
 import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.tempOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val COUNT = listOf("", "한 번에", "두 번에", "세 번에", "네 번에", "다섯 번에", "여섯 번에", "일곱 번에", "여덟 번에", "아홉 번에", "열 번에")
@@ -142,15 +154,32 @@ fun parseClock(s: String): Double? {
     return if (t.length <= 2) v.toDouble() else if (t.length <= 4 && v % 100 < 60) (v / 100) * 60.0 + v % 100 else null
 }
 
+/** 저울이 없으면 안 보이는 '(화면의 유량 숫자 …)'는 뺌 */
+private val FLOW_HINT = Regex("\\s*\\([^)]*유량 숫자[^)]*\\)")
+
 /** 저울 없이 한 장씩 넘겨 보는 책 (웹 bkPages). 마지막 장에서 기록을 남길 수 있음 */
 @Composable
-fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, onSave: (acid: String?, seconds: Double?, grinder: String, setting: String, temp: Double?) -> Unit) {
+fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, now: () -> Long = SystemClock::elapsedRealtime, onSave: (acid: String?, seconds: Double?, grinder: String, setting: String, temp: Double?) -> Unit) {
     val n = r.pours.size; val end = n + 2
     val st = rememberPagerState { end + 1 }; val go = rememberCoroutineScope(); val type = MaterialTheme.typography; val c = pour
     val last = remember(r.name) { records.filter { it.setting != null }.sortedByDescending { it.date }.let { l -> l.find { it.name == r.name } } }
     var acid by rememberSaveable { mutableStateOf<String?>(null) }; var time by rememberSaveable { mutableStateOf("") }; var temp by rememberSaveable { mutableStateOf((last?.tempC ?: tempOf(r.temp))?.n().orEmpty()) }
     var grinder by rememberSaveable { mutableStateOf(last?.grinder.orEmpty()) }; var setting by rememberSaveable { mutableStateOf(last?.setting.orEmpty()) }; var bad by rememberSaveable { mutableStateOf("") }
     fun to(i: Int) { go.launch { st.animateScrollToPage(i) } }
+    // 타이머: 안 눌러도 됨. since = 켠 시각(0이면 멈춤), kept = 멈출 때까지 잰 초. 화면을 돌리거나 접어도 이어짐
+    val tm = remember(r) { BookTimer(r) }; val ctx = LocalContext.current
+    var used by rememberSaveable { mutableStateOf(false) }; var since by rememberSaveable { mutableLongStateOf(0L) }; var kept by rememberSaveable { mutableDoubleStateOf(0.0) }; var sec by rememberSaveable { mutableDoubleStateOf(0.0) }
+    fun read() = kept + if (since > 0) (now() - since) / 1000.0 else 0.0
+    fun stop() { if (since > 0) { kept = read(); sec = kept; since = 0 } }
+    LaunchedEffect(since > 0) {
+        while (since > 0) {
+            val t = read(); val from = sec; val at = st.targetPage; sec = t
+            when (tm.buzz(at, from, t)) { 2 -> ctx.buzz(0, 120, 60, 120); 1 -> ctx.buzz(0, 40) }
+            tm.turn(at, from, t)?.let { to(it) }
+            delay(100)
+        }
+    }
+    LaunchedEffect(st.settledPage) { if (st.settledPage == end && since > 0) { stop(); if (kept >= 10) time = clock(kept) } }
     BackHandler { if (st.currentPage > 0) to(st.currentPage - 1) else onClose() }
     Column(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = EDGE)) {
         StageHead(r.name, "책처럼 보기", onClose)
@@ -173,7 +202,7 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, onSave: (a
                         lab(p.at?.let(::clock) ?: "물이 거의 빠지면"); Text(p.title(i - 1), color = c.txt, style = head)
                         Text(p.goal, color = c.txt, style = type.displayLarge.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
                         Text("까지 · ${plus(r, i - 1)}", color = c.t2, style = type.titleMedium.copy(fontFeatureSettings = TNUM))
-                        if (p.tip.isNotEmpty()) Text(p.tip, color = c.t2, style = body)
+                        p.tip.replace(FLOW_HINT, "").let { if (it.isNotEmpty()) Text(it, color = c.t2, style = body) }
                         Text(p.after.ifEmpty { if (nx == null) "다 부으면 물이 빠지길 기다려요." else nx.at?.let { "다 부으면 ${clock(it)}까지 기다려요." } ?: "물이 거의 빠지면 다음 푸어예요." }, color = c.sub, style = type.bodyMedium)
                     }
                     i == n + 1 -> {
@@ -195,7 +224,13 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, onSave: (a
             }
         }
         val i = st.currentPage
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+        val low = LocalConfiguration.current.run { screenHeightDp < 480 && screenWidthDp >= 560 }
+        @Composable fun Timer(m: Modifier) = BookTimerBar(sec, tm.say(i, sec, used, since > 0), used, since > 0, m, { used = false; since = 0; kept = 0.0; sec = 0.0 }) {
+            if (since > 0) stop() else { since = now(); if (!used) { used = true; if (i == 0) to(1) } }
+        }
+        if (!low && i < end) Timer(Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            if (low && i < end) Timer(Modifier.weight(3.4f))   // 눕힌 폰: 버튼 옆에
             LineButton(if (i == end) "닫기" else "이전", { if (i == end || i == 0) onClose() else to(i - 1) }, Modifier.weight(1f))
             MainButton(if (i < n + 1) "다음" else if (i == n + 1) "다 내렸어요" else "기록 남기기", {
                 if (i < end) to(i + 1) else {
@@ -207,3 +242,20 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, onSave: (a
         }
     }
 }
+
+/** 책 보기 타이머 칸 (웹 #bkTm) */
+@Composable
+private fun BookTimerBar(sec: Double, say: Pair<String, Tone>, used: Boolean, running: Boolean, modifier: Modifier, onReset: () -> Unit, onTap: () -> Unit) = Capped {
+    val c = pour; val type = MaterialTheme.typography
+    Row(modifier.clip(RoundedCornerShape(16.dp)).background(c.card).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(clock(sec), Modifier.testTag("bookTimer"), color = c.txt, style = type.headlineLarge.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+            Text(say.first, color = when (say.second) { Tone.GO -> c.acc; Tone.GOOD -> c.green; Tone.LATE -> c.amber; else -> c.t2 }, style = type.bodyMedium.copy(fontFeatureSettings = TNUM))
+        }
+        if (used && !running) LineButton("처음부터", onReset)
+        LineButton(if (!used) "시작" else if (running) "정지" else "이어서", onTap, color = c.acc)
+    }
+}
+
+/** 진동. 쉬고 울리는 길이(ms)를 번갈아 */
+private fun Context.buzz(vararg ms: Long) = runCatching { getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(ms, -1)) }
