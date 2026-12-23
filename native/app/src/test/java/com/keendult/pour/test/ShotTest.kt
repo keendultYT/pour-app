@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,6 +59,14 @@ class ShotTest {
 
     @Composable private fun scale(ui: ScaleUi = run, s: ScaleState = on, h: Hinge? = null) =
         Shell(0, {}) { ScaleScreen(ui, s, { ui.seconds }, ScaleActions(), h) }
+
+    /** 닫기 옆 물음표가 제목을 덮지 않고 눌림 */
+    @Test fun cupPanelHelp() {
+        var asked = false; val near = listOf(com.keendult.pour.test.scale.Found("1", "BOOKOO_SC 1234", -50, false))
+        rule.setContent { PourTheme(false) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.ScalePanel(true, com.keendult.pour.test.scale.ScaleState(searching = true, found = near), emptyMap(), {}, { _, _ -> }, {}, {}, {}, forCup = true, cup = com.keendult.pour.test.ui.CupActs(help = { asked = true })) } } }
+        rule.mainClock.autoAdvance = false; rule.mainClock.advanceTimeBy(2000)
+        rule.onRoot().captureRoboImage("build/shots/d_cup_help.png"); rule.onNodeWithContentDescription("안내 보기").performClick(); org.junit.Assert.assertTrue(asked)
+    }
 
     @Test fun phone() = shot("phone", "w412dp-h892dp-port") { scale() }
     @Test fun phoneSmallLight() = shot("phone_small_light", "w360dp-h640dp-port", dark = false) { scale(ScaleUi(), ScaleState()) }

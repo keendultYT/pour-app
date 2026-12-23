@@ -63,7 +63,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 
-class CuppingActs(val scale: () -> Unit = {}, val start: () -> Unit = {}, val bean: (Int) -> Unit = {})
+class CuppingActs(val scale: () -> Unit = {}, val start: () -> Unit = {}, val help: () -> Unit = {}, val bean: (Int) -> Unit = {})
 
 private fun f2(v: Double) = "%.2f".format(Locale.US, v)
 private fun mm(sec: Int) = "%d:%02d".format(sec / 60, sec % 60)
@@ -109,7 +109,9 @@ private fun Resume(vm: CuppingViewModel, c: Cupping) = Column(Modifier.fillMaxSi
 @Composable
 private fun Setup(vm: CuppingViewModel, c: Cupping, scale: ScaleState, acts: CuppingActs) {
     val what = @Composable {
-        Text("무엇을 비교할까요?", color = pour.txt, style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text("무엇을 비교할까요?", Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleLarge); HelpButton("커핑 안내 보기", acts.help)
+        }
         Text("샘플을 눌러 원두와 분쇄도를 정해요. 그냥 시작해도 돼요.", Modifier.padding(top = 3.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
         Label("샘플")
         c.samples.forEachIndexed { i, x -> Row2("${CUP_L[i]}", x.name.ifEmpty { "원두 고르기" }, x.grind.ifEmpty { "분쇄도 안 적음" }, x.name.isEmpty()) { vm.show(CupSheet("smp", i), it) } }

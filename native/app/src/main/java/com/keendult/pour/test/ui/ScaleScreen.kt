@@ -445,10 +445,9 @@ fun ScalePanel(
     open: Boolean, s: ScaleState, known: Map<String, String>, onDismiss: () -> Unit,
     onPick: (String, String) -> Unit, onDisconnect: () -> Unit, onForget: (String) -> Unit, onDemo: () -> Unit,
     forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {},
-) = BottomPanel(open, onDismiss) {
-    Row(Modifier.fillMaxWidth().padding(end = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+) = BottomPanel(open, onDismiss, help = if (forCup) cup.help else null) {
+    Row(Modifier.fillMaxWidth().padding(end = if (forCup) 88.dp else 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(if (forCup) "컵 저울 고르기" else if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
-        if (forCup) { Spacer(Modifier.weight(1f)); Box(Modifier.offset(y = (-10).dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = cup.help), Alignment.Center) { Glyph(Ico.help, "두 대로 재는 안내 보기", 24.dp, pour.t2) } }
         if (s.searching && s.link == Link.OFF) CircularProgressIndicator(Modifier.size(18.dp), pour.acc, 2.dp)
     }
     if (s.link == Link.ON && !forCup) {

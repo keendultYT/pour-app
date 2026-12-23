@@ -37,7 +37,17 @@ class CupAppTest {
     private fun see(s: String) = assertTrue("$s 없음", rule.onAllNodes(hasText(s, substring = true), true).fetchSemanticsNodes().isNotEmpty())
     private fun dial() = rule.onAllNodes(hasTestTag("dial")).fetchSemanticsNodes().last().boundsInWindow.let { listOf(it.left, it.top, it.right, it.bottom) }
     private fun snap(n: String) = rule.onRoot().captureRoboImage("build/shots/cup_$n.png")
-    private fun begin() { rule.mainClock.autoAdvance = false; pass(1.0); until("ready") { cv.now != null && app.shelf.ready.value }; kotlinx.coroutines.runBlocking { app.backup.edit { it.remove("cuppings"); it.remove("gone") } }; cv.discard(); cv.set { it.copy(pro = true, water = 150).cups(1).spread(autoGap(it.samples.size, 1)) }; pass(1.0) }
+    /** 첫 커핑에만 안내가 먼저, 물음표로 다시 */
+    @Test fun guideFirst() {
+        begin(); cv.getApplication<PourApp>().getSharedPreferences("ui", 0).edit().remove("seen_CUP").commit(); val sh = ViewModelProvider(rule.activity)[ShelfViewModel::class.java]
+        menu("커핑"); tap("마른 향부터 시작"); pass(1.0); assertEquals(Guide.CUP, sh.guide); assertFalse(cv.open)
+        listOf(listOf(1.0, 1.4, 2.4), listOf(1.0, 1.4), listOf(1.1, 1.5, 2.6), listOf(1.1, 1.5, 1.4), listOf(1.0, 1.2, 2.2), listOf(1.0, 1.4, 1.6), listOf(1.6, 2.6)).forEachIndexed { i, l ->
+            rule.onNode(androidx.compose.ui.test.hasContentDescription("${i + 1}번째 장면", substring = true)).performClick(); l.forEachIndexed { k, t -> pass(t); rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].captureRoboImage("build/shots/g_cup${i + 1}${"abc"[k]}.png") } }
+        tap("커핑 시작하기"); assertTrue(cv.open); assertNull(sh.guide); cv.discard(); pass(1.0)
+        tap("마른 향부터 시작"); assertNull(sh.guide); assertTrue(cv.open); cv.discard(); pass(1.0)
+        pass(6.0); snap("help"); rule.onNodeWithContentDescription("커핑 안내 보기").performClick(); pass(1.0); assertEquals(Guide.CUP, sh.guide); tap("닫기"); assertNull(sh.guide)
+    }
+    private fun begin() { cv.getApplication<PourApp>().getSharedPreferences("ui", 0).edit().putBoolean("seen_CUP", true).commit(); rule.mainClock.autoAdvance = false; pass(1.0); until("ready") { cv.now != null && app.shelf.ready.value }; kotlinx.coroutines.runBlocking { app.backup.edit { it.remove("cuppings"); it.remove("gone") } }; cv.discard(); cv.set { it.copy(pro = true, water = 150).cups(1).spread(autoGap(it.samples.size, 1)) }; pass(1.0) }
 
     @Test fun wholeCuppingWithScale() {
         begin(); val base = dial()

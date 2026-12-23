@@ -56,6 +56,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -149,6 +153,12 @@ internal class Art(val d: DrawScope, private val tm: TextMeasurer, private val s
     fun tap(p: Float, t: Float, x: Float, y: Float) { dot(x, y, 13f, PLATE, at(p, t - .09f, t - .02f) * (1 - at(p, t + .09f, t + .15f)) * .42f); val u = (p - t) / .12f; if (u in 0f..1f) ring(x, y, mix(10f, 32f, u), c.acc, 4f, 1 - u) }
 }
 
+/** 안내 다시 보기. 그림 크기만큼만 자리를 차지해 줄의 끝 선에 맞고, 눌리는 곳은 48 */
+@Composable
+fun HelpButton(label: String, onClick: () -> Unit) = Box(Modifier.size(22.dp), Alignment.Center) {
+    Box(Modifier.requiredSize(48.dp).clip(CircleShape).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick), Alignment.Center) { Glyph(Ico.help, label, 22.dp, pour.sub) }
+}
+
 /** 안내 창과 설정의 '사용 안내' 목록 */
 @Composable
 fun GuidePanels(vm: com.keendult.pour.test.ShelfViewModel) {
@@ -160,8 +170,8 @@ fun GuidePanels(vm: com.keendult.pour.test.ShelfViewModel) {
     BottomPanel(vm.guide != null, vm::closeGuide) {
         val g = kept[0] ?: return@BottomPanel
         PanelTitle(g.title); Spacer(Modifier.height(18.dp))
-        key(g) { MovingGuide(when (g) { com.keendult.pour.test.Guide.DUAL -> DualStep.entries; com.keendult.pour.test.Guide.PORTION -> PortionStep.entries; com.keendult.pour.test.Guide.GRIND -> Scene.entries }) }
+        key(g) { MovingGuide(when (g) { com.keendult.pour.test.Guide.DUAL -> DualStep.entries; com.keendult.pour.test.Guide.PORTION -> PortionStep.entries; com.keendult.pour.test.Guide.CUP -> CupStep.entries; com.keendult.pour.test.Guide.GRIND -> Scene.entries }) }
         if (vm.guideNext == null) LineButton("닫기", vm::closeGuide, Modifier.fillMaxWidth().padding(top = 6.dp))
-        else MainButton(if (g == com.keendult.pour.test.Guide.DUAL) "컵 저울 고르기" else "소분 시작하기", vm::guideGo, Modifier.fillMaxWidth().padding(top = 6.dp))
+        else MainButton(when (g) { com.keendult.pour.test.Guide.DUAL -> "컵 저울 고르기"; com.keendult.pour.test.Guide.CUP -> "커핑 시작하기"; else -> "소분 시작하기" }, vm::guideGo, Modifier.fillMaxWidth().padding(top = 6.dp))
     }
 }

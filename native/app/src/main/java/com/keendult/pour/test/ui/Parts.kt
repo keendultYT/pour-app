@@ -50,7 +50,7 @@ fun TopBack(open: Boolean, onBack: () -> Unit) { if (open) BackHandler(onBack = 
 
 /** 아래에서 올라오는 창. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. 넓은 화면에서는 가운데에 뜸. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
 @Composable
-fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     TopBack(open) { (onBack ?: onDismiss)?.invoke() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val most = maxHeight - (maxHeight * .14f).coerceIn(40.dp, 124.dp); val spot = panelSpot(most)
@@ -72,6 +72,9 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
             ) {
                 Box {
                     Column(Modifier.scrolls().padding(20.dp), content = content)
+                    if (help != null) Surface(help, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 58.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.sub, border = BorderStroke(1.dp, pour.line)) {
+                        Box(contentAlignment = Alignment.Center) { Glyph(Ico.help, "안내 보기", 22.dp) }
+                    }
                     if (onDismiss != null) Surface(onDismiss, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
                         Box(contentAlignment = Alignment.Center) { Glyph(Ico.close, "창 닫기", 18.dp) }
                     }

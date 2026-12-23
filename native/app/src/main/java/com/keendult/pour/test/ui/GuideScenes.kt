@@ -15,14 +15,14 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** 듀얼 저울 · 소분 안내 그림 (시안 mock/guides). 자리는 380×292 */
-private class Tint(a: Art) {
+internal class Tint(a: Art) {
     val met = if (a.dark) Color(0xFF59636F) else Color(0xFF2A3038); val met2 = if (a.dark) Color(0xFF78838F) else Color(0xFF46505C)
     val glass = if (a.dark) Color(0xFF7F90A2) else Color(0xFF9FB0C0); val tray = if (a.dark) Color(0xFF98A3AF) else Color(0xFF8D97A3)
     val film = if (a.dark) Color(0xFF3A444E) else Color(0xFFF1F4F6); val desk = if (a.dark) Color(0xFF1B2127) else Color(0xFFC6C9CC)
 }
-private val COFFEE = Color(0xFF7A3D12); private val GRAIN = Color(0xFF3A2618); private val BEAN = Color(0xFF5A341A); private val ON = Color(0xFF34D399); private val OFF = Color(0xFF8D97A3); private val CUP = Color(0xFFF0B44A)
-private fun g1(v: Float) = "%.1f".format(java.util.Locale.US, v)
-private fun Path.at(vararg p: Float) { moveTo(p[0], p[1]); for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1]) }
+internal val COFFEE = Color(0xFF7A3D12); internal val GRAIN = Color(0xFF3A2618); private val BEAN = Color(0xFF5A341A); private val ON = Color(0xFF34D399); private val OFF = Color(0xFF8D97A3); private val CUP = Color(0xFFF0B44A)
+internal fun g1(v: Float) = "%.1f".format(java.util.Locale.US, v)
+internal fun Path.at(vararg p: Float) { moveTo(p[0], p[1]); for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1]) }
 
 // ---------- 저울 두 대: 옆에서 본 모습 ----------
 internal enum class DualStep(override val ms: Int, override val title: String, override val text: String) : Step {

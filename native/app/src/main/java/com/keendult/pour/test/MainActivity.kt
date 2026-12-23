@@ -216,7 +216,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val hot = cm.week?.takeIf { it.to > System.currentTimeMillis() }?.recipe?.let { n -> rc.book.all.find { it.name == n } }
     fun fromBook(r: com.keendult.pour.test.data.Recipe) { val off = scale.link == Link.OFF; cook(r); if (off && br.open) openScale() }
     LaunchedEffect(cv.buzz) { if (cv.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
-    val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else cv.start() }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
+    val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else if (scale.demo || cv.saved.isNotEmpty()) cv.start() else sh.learn(Guide.CUP, cv::start) }, { sh.showGuide(Guide.CUP) }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
 
     val info = currentWindowAdaptiveInfoV2()
     val hinge = hingeOf(info); val edge = remember { StageEdge() }
