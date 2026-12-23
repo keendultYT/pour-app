@@ -83,7 +83,7 @@ fun RecordLabelPanel(vm: ShelfViewModel, l: Sheet.RecordLabel, r: Record?, onSha
     if (l.tall && r.url != null) { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = l.copy(qr = it) }); Note("찍으면 누구나 이 기록을 볼 수 있어요.") }
     else if (l.tall && r.sharable) { Label("QR"); LineButton("이 기록을 공유하고 QR 넣기", { onShare(l, r) }, Modifier.fillMaxWidth()); Note("주소를 아는 사람만 볼 수 있고, 커뮤니티 목록에는 안 나와요.") }
     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); LineButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.35f)); MainButton("인쇄", { vm.sheet = Sheet.Print(l) }, Modifier.weight(1.35f))
+        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); LineButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.35f)); MainButton("인쇄", { vm.startPrint(l) }, Modifier.weight(1.35f))
     }
 }
 

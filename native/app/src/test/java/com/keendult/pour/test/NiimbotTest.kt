@@ -4,6 +4,9 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
@@ -148,7 +151,7 @@ class PrintScreenTest {
     private fun snap(n: String) { repeat(4) { Thread.sleep(80); pass(.2) }; rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/shots/pr_$n.png") }
     private fun tap(s: String) { val n = rule.onAllNodesWithText(s).onLast(); if (n.isDisplayed()) n.performClick() else n.performSemanticsAction(SemanticsActions.OnClick); pass(.6) }   // 밀어야 보이는 단추는 바로 누름
     private fun go(q: String? = null, font: Float = 1f, keep: Boolean = false) {
-        rule.mainClock.autoAdvance = false; Shadows.shadowOf(ApplicationProvider.getApplicationContext<PourApp>()).grantPermissions(*BLE_PERMS); app.getSharedPreferences("printer", 0).edit().clear().commit(); if (!keep) app.radio = radio
+        rule.mainClock.autoAdvance = false; Shadows.shadowOf(ApplicationProvider.getApplicationContext<PourApp>()).grantPermissions(*BLE_PERMS); app.getSharedPreferences("printer", 0).edit().clear().commit(); app.getSharedPreferences("ui", 0).edit().putBoolean("seen_PRINT", true).commit(); if (!keep) app.radio = radio
         if (q != null) { appFont(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate() }
         assertTrue(BLE_PERMS.all { rule.activity.checkSelfPermission(it) == 0 }); wait("load") { vm.shelf.ready.value }; vm.shelf.run { beans.value.forEach { removeBean(it.id) } }
         var b = Bean("p1", "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간", roaster = "프릳츠", left = 100.0, total = 200.0); repeat(3) { b = b.addPack(18.1, 18.0, "f") }
@@ -167,6 +170,15 @@ class PrintScreenTest {
         vm.sheet = null; pass(1.0); wait("behind") { vm.desk.at == Desk.At.DONE }; assertEquals(3, thin.printed)   // 창을 닫아도 끝까지
         val s = thin.seen.first { it.cmd == 0x13 }.data; assertEquals("01400060", hex(s))   // 줄 320 · 칸 96
         wait("drop") { vm.desk.printer == null }
+    }
+    /** 첫 인쇄에만 안내가 먼저, 고르기 창의 물음표로 다시 */
+    @Test fun guideFirst() {
+        go(); app.getSharedPreferences("ui", 0).edit().remove("seen_PRINT").commit(); tap("인쇄"); pass(1.0); assertEquals(Guide.PRINT, vm.guide); assertTrue(vm.sheet is Sheet.Label)
+        listOf(listOf(1.2, 1.2, 1.9), listOf(2.2), listOf(1.6, 1.8), listOf(2.4, 1.2), listOf(1.8, 1.3, 1.9), listOf(2.2, 1.0, 1.2)).forEachIndexed { i, l ->
+            rule.onNode(hasContentDescription("${i + 1}번째 장면", substring = true)).performClick(); l.forEachIndexed { k, t -> pass(t); rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/shots/g_print${i + 1}${"abc"[k]}.png") } }
+        tap("프린터 고르기"); assertNull(vm.guide); wait("near") { vm.desk.near.size == 2 }; snap("help")
+        rule.onNodeWithContentDescription("안내 보기").performClick(); pass(1.0); assertEquals(Guide.PRINT, vm.guide); tap("닫기"); assertNull(vm.guide); assertEquals(2, vm.desk.near.size)
+        tap("B21_Pro-H123"); wait("link") { vm.desk.printer != null }; assertTrue(rule.onAllNodesWithContentDescription("안내 보기").fetchSemanticsNodes().isEmpty())
     }
     @Test fun offAndNone() {
         app.radio = FakeRadio(emptyMap()); go(keep = true); tap("인쇄"); assertEquals(Desk.At.PICK, vm.desk.at); vm.desk.connect(Near("ZZ", "B1-X")); wait("fail") { !vm.desk.linking }; snap("fail"); assertTrue(vm.desk.trouble.contains("연결하지 못했어요"))

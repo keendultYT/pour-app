@@ -101,7 +101,7 @@ private val rnd = java.util.Random(7)
 /** 트레이 위에 쌓인 원두: 아래 줄부터 */
 private val HEAP = (0..3).flatMap { k -> val n = 11 - k * 2.6f; val m = ceil(n).toInt(); val w = 54f - k * 13; (0 until m).map { i -> Seed(-w + i * (w * 2 / max(1, m - 1)) + (rnd.nextFloat() - .5f) * 4, 1f - k * 7 + (rnd.nextFloat() - .5f) * 2, rnd.nextFloat() * 180, rnd.nextFloat()) } }
 /** QR처럼 보이는 무늬 (읽히지 않음) */
-private val CODE = Path().apply {
+internal val CODE = Path().apply {
     fun eye(x: Int, y: Int): Boolean? = if (x in 0..3 && y in 0..3) x % 3 == 0 || y % 3 == 0 else null
     for (y in 0..10) for (x in 0..10) if (eye(x, y) ?: eye(x - 7, y) ?: eye(x, y - 7) ?: rnd.nextBoolean()) addRect(Rect(Offset(x.toFloat(), y.toFloat()), Size(1.03f, 1.03f)))
 }

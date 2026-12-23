@@ -87,7 +87,7 @@ class RecordToolsTest {
     private fun work(f: suspend () -> Unit) { val j = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { f() }; until("work") { j.isCompleted }; runBlocking { j.await() } }
     private fun begin(size: String? = null, font: Float = 1f, all: List<Record>) {
         rule.mainClock.autoAdvance = false; org.robolectric.Shadows.shadowOf(ApplicationProvider.getApplicationContext<PourApp>()).grantPermissions(*BLE_PERMS); pass(.5); app.net = net; app.radio = FakeRadio(linkedMapOf(Near("AA:2", "D110-A77") to FakeNiimbot(2304, 96, version = 204)))
-        app.getSharedPreferences("printer", 0).edit().clear().commit()
+        app.getSharedPreferences("printer", 0).edit().clear().commit(); app.getSharedPreferences("ui", 0).edit().putBoolean("seen_PRINT", true).commit()
         until("idle") { !cm.busy }; val app = this.app; work { app.backup.edit { it.remove("cmKeys"); it.remove("flags") }; app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) }; all.forEach { app.records.add(it) } }
         if (size != null) { RuntimeEnvironment.setQualifiers("$size-xhdpi"); appFont(font); rule.activityRule.scenario.recreate(); pass(1.5) }
         until("load") { app.records.list.value.size == all.size }; pass(1.0); rule.onAllNodes(hasText("기록", substring = true) and hasClickAction()).onFirst().performClick(); pass(1.0)

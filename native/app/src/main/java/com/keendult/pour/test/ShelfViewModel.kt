@@ -110,7 +110,7 @@ class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
 }
 
 /** 움직이는 사용 안내 */
-enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 재기", "부은 물과 커피를 따로 재요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 얼려요"), CUP("커핑", "가루 담기부터 결과까지"), GRIND("입자 분석", "가루 크기를 재요") }
+enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 재기", "부은 물과 커피를 따로 재요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 얼려요"), PRINT("라벨 프린터", "님봇을 연결해 라벨을 뽑아요"), CUP("커핑", "가루 담기부터 결과까지"), GRIND("입자 분석", "가루 크기를 재요") }
 
 sealed interface Sheet {
     data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet
@@ -246,6 +246,8 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     fun guideGo() { val f = guideNext; guide = null; f?.invoke() }
     /** 처음 한 번만 안내를 먼저 보여 줌 */
     fun learn(g: Guide, then: () -> Unit) { if (prefs.getBoolean("seen_${g.name}", false)) then() else showGuide(g, then) }
+    /** 라벨 창의 '인쇄'. 연결해 본 프린터가 없으면 안내부터 */
+    fun startPrint(l: Sheet.Tag) { val open = { sheet = Sheet.Print(l) }; if (desk.mine != null) open() else learn(Guide.PRINT, open) }
     /** 소분하기 버튼 */
     fun startPortion(id: String? = null) { if (shelf.beans.value.none { it.left > 0 } || !showSample(shelf.beans.value)) choosePortion(id) else learn(Guide.PORTION) { choosePortion(id) } }
 

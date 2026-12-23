@@ -320,6 +320,6 @@ fun LabelPanel(vm: ShelfViewModel, l: Sheet.Label, b: Bean) {
     }
     if (packs.size > 1) { Label("뽑을 라벨"); Chips(listOf(true to "모두 ${packs.size}장", false to "보이는 1장"), l.all, { set(l.copy(all = it)) }) }
     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); LineButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.35f)); MainButton("인쇄", { vm.sheet = Sheet.Print(l) }, Modifier.weight(1.35f))
+        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); LineButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.35f)); MainButton("인쇄", { vm.startPrint(l) }, Modifier.weight(1.35f))
     }
 }

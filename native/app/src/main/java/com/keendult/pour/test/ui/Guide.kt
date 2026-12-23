@@ -170,8 +170,8 @@ fun GuidePanels(vm: com.keendult.pour.test.ShelfViewModel) {
     BottomPanel(vm.guide != null, vm::closeGuide) {
         val g = kept[0] ?: return@BottomPanel
         PanelTitle(g.title); Spacer(Modifier.height(18.dp))
-        key(g) { MovingGuide(when (g) { com.keendult.pour.test.Guide.DUAL -> DualStep.entries; com.keendult.pour.test.Guide.PORTION -> PortionStep.entries; com.keendult.pour.test.Guide.CUP -> CupStep.entries; com.keendult.pour.test.Guide.GRIND -> Scene.entries }) }
+        key(g) { MovingGuide(when (g) { com.keendult.pour.test.Guide.DUAL -> DualStep.entries; com.keendult.pour.test.Guide.PORTION -> PortionStep.entries; com.keendult.pour.test.Guide.CUP -> CupStep.entries; com.keendult.pour.test.Guide.PRINT -> PrintStep.entries; com.keendult.pour.test.Guide.GRIND -> Scene.entries }) }
         if (vm.guideNext == null) LineButton("닫기", vm::closeGuide, Modifier.fillMaxWidth().padding(top = 6.dp))
-        else MainButton(when (g) { com.keendult.pour.test.Guide.DUAL -> "컵 저울 고르기"; com.keendult.pour.test.Guide.CUP -> "커핑 시작하기"; else -> "소분 시작하기" }, vm::guideGo, Modifier.fillMaxWidth().padding(top = 6.dp))
+        else MainButton(when (g) { com.keendult.pour.test.Guide.DUAL -> "컵 저울 고르기"; com.keendult.pour.test.Guide.CUP -> "커핑 시작하기"; com.keendult.pour.test.Guide.PRINT -> "프린터 고르기"; else -> "소분 시작하기" }, vm::guideGo, Modifier.fillMaxWidth().padding(top = 6.dp))
     }
 }

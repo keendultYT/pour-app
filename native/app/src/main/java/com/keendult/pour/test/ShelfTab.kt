@@ -121,7 +121,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     val form = s is Sheet.BeanForm || s is Sheet.WaterForm
     // 인쇄 창에서 뒤로 = '돌아가기'와 같음. 뽑는 중이거나 다 뽑았으면 닫기
     val back = { val x = vm.sheet; vm.sheet = if (x is Sheet.Print && vm.desk.at != com.keendult.pour.test.label.Desk.At.RUN && vm.desk.at != com.keendult.pour.test.label.Desk.At.DONE) x.label else null }
-    BottomPanel(s != null, { vm.sheet = null }, outside = !form, onBack = back) {
+    BottomPanel(s != null, { vm.sheet = null }, outside = !form, onBack = back, help = if (kept[0] is Sheet.Print && vm.desk.at == com.keendult.pour.test.label.Desk.At.PICK) ({ vm.showGuide(Guide.PRINT) }) else null) {
         when (val x = kept[0] as? Sheet) {
             is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
             is Sheet.Label -> vm.labelBean(x.bean)?.let { LabelPanel(vm, x, it) }
