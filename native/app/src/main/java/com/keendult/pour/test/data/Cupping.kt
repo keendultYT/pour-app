@@ -66,8 +66,13 @@ data class Cupping(
     fun add(x: Sample): Cupping = if (samples.size >= CUP_L.length) this else copy(samples = samples + x).let { n -> if (auto) n.spread(autoGap(n.samples.size, cups)) else n.copy(off = off + min(CUP_LANE, off.size * (off.getOrElse(1) { 30 } - off[0]))) }
     fun drop(i: Int): Cupping = if (samples.size < 2) this else copy(samples = samples.filterIndexed { j, _ -> j != i }).let { n -> if (auto) n.spread(autoGap(n.samples.size, cups)) else n.copy(off = off.filterIndexed { j, _ -> j != i }.let { o -> o.map { it - o.min() } }) }
 
-    /** 좋았던 순서 */
-    fun rank(): List<Int> = samples.indices.sortedByDescending { i -> if (pro) samples[i].total(cups) else 3.0 - CUP_LIKES.indexOfFirst { it.first == samples[i].like }.let { if (it < 0) 3 else it } }
+    /** 점수나 평가를 하나라도 적었는지. 안 적은 샘플은 체크 칸 기본값(30점)만 있어서 점수도 순위도 보이지 않음 */
+    fun rated(i: Int) = samples[i].let { if (pro) it.scores.isNotEmpty() else CUP_LIKES.any { (k, _) -> k == it.like } }
+    private fun worth(i: Int) = if (!rated(i)) -1e9 else if (pro) samples[i].total(cups) else 3.0 - CUP_LIKES.indexOfFirst { it.first == samples[i].like }
+    /** 좋았던 순서. 안 적은 샘플은 맨 뒤 */
+    fun rank(): List<Int> = samples.indices.sortedByDescending(::worth)
+    /** 몇 위인지. 같으면 같은 순위, 안 적었으면 null */
+    fun place(i: Int): Int? = if (!rated(i)) null else 1 + samples.indices.count { worth(it) > worth(i) }
     /** 원두가 모두 같으면 그라인더로 부름 */
     val byGrinder get() = samples.size > 1 && samples.all { it.name == samples[0].name } && samples.any { it.grind != samples[0].grind }
     fun short(i: Int) = samples[i].let { if (byGrinder) it.grind.ifEmpty { "분쇄도 안 적음" } else it.label(i) }

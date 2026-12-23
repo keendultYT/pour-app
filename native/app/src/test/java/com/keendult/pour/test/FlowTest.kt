@@ -83,4 +83,37 @@ class FlowTest {
         val l = run(10.0, 16.0, 1, onlyChange = true, w = ::pour)
         assertEquals(0.0, l.last().v, .05); assertTrue(l.first { it.t > 11 && it.v <= .5 }.t < 12.2)
     }
+
+    private fun scale(hz: Double, sec: Double, seed: Int, w: (Double) -> Double): List<com.keendult.pour.test.scale.Sample> { val r = Random(seed)
+        return List((sec * hz).toInt()) { i -> val t = i / hz + r.nextDouble(-.03, .03); com.keendult.pour.test.scale.Sample(t.coerceAtLeast(0.0), round((w(t) + r.nextDouble(-.07, .07)) * 10) / 10) } }
+
+    /** 결과 그래프: 고르게 부으면 선도 고르고(톱니 없음), 붓기 시작한 때와 높이는 그대로 */
+    @Test fun graphIsSmooth() {
+        fun old(s: List<com.keendult.pour.test.scale.Sample>) = s.mapIndexed { i, p -> var j = i; while (j > 0 && p.t - s[j].t < 1) j--; val d = p.t - s[j].t; if (d > 0) ((p.w - s[j].w) / d).coerceIn(0.0, 30.0) else 0.0 }
+        for (hz in listOf(5.0, 10.0)) {
+            fun wobble(f: (List<com.keendult.pour.test.scale.Sample>) -> List<Double>) = List(20) { n -> val s = scale(hz, 16.0, n, ::pour); val v = f(s); s.indices.filter { s[it].t in 5.0..9.0 }.zipWithNext().map { (a, b) -> abs(v[b] - v[a]) }.average() }.average()
+            val new = wobble { com.keendult.pour.test.scale.flows(it) }; val was = wobble(::old)
+            println("GRAPH $hz Hz: wobble %.3f was %.3f".format(new, was)); assertTrue("$new $was", new < was * .5)
+            val s = scale(hz, 16.0, 1, ::pour); val v = com.keendult.pour.test.scale.flows(s)
+            val up = s[v.indexOfFirst { it > 2.5 }].t; val down = s[v.indexOfLast { it > 2.5 }].t
+            println("GRAPH up %.2f down %.2f".format(up, down)); assertEquals(3.0, up, .35); assertEquals(11.0, down, .35)
+            s.indices.filter { s[it].t in 5.0..9.0 }.forEach { assertEquals(5.0, v[it], .4) }
+        }
+    }
+
+    /** 짧고 센 푸어의 꼭대기가 너무 눌리지 않고, 못 잰 구간 너머로 번지지 않음 */
+    @Test fun graphPeakAndGap() {
+        val s = scale(5.0, 12.0, 4) { 10 * (it - 4).coerceIn(0.0, 3.0) }; val v = com.keendult.pour.test.scale.flows(s); println("GRAPH peak %.1f".format(v.max())); assertTrue(v.max() in 9.0..11.0)
+        val a = List(20) { com.keendult.pour.test.scale.Sample(it * .2, 10.0) } + List(20) { com.keendult.pour.test.scale.Sample(4.2 + it * .2, 60.0) }
+        val g = com.keendult.pour.test.scale.flows(a, listOf(com.keendult.pour.test.scale.Gap(3.8, 4.2))); assertEquals(0.0, g.max(), 1e-6)
+        assertEquals(emptyList<Double>(), com.keendult.pour.test.scale.flows(emptyList())); assertEquals(listOf(0.0), com.keendult.pour.test.scale.flows(a.take(1)))
+    }
+
+    /** 저울 신호(초당 5번)와 적는 때(0.2초마다)가 어긋난 실제 기록 모양 */
+    @Test fun graphFromMeter() {
+        val l = List(12) { n -> val r = Random(n); val m = Meter(); var t = 1.0; var next = 1.0; var got = 0.0; var at = 0.0; m.tick(t, 0.0, true, at); m.start(t)
+            while (t < 17) { if (t >= next) { got = round((pour(t - 1) + r.nextDouble(-.07, .07)) * 10) / 10; at = t; next += .2 + r.nextDouble(-.02, .02) }; m.tick(t, got, true, at); t += .0333 }
+            val s = m.samples.toList(); val v = com.keendult.pour.test.scale.flows(s); val q = s.indices.filter { s[it].t in 5.2..8.8 }.map { v[it] }; q.max() - q.min() }.average()
+        println("GRAPH meter ripple %.2f".format(l)); assertTrue("$l", l < .7)
+    }
 }

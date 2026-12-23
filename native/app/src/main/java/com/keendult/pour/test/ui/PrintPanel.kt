@@ -56,7 +56,7 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Tag) {
     var no by remember { mutableStateOf("") }   // 권한이나 블루투스가 꺼져 있는 까닭
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (it.resultCode == Activity.RESULT_OK || d.radioOn) { no = ""; d.open() } else no = "블루투스를 켜야 프린터를 찾을 수 있어요" }
-    fun begin() { if (d.radioOn) { no = ""; d.open() } else turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+    fun begin() { if (d.radioOn) { no = ""; d.open() } else try { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) } catch (_: android.content.ActivityNotFoundException) { no = "폰 설정에서 블루투스를 켜 주세요" } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { if (allowed()) begin() else no = "프린터를 찾으려면 근처 기기 권한이 필요해요. 폰 설정에서 켤 수 있어요" }
     fun enter() { if (allowed()) begin() else ask.launch(BLE_PERMS) }
     LaunchedEffect(Unit) { enter() }

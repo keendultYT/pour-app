@@ -53,4 +53,11 @@ class CuppingTest {
         assertTrue(m.filling); assertEquals(150.0, m.value, 1.0); assertEquals(150.0, m.take()!!, 4.0)
         m.again(); assertFalse(m.filling); assertNull(m.take())
     }
+    /** 점수를 안 적은 샘플은 30점이 아니라 '없음': 순위가 없고 맨 뒤 */
+    @Test fun unscored() {
+        val none = Cupping("c", 0, off = listOf(0, 0), samples = listOf(Sample(), Sample())); assertEquals(listOf(null, null), listOf(none.place(0), none.place(1)))
+        val c = Cupping("c", 0, off = listOf(0, 0, 0, 0), samples = listOf(Sample(), Sample().step("fa", true), Sample().step("fa", true).step("flavor", true), Sample().step("acid", true)))
+        assertEquals(listOf(2, 1, 3, 0), c.rank()); assertEquals(listOf(null, 2, 1, 2), (0..3).map(c::place))
+        val l = Cupping("c", 0, pro = false, off = listOf(0, 0, 0), samples = listOf("", "good", "good").map { Sample(like = it) }); assertEquals(listOf(null, 1, 1), (0..2).map(l::place))
+    }
 }

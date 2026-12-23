@@ -24,8 +24,8 @@ android {
         manifestPlaceholders["appName"] = if (play) "Pour" else "POUR베타테스트"
         minSdk = 29
         targetSdk = 36
-        versionCode = 42
-        versionName = "0.42"
+        versionCode = 43
+        versionName = "0.43"
     }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {
@@ -38,8 +38,10 @@ android {
     }
     buildTypes {
         release {
-            // 코드 줄이기(R8)는 실제 폰에서 확인할 수 있을 때 켬
-            isMinifyEnabled = false
+            // 안 쓰는 코드·그림 빼기(R8). 이름은 바꾸지 않아서 의견에 붙는 꺼짐 기록을 그대로 읽을 수 있음
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }

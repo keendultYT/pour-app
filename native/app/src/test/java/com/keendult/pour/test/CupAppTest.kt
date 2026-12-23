@@ -86,6 +86,15 @@ class CupAppTest {
         assertTrue(kotlinx.coroutines.runBlocking { app.backup.export(1L) }.contains("\"gone\":{\"c\":[\"c")); app.scale.disconnect(); pass(.5)
     }
 
+    /** 점수를 안 적으면 30.00이나 1등이 아니라 '없음'으로 */
+    @Test fun unscoredResult() {
+        begin(); menu("커핑"); cv.set { if (it.samples.size < 2) it.add(com.keendult.pour.test.data.Sample()) else it }; cv.start(); pass(.5); cv.pour(); pass(5.0); cv.peek(CupStage.TASTE); pass(.5); see("아직 적은 점수가 없어요"); cv.result(); pass(1.0)
+        see("점수를 적으면 순위가 나와요"); assertTrue(rule.onAllNodes(hasText("30.00", substring = true), true).fetchSemanticsNodes().isEmpty()); snap("u_none")
+        cv.set { it.edit(1) { x -> x.step("fa", true).step("flavor", true) } }; pass(.5); see("안 적은 칸은 0점으로"); see("45.00"); snap("u_one")
+        cv.set { it.edit(1) { x -> x.copy(scores = emptyMap()) } }; pass(.5); tap("기록 저장"); until("saved") { cv.saved.size == 1 }; pass(1.0); see("점수 안 적음"); assertTrue(rule.onAllNodes(hasText("1등", substring = true), true).fetchSemanticsNodes().isEmpty()); snap("u_history")
+        cv.delete(cv.saved[0].id); until("gone") { cv.saved.isEmpty() }
+    }
+
     /** 저울 없이, 간단히, 버튼으로 */
     @Test fun withoutScale() {
         begin(); menu("커핑"); cv.set { it.copy(pro = false).cups(3) }; pass(.5); tap("마른 향부터 시작"); see("물 붓기 시작"); assertFalse(rule.onAllNodesWithText("가루").fetchSemanticsNodes().isNotEmpty()); snap("n_dry")

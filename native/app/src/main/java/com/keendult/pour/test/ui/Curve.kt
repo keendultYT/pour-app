@@ -57,7 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, /** 짚은 시각과, 끌 때 부를 것 */ at: Double? = null, /** 지난 추출: 회색 점선 */ gaps: List<com.keendult.pour.test.scale.Gap> = emptyList(), past: Boolean = false, onAt: ((Double) -> Unit)? = null) {
     val c = pour.let { if (past) it.copy(water = it.sub, flow = it.sub.copy(alpha = .6f)) else it }
     val s = remember(samples) { smooth(samples) }
-    val f = remember(samples) { flows(s) }
+    val f = remember(samples, gaps) { flows(s, gaps) }
     val last = s.lastOrNull()?.t ?: 0.0
     val plan = remember(recipe?.pours) { recipe?.let(::planOf).orEmpty() }
     // 고인 물 = 부은 물 - 커피액 - 가루가 머금은 물

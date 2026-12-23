@@ -41,13 +41,26 @@ fun monotone(s: List<Sample>): List<Sample> {
     return s.map { m = max(m, it.w); it.copy(w = m) }
 }
 
-/** 1초 창 유량(g/s) */
-fun flows(s: List<Sample>): List<Double> = s.mapIndexed { i, p ->
-    var j = i
-    while (j > 0 && p.t - s[j].t < 1) j--
-    val dt = p.t - s[j].t
-    if (dt > 0) ((p.w - s[j].w) / dt).coerceIn(0.0, 30.0) else 0.0
+/**
+ * 그래프에 그릴 유량(g/s): 점마다 앞뒤 1.8초의 기울기를, 가까울수록 크게 쳐서 구함.
+ * 저울은 0.1g씩 띄엄띄엄 알려 줘서 두 점만 빼면 톱니가 됨. 저울 신호와 적는 때가 어긋나 생기는 물결도 이 폭에서 가라앉음. [gaps](못 잰 구간) 너머의 점은 안 봄
+ */
+fun flows(s: List<Sample>, gaps: List<Gap> = emptyList()): List<Double> {
+    val part = IntArray(s.size); for (i in 1 until s.size) part[i] = part[i - 1] + if (gaps.any { q -> val m = (q.from + q.to) / 2; s[i - 1].t <= m && m < s[i].t }) 1 else 0
+    var lo = 0
+    return s.mapIndexed { i, p ->
+        while (p.t - s[lo].t >= SEE) lo++
+        var n = 0.0; var st = 0.0; var sw = 0.0; var tt = 0.0; var tw = 0.0
+        var j = lo
+        while (j < s.size && s[j].t - p.t < SEE) {
+            if (part[j] == part[i]) { val x = s[j].t - p.t; val y = s[j].w - p.w; val k = (1 - (x / SEE) * (x / SEE)).let { it * it }; n += k; st += k * x; sw += k * y; tt += k * x * x; tw += k * x * y }
+            j++
+        }
+        val d = n * tt - st * st
+        if (d > 1e-9) ((n * tw - st * sw) / d).coerceIn(0.0, 30.0) else 0.0
+    }
 }
+private const val SEE = 1.8
 
 /**
  * 지금 유량(g/s). 저울이 보낸 신호마다 한 점씩 넣고 최근 구간의 기울기를 구함.

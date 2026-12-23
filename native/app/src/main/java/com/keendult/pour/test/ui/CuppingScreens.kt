@@ -170,10 +170,10 @@ private fun CupHistory(l: List<Cupping>, on: String? = null, edge: Dp = EDGE, on
                 Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Text(c.short(top), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (c.samples.size > 1) "샘플 ${c.samples.size}개 가운데 1등" else "샘플 1개", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+                        Text(if (!c.rated(top)) "샘플 ${c.samples.size}개 · ${if (c.pro) "점수" else "평가"} 안 적음" else if (c.samples.size > 1) "샘플 ${c.samples.size}개 가운데 1등" else "샘플 1개", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
                         Text(day(c.date), color = pour.sub, style = MaterialTheme.typography.bodySmall)
                     }
-                    Text(if (c.pro) f2(c.samples[top].total(c.cups)) else like(c.samples[top].like) ?: "-", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
+                    Text(if (!c.rated(top)) "-" else if (c.pro) f2(c.samples[top].total(c.cups)) else like(c.samples[top].like) ?: "-", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM))
                 }
             }
         }
@@ -345,7 +345,7 @@ private fun Score(vm: CuppingViewModel, c: Cupping, i: Int, cool: Boolean, st: L
     SampleTabs(c, i, st.mapIndexed { j, s -> if (s < CupStage.TASTE) ceil((8 - c.min(j, vm.minutes(c))) * 60).toInt() else 0 }, vm::pick)
     if (!c.pro) LikeRow(vm, c, i) else { if (cool) { Checks(vm, c, i); ScoreRow(vm, c, i, "overall"); DefRow(vm, c, i) } else listOf("flavor", "after", "acid", "body", "balance").forEach { ScoreRow(vm, c, i, it) } }
     Line2("맛 노트") { NoteLink(vm, c, i, Modifier.widthIn(max = 220.dp), "적기") }
-    if (c.pro) Text("지금까지 ${f2(c.samples[i].total(c.cups))}점" + c.samples[i].left.let { if (it > 0) " · ${it}칸 남음" else "" }, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = pour.t2, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.End)
+    if (c.pro) Text(if (!c.rated(i)) "아직 적은 점수가 없어요" else "지금까지 ${f2(c.samples[i].total(c.cups))}점" + c.samples[i].left.let { if (it > 0) " · ${it}칸 남음" else "" }, Modifier.fillMaxWidth().padding(vertical = 8.dp), color = pour.t2, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.End)
 }
 @Composable
 private fun SampleTabs(c: Cupping, on: Int, wait: List<Int>, f: (Int) -> Unit) = Column {
@@ -401,26 +401,26 @@ fun CupResult(c: Cupping, /** null = 목록 옆 칸 */ onBack: (() -> Unit)?, on
     Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(one) {
             Text(if (c.pro) "SCA 방식 100점" else "좋았던 순서", Modifier.padding(vertical = 6.dp), color = pour.sub, style = small)
-            rank.forEachIndexed { j, i ->
-                val x = c.samples[i]
+            rank.forEach { i ->
+                val x = c.samples[i]; val no = c.place(i)
                 Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("${j + 1}", Modifier.widthIn(min = 20.dp), color = pour.sub, style = MaterialTheme.typography.titleMedium)
+                    Text(no?.toString() ?: "-", Modifier.widthIn(min = 20.dp), color = pour.sub, style = MaterialTheme.typography.titleMedium)
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Text(c.called(i, x.label(i)), color = pour.txt, style = MaterialTheme.typography.titleMedium)
                         listOf(x.grind, x.flavors.joinToString(" · ")).filter { it.isNotEmpty() }.let { if (it.isNotEmpty()) Text(it.joinToString("\n"), color = pour.t2, style = MaterialTheme.typography.bodyMedium) }
                         if (x.memo.isNotEmpty()) Text(x.memo, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
                     }
-                    Text(if (c.pro) f2(x.total(c.cups)) else like(x.like) ?: "-", color = if (j == 0 && (c.pro || x.like.isNotEmpty())) pour.acc else pour.txt, style = (if (c.pro) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium).copy(fontFeatureSettings = TNUM), fontWeight = FontWeight.SemiBold)
+                    Text(if (no == null) "-" else if (c.pro) f2(x.total(c.cups)) else like(x.like) ?: "-", color = if (no == 1) pour.acc else pour.txt, style = (if (c.pro) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium).copy(fontFeatureSettings = TNUM), fontWeight = FontWeight.SemiBold)
                 }
                 Rule()
             }
             if (c.pro) {
-                if (c.samples.any { it.left > 0 }) Note("안 적은 칸은 0점으로 더해져요.")
-                Label("항목별" + if (rank.size > 1) " (가장 높은 점수는 주황)" else "")
+                if (rank.none(c::rated)) Note("점수를 적으면 순위가 나와요.") else if (rank.any { c.rated(it) && c.samples[it].left > 0 }) Note("안 적은 칸은 0점으로 더해져요.")
+                Label("항목별" + if (rank.size > 1 && rank.any(c::rated)) " (가장 높은 점수는 주황)" else "")
                 Cells(listOf("") + rank.map { "${CUP_L[it]}" }, true)
                 CUP_SCORES.forEach { (k, n) -> val v = rank.map { c.samples[it].scores[k] }; val top = v.filterNotNull().maxOrNull(); Cells(listOf(n) + v.map { it?.let(::f2) ?: "-" }, hot = if (rank.size > 1) v.map { it != null && it == top } else emptyList()) }
-                CUP_CHECKS.forEach { (k, n) -> Cells(listOf(n) + rank.map { c.samples[it].checkScore(k, c.cups).g() }) }
-                Cells(listOf("결점") + rank.map { c.samples[it].def.let { d -> if (d > 0) "−$d" else "0" } })
+                CUP_CHECKS.forEach { (k, n) -> Cells(listOf(n) + rank.map { if (c.rated(it)) c.samples[it].checkScore(k, c.cups).g() else "-" }) }
+                Cells(listOf("결점") + rank.map { c.samples[it].def.let { d -> if (d > 0) "−$d" else if (c.rated(it)) "0" else "-" } })
             }
             if ((c.g + c.wa).any { r -> r.any { it != null } }) {
                 Label("저울로 잰 양"); Cells(listOf("", "가루(g)", "물(g)", "비율"), true)
@@ -457,7 +457,7 @@ fun CuppingPanels(vm: CuppingViewModel, records: List<Record>, acts: CuppingActs
     val L = CUP_L[i]
     val title = when (s.kind) { "smp" -> "샘플 $L"; "cup" -> "한 컵"; "gap" -> "붓는 간격"; "how" -> "적는 방식"; "acid" -> "산미 세기"; "body" -> "바디 세기"; "cell" -> "$L 잰 값"; else -> "점수표 전체" }
     var full by remember(s) { mutableIntStateOf(i) }; val fi = full.coerceIn(c.samples.indices)
-    PopPanel(vm.sheet != null, vm.from, title, if (s.kind == "full" && c.pro) f2(c.samples[fi].total(c.cups)) else "", vm::closeSheet, inset = true) {
+    PopPanel(vm.sheet != null, vm.from, title, if (s.kind == "full" && c.pro && c.rated(fi)) f2(c.samples[fi].total(c.cups)) else "", vm::closeSheet, inset = true) {
         Column(Modifier.weight(1f, fill = false).scrolls().padding(horizontal = 18.dp, vertical = 12.dp)) {
             when (s.kind) {
                 "smp" -> SamplePanel(vm, c, i, records, acts)

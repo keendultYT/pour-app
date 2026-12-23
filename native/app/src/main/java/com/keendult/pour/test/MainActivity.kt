@@ -223,7 +223,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (vm.scale.bluetoothOn) { if (picking) (if (forCup) cup else vm.scale).startPicking() } else vm.scale.say("블루투스를 켜야 저울을 찾을 수 있어요")
     }
-    fun search() { if (vm.scale.bluetoothOn) (if (forCup) cup else vm.scale).startPicking() else turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+    /** 드물게 켜기 창이 없는 기기가 있음 */
+    fun askBlue() = try { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) } catch (_: android.content.ActivityNotFoundException) { vm.scale.say("폰 설정에서 블루투스를 켜 주세요") }
+    fun search() { if (vm.scale.bluetoothOn) (if (forCup) cup else vm.scale).startPicking() else askBlue() }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         may = allowed(); refused = !may
         if (allowed() && !picking) vm.scale.wake() else if (allowed()) search() else if (picking) vm.scale.say("저울을 찾으려면 근처 기기 권한이 필요해요 · 폰 설정에서 켤 수 있어요")
@@ -387,7 +389,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 { if (allowed()) vm.scale.wake(); first = First.SCALE }, { val on = scale.link == Link.ON; greeted(); if (!on) vm.startWithBook(true); tab = 1; bookPart = 0 }, { bk.open = true }, { first = First.HELLO },
                 { prefs.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) },
                 { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))) },
-                { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }, { greeted(); tab = 0; part = 0 },
+                { askBlue() }, { greeted(); tab = 0; part = 0 },
             )
             when (first) { First.HELLO -> HelloScreen(hi); First.SCALE -> FirstScale(scale, vm.ui, vm::time, may, refused, blue, hi); else -> Box(Modifier.fillMaxSize().background(c.bg)) }
         }
