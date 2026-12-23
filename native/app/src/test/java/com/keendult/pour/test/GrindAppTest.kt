@@ -109,7 +109,7 @@ class GrindGuideStillTest {
     @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     @get:Rule val rule = androidx.compose.ui.test.junit4.createComposeRule(object : androidx.compose.ui.MotionDurationScale { override val scaleFactor = 0f })
     @Test fun still() {
-        rule.setContent { com.keendult.pour.test.ui.PourTheme { com.keendult.pour.test.ui.GrindGuide(com.keendult.pour.test.ui.Scene.entries) } }
+        rule.setContent { com.keendult.pour.test.ui.PourTheme { com.keendult.pour.test.ui.MovingGuide(com.keendult.pour.test.ui.Scene.entries) } }
         rule.mainClock.advanceTimeBy(20_000); rule.onNodeWithText("시트를 인쇄해요").assertExists(); rule.onNode(hasContentDescription("2번째 장면", substring = true)).performClick(); rule.waitForIdle(); rule.onNodeWithText("카드를 놓고 한 번 찍어요").assertExists(); rule.onRoot().captureRoboImage("build/shots/grind_guide_still.png")
     }
 }

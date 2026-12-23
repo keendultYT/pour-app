@@ -23,7 +23,7 @@ import com.keendult.pour.test.Looks
 
 /** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
 @Composable
-fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onBackup: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
     PanelTitle("설정")
     Head("글씨 크기", 6)
@@ -46,6 +46,8 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     Head("처음 여는 화면")
     Options(listOf(false to "저울", true to "레시피북"), bookFirst, onBookFirst)
     HorizontalDivider(Modifier.padding(top = 18.dp), color = pour.line)
+    LinkRow("사용 안내", "움직이는 그림으로 다시 보기", onGuides)
+    HorizontalDivider(color = pour.line)
     LinkRow("백업", "저장하기와 불러오기", onBackup)
     HorizontalDivider(color = pour.line)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -57,7 +59,7 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
 private fun Head(t: String, top: Int = 16) = Text(t, Modifier.padding(top = top.dp, bottom = 8.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall)
 
 @Composable
-private fun LinkRow(t: String, sub: String, f: () -> Unit) = Surface(f, color = pour.card, contentColor = pour.txt) {
+internal fun LinkRow(t: String, sub: String, f: () -> Unit) = Surface(f, color = pour.card, contentColor = pour.txt) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.titleSmall); Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         Glyph(Ico.next, null, tint = pour.sub)

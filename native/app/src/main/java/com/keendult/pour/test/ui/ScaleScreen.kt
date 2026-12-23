@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -436,7 +437,7 @@ fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Mo
 
 // ---------- 저울 고르기 ----------
 /** 컵 저울로 할 수 있는 것 */
-class CupActs(val add: () -> Unit = {}, val check: () -> Unit = {}, val off: () -> Unit = {})
+class CupActs(val add: () -> Unit = {}, val check: () -> Unit = {}, val off: () -> Unit = {}, /** 두 대로 재는 안내 다시 보기 */ val help: () -> Unit = {})
 
 /** [forCup] = 서버 밑에 둘 컵 저울을 고르는 중. [book] = 앱을 열면 레시피북부터 (켜 둔 사람에게만 보임) */
 @Composable
@@ -447,6 +448,7 @@ fun ScalePanel(
 ) = BottomPanel(open, onDismiss) {
     Row(Modifier.fillMaxWidth().padding(end = 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(if (forCup) "컵 저울 고르기" else if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
+        if (forCup) { Spacer(Modifier.weight(1f)); Box(Modifier.offset(y = (-10).dp).size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = cup.help), Alignment.Center) { Glyph(Ico.help, "두 대로 재는 안내 보기", 24.dp, pour.t2) } }
         if (s.searching && s.link == Link.OFF) CircularProgressIndicator(Modifier.size(18.dp), pour.acc, 2.dp)
     }
     if (s.link == Link.ON && !forCup) {

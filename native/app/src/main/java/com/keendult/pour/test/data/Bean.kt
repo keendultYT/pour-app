@@ -137,11 +137,19 @@ fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObjec
 }
 
 // ---------- 봉지 QR ----------
+/** 소분을 아직 안 해 본 사람이 라벨과 프린터를 시험해 볼 봉지. 저장하지 않으므로 백업·남은 양에 섞이지 않음 */
+const val SAMPLE = "sample"
+fun sampleBean(now: Long = System.currentTimeMillis()): Bean = Bean(SAMPLE, "콜롬비아 핑크 버번 (예시)", notes = "라즈베리, 베르가못, 꿀", process = "워시드", level = "light", roast = today0(now) - 21 * DAY.toLong(), total = 200.0)
+    .let { it.copy(packs = listOf(Pack(1, 18.0, 18.0, "f", now, it.age(now), 18.0))) }
+/** 봉지를 하나라도 기록했으면(다 썼어도) 예시는 없음 */
+fun showSample(beans: List<Bean>) = beans.none { it.packs.isNotEmpty() }
+
 fun packQr(b: Bean, x: Pack) = "POUR1:${b.id}:${x.no}:${x.g.n()}"
 sealed interface QrHit { data class Ok(val bean: Bean, val pack: Pack) : QrHit; data class No(val why: String) : QrHit }
 /** [used]: 이미 쓴 봉지도 돌려줌 (소분 탭에서 찾아볼 때) */
 fun findPack(text: String, beans: List<Bean>, used: Boolean): QrHit {
     val m = Regex("^POUR1:([^:]+):(\\d+):").find(text) ?: return QrHit.No("Pour 봉지 QR이 아니에요")
+    if (m.groupValues[1] == SAMPLE) return QrHit.No("예시 라벨이에요 · QR이 잘 읽혀요")
     val b = beans.find { it.id == m.groupValues[1] } ?: return QrHit.No("이 폰에 없는 원두예요 · 다른 기기에서 담았다면 백업을 먼저 불러와 주세요")
     val no = m.groupValues[2].toIntOrNull() ?: return QrHit.No("Pour 봉지 QR이 아니에요")
     val x = b.packs.find { it.no == no } ?: return QrHit.No("${no}번 봉지는 기록이 지워졌어요")

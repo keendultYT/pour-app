@@ -23,6 +23,9 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.SAMPLE
+import com.keendult.pour.test.data.sampleBean
+import com.keendult.pour.test.data.showSample
 import com.keendult.pour.test.data.LabelPrinter
 import com.keendult.pour.test.data.LabelSpec
 import com.keendult.pour.test.data.Mix
@@ -105,6 +108,9 @@ class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
     fun addPart(id: String) { parts = parts + (id to 0.0); setPart(parts.lastIndex, 20.0) }
     fun dropPart(i: Int) { parts = parts.filterIndexed { j, _ -> j != i }; if (parts.isNotEmpty()) setPart(0, 100 - parts.drop(1).sumOf { it.second }) }
 }
+
+/** 움직이는 사용 안내 */
+enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 재기", "부은 물과 커피를 따로 재요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 얼려요"), GRIND("입자 분석", "가루 크기를 재요") }
 
 sealed interface Sheet {
     data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet
@@ -229,12 +235,30 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     }
     override fun onCleared() { desk.close(); if (engine != null) { pour.portioning = false; pour.scale.demoAs(f = null) } }
 
+    // ---------- 사용 안내 ----------
+    var guide by mutableStateOf<Guide?>(null); private set
+    /** 설정의 '사용 안내' 목록 */
+    var guides by mutableStateOf(false)
+    /** 안내 아래 버튼을 누르면 할 일. null이면 보고 닫기만 */
+    var guideNext by mutableStateOf<(() -> Unit)?>(null); private set
+    fun showGuide(g: Guide, next: (() -> Unit)? = null) { guideNext = next; guide = g; prefs.edit { putBoolean("seen_${g.name}", true) } }
+    fun closeGuide() { guide = null }
+    fun guideGo() { val f = guideNext; guide = null; f?.invoke() }
+    /** 처음 한 번만 안내를 먼저 보여 줌 */
+    fun learn(g: Guide, then: () -> Unit) { if (prefs.getBoolean("seen_${g.name}", false)) then() else showGuide(g, then) }
+    /** 소분하기 버튼 */
+    fun startPortion(id: String? = null) { if (shelf.beans.value.none { it.left > 0 } || !showSample(shelf.beans.value)) choosePortion(id) else learn(Guide.PORTION) { choosePortion(id) } }
+
+    /** 예시 봉지까지 찾음: 라벨에만 */
+    private val sample by lazy { sampleBean() }
+    fun labelBean(id: String) = if (id == SAMPLE) sample else shelf.bean(id)
+
     fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 봉지를 뺐어요" else "${no}번 봉지를 되살렸어요") }
     fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }
 
     // ---------- 라벨 ----------
     fun labels(id: String, nos: List<Int>) {
-        val b = shelf.bean(id) ?: return; val x = b.packs.find { it.no == nos.firstOrNull() } ?: return
+        val b = labelBean(id) ?: return; val x = b.packs.find { it.no == nos.firstOrNull() } ?: return
         sheet = Sheet.Label(id, nos, tall = x.k != "f", record = bestFor(id).firstOrNull()?.id)
     }
     /** 이 원두로 내린 기록, 평가 좋은 것부터 */
@@ -243,7 +267,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     /** 님봇 인쇄 */
     val desk by lazy { com.keendult.pour.test.label.Desk(pour.radio, pour.getSharedPreferences("printer", Context.MODE_PRIVATE), viewModelScope, ::say) }
     /** 뽑거나 저장할 봉지 */
-    fun packs(l: Sheet.Label) = shelf.bean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty().let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
+    fun packs(l: Sheet.Label) = labelBean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty().let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
     /** 뽑을 라벨들 (LabelSpec 또는 RecordSpec). [h] = 작은 라벨의 높이, 보통이면 0 */
     fun specs(l: Sheet.Tag, h: Int = 0): List<Any> = when (l) {
         is Sheet.Label -> packs(l).mapNotNull { spec(l, it)?.copy(slim = h) }
@@ -257,7 +281,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun spec(l: Sheet.Label, x: Pack): LabelSpec? {
-        val b = shelf.bean(l.bean) ?: return null
+        val b = labelBean(l.bean) ?: return null
         val g = if (l.real) x.g else x.t
         return LabelSpec(b, x, if (l.real) "%.1f".format(java.util.Locale.US, g) else g.n(), l.tall, l.qr, if (l.tall) pour.records.list.value.find { it.id == l.record } else null, message)
     }

@@ -37,6 +37,8 @@ import com.keendult.pour.test.data.packQr
 import com.keendult.pour.test.data.parseTitle
 import com.keendult.pour.test.data.toJson
 import com.keendult.pour.test.data.today0
+import com.keendult.pour.test.data.SAMPLE
+import com.keendult.pour.test.data.sampleBean
 import com.keendult.pour.test.data.waterFrom
 import com.keendult.pour.test.scale.Portioner
 import com.keendult.pour.test.scale.ScaleLink
@@ -187,6 +189,38 @@ class ShelfScreenTest {
     }
     @Test fun labelPanel() {
         go(part = 1); snap("packs"); vm().labels("b2", listOf(1, 2, 3)); repeat(8) { Thread.sleep(150); pass(.2) }; snap("label"); vm().labels("b2", listOf(4)); pass(.5); Thread.sleep(500); snap("label_gift")
+    }
+
+    /** 예시 봉지: 라벨까지 되고, 저장되지 않고, 첫 소분을 기록하면 사라짐 */
+    @Test fun sample() {
+        go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) } }; pass(1.0); rule.onNodeWithText("예시 봉지").assertExists(); snap("sample")
+        rule.onNodeWithText("라벨 프린트").performScrollTo().performClick(); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_label")
+        val l = vm().sheet as Sheet.Label; assertEquals(SAMPLE, l.bean); assertEquals(1, vm().specs(l).size); assertEquals(1, vm().specs(l, 12).size); vm().sheet = null; pass(1.0)
+        assertTrue(vm().shelf.beans.value.isEmpty())
+        val x = sampleBean().packs[0]; assertTrue((findPack(packQr(sampleBean(), x), emptyList(), true) as QrHit.No).why.startsWith("예시 라벨"))
+        vm().shelf.put(beans()[0]); pass(1.0); rule.onNodeWithText("예시 봉지").assertExists()
+        vm().portionNoScale(Sheet.Setup("b1", "f", 18.0, 1)); vm().sheet = null; pass(1.0); assertEquals(0, rule.onAllNodesWithText("예시 봉지").fetchSemanticsNodes().size)
+        vm().packUse("b1", 1, true); pass(1.0); assertEquals(0, rule.onAllNodesWithText("예시 봉지").fetchSemanticsNodes().size)      // 다 써도 다시 안 나옴
+        vm().shelf.removeBean("b1")
+    }
+
+    /** 첫 소분하기에만 안내가 먼저, 물음표와 설정에서 다시 */
+    @Test fun guides() {
+        // 화면이 아니라 앱의 저장소를 비움: 여러 테스트를 이어 돌리면 둘이 다른 것일 수 있음
+        val mine = vm().getApplication<android.app.Application>().getSharedPreferences("ui", 0)
+        mine.edit().clear().commit()
+        go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) }; put(beans()[0]) }; pass(1.0)
+        fun hit(s: String) = rule.onAllNodesWithText(s).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick).also { pass(1.0) }
+        fun scenes(name: String, at: List<List<Double>>) = at.forEachIndexed { i, l -> rule.onNode(androidx.compose.ui.test.hasContentDescription("${i + 1}번째 장면", substring = true)).performClick(); l.forEachIndexed { k, t -> pass(t); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/g_$name${i + 1}${"abc"[k]}.png") } }
+        hit("소분하기"); assertEquals(Guide.PORTION, vm().guide); rule.onNodeWithText("얼마씩 나눌지 정해요").assertExists()
+        scenes("portion", listOf(listOf(1.5, 1.5), listOf(1.0, 1.8), listOf(1.5, 2.6), listOf(1.6, 2.4), listOf(1.2, 2.6), listOf(1.0, 2.0)))
+        hit("소분 시작하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
+        hit("소분하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("소분 안내 보기")).performClick(); pass(1.0); assertEquals(Guide.PORTION, vm().guide); hit("닫기"); assertEquals(null, vm().guide)
+        vm().guides = true; pass(1.0); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/g_list.png")
+        hit("저울 두 대로 재기"); assertEquals(Guide.DUAL, vm().guide)
+        scenes("dual", listOf(listOf(1.4, 1.6), listOf(1.4, 2.4), listOf(1.6, 1.8), listOf(1.8, 1.2), listOf(2.0, 2.4), listOf(1.6, 1.8)))
+        hit("닫기"); vm().shelf.removeBean("b1")
     }
 
     /** 원두 등록 → 체험 저울로 3봉 소분 → 라벨 → 추출 저장에 얼린 봉지 고르기 → 기록 지우면 봉지가 돌아옴 */

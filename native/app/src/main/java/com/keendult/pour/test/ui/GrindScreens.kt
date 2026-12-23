@@ -130,7 +130,7 @@ private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxS
     val by = vm.method; val first = by == Method.SHEET && vm.print == null; var whole by rememberSaveable { mutableStateOf(false) }
     val look = @Composable {
             vm.fail?.let { Alert(it.title, it.how); Spacer(Modifier.height(12.dp)) }
-            if (by == Method.SHEET) { val l = if (first || whole) Scene.entries else Scene.again; key(l.size) { GrindGuide(l) } }
+            if (by == Method.SHEET) { val l = if (first || whole) Scene.entries else Scene.again; key(l.size) { MovingGuide(l) } }
             else {
                 Text("가루를 얇게 펴고 찍어요", color = pour.txt, style = MaterialTheme.typography.titleLarge)
                 Text("코스터 원 전체가 화면에 꽉 차게, 위에서 똑바로.", Modifier.padding(top = 3.dp, bottom = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
@@ -154,7 +154,7 @@ private fun Measure(vm: GrindViewModel, acts: GrindActs) = Box(Modifier.fillMaxS
 }
 
 private val SPECK = java.util.Random(3).let { r -> List(170) { val a = r.nextDouble() * 6.283; val d = Math.sqrt(r.nextDouble()); Triple((d * Math.cos(a)).toFloat(), (d * Math.sin(a)).toFloat(), .009f + r.nextFloat() * .014f) } }
-private val PAPER = Color(0xFFFBFAF7); private val GROUND = Color(0xFF3A2618); private val INK = Color(0xFF15120E)
+private val GROUND = Color(0xFF3A2618)
 @Composable
 private fun CoasterPicture() = Canvas(Modifier.size(190.dp).semantics { contentDescription = "코스터 모양" }) {
     val r = size.width / 2; drawCircle(Color(0xFFF1ECE2)); drawCircle(INK, r * .84f, style = Stroke(r * .04f)); SPECK.forEach { (x, y, d) -> drawCircle(GROUND, d * r * .8f, Offset(r + x * r * .74f, r + y * r * .74f)) }

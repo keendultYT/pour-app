@@ -232,7 +232,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (ice > 0) LineButton("냉동 봉지", { vm.goTo = com.keendult.pour.test.PackKey(b.id, "f") }, Modifier.weight(1f))
                 if (gift > 0) LineButton("선물 봉지", { vm.goTo = com.keendult.pour.test.PackKey(b.id, "g") }, Modifier.weight(1f))
-                if (b.left > 0) LineButton("소분하기", { vm.choosePortion(b.id) }, Modifier.weight(1f))
+                if (b.left > 0) LineButton("소분하기", { vm.startPortion(b.id) }, Modifier.weight(1f))
                 else if (ice + gift == 0) Text("남은 원두가 없어요", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
             }
         }

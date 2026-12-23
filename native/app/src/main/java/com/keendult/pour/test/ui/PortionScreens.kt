@@ -90,15 +90,23 @@ fun PackList(vm: ShelfViewModel, beans: List<Bean>, selected: PackKey?, onOpen: 
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("go") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MainButton("소분하기", { vm.choosePortion() }, Modifier.weight(1f), beans.any { it.left > 0 })
-                if (any) LineButton("소분 QR 촬영", { vm.scan(ctx, true) { b, x -> vm.goTo = PackKey(b.id, x.k, x.no) } }, Modifier.weight(1f))
+                MainButton("소분하기", { vm.startPortion() }, Modifier.weight(1f), beans.any { it.left > 0 })
+                if (any || com.keendult.pour.test.data.showSample(beans)) LineButton("소분 QR 촬영", { vm.scan(ctx, true) { b, x -> vm.goTo = PackKey(b.id, x.k, x.no) } }, Modifier.weight(1f))
             }
         }
         if (!any) item("empty") {
             Text(
-                "디개싱이 끝난 원두를 한 번 쓸 만큼 나눠 얼리거나 선물할 때 써요. 트레이에 담아 재고 봉지에 옮기면 봉지마다 무게가 기록돼요." + if (beans.none { it.left > 0 }) "\n\n먼저 원두를 등록해 주세요." else "",
+                whole("디개싱이 끝난 원두를 한 번 쓸 만큼 나눠 얼리거나 선물할 때 써요. 트레이에 담아 재고 봉지에 옮기면 봉지마다 무게가 기록돼요." + if (beans.none { it.left > 0 }) "\n\n먼저 원두를 등록해 주세요." else ""),
                 Modifier.fillMaxWidth().padding(20.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
             )
+        }
+        if (com.keendult.pour.test.data.showSample(beans)) item("sample") {
+            val b = vm.labelBean(com.keendult.pour.test.data.SAMPLE)!!; val x = b.packs[0]
+            Section("예시 봉지", "첫 소분을 기록하면 사라져요") {
+                Text(b.label, style = MaterialTheme.typography.bodyLarge); Text("${x.g.n()}g · ${md(x.at)} 얼림", color = pour.sub, style = MaterialTheme.typography.bodySmall)
+                Text(whole("라벨이 어떻게 나오는지 보고, 님봇 프린터로 한 장 뽑아 볼 수 있어요."), Modifier.padding(top = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+                LineButton("라벨 프린트", { vm.labels(b.id, listOf(x.no)) }, Modifier.fillMaxWidth().padding(top = 12.dp))
+            }
         }
         for (k in listOf("f", "g")) {
             val l = beans.filter { it.live(k).isNotEmpty() }; if (l.isEmpty()) continue
@@ -308,7 +316,7 @@ fun LabelPanel(vm: ShelfViewModel, l: Sheet.Label, b: Bean) {
     if (l.tall && !ice) Field("한마디", vm.message, { vm.labelMessage(it) }, Modifier.padding(top = 16.dp), max = 20)
     if (ice || (l.tall && rec?.url != null)) {
         Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { set(l.copy(qr = it)) })
-        Note(if (ice) "봉지마다 다른 번호예요. 추출을 저장할 때 원두 고르기에서 찍으면 이 봉지가 골라져요." else "찍으면 누구나 이 기록을 볼 수 있어요.")
+        Note(if (b.id == com.keendult.pour.test.data.SAMPLE) "예시라서 찍어도 봉지가 골라지지는 않아요. 소분 QR 촬영으로 잘 읽히는지만 볼 수 있어요." else if (ice) "봉지마다 다른 번호예요. 추출을 저장할 때 원두 고르기에서 찍으면 이 봉지가 골라져요." else "찍으면 누구나 이 기록을 볼 수 있어요.")
     }
     if (packs.size > 1) { Label("뽑을 라벨"); Chips(listOf(true to "모두 ${packs.size}장", false to "보이는 1장"), l.all, { set(l.copy(all = it)) }) }
     Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {

@@ -91,7 +91,10 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
         entryProvider = entryProvider {
             entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
-                    TopBar("원두/물", { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } })
+                    TopBar("원두/물", { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }, endPad = 4.dp) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        if (vm.part == 1) androidx.compose.material3.IconButton({ vm.showGuide(Guide.PORTION) }) { com.keendult.pour.test.ui.Glyph(com.keendult.pour.test.ui.Ico.help, "소분 안내 보기", tint = pour.t2) }
+                    }
                     if (ready) when (vm.part) {
                         0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
                         1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }
@@ -121,7 +124,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     BottomPanel(s != null, { vm.sheet = null }, outside = !form, onBack = back) {
         when (val x = kept[0] as? Sheet) {
             is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
-            is Sheet.Label -> beans.find { it.id == x.bean }?.let { LabelPanel(vm, x, it) }
+            is Sheet.Label -> vm.labelBean(x.bean)?.let { LabelPanel(vm, x, it) }
             is Sheet.RecordLabel -> com.keendult.pour.test.ui.RecordLabelPanel(vm, x, records.find { it.id == x.id }, onShare)
             is Sheet.Print -> com.keendult.pour.test.ui.PrintPanel(vm, x.label)
             is Sheet.BeanForm -> BeanFormPanel(vm, x.draft)
