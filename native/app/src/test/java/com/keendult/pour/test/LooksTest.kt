@@ -25,7 +25,7 @@ fun appFont(f: Float) = Looks.size(RuntimeEnvironment.getApplication(), f)
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w360dp-h740dp-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w360dp-h740dp-xhdpi")
 class LooksTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }

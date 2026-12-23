@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 
 /** 커핑 계산이 웹과 같은지, 잔마다 재기 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class CuppingTest {
     private val web = JSONObject(javaClass.getResource("/web-cupping.json")!!.readText())
 

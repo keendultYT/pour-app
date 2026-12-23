@@ -17,7 +17,7 @@ import kotlin.math.hypot
 /** 웹 입자 분석과 같은 사진을 넣고 같은 답이 나오는지. 사진은 그려서 만든 것 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class GrindTest {
     private fun res(n: String) = javaClass.getResourceAsStream("/grind/$n")!!.readBytes()
     private fun pic(b: ByteArray) = BitmapPic(BitmapFactory.decodeByteArray(b, 0, b.size))

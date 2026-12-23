@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 
 /** 준비 단계(가짜 무게)와, 웹 코드가 낸 답(web-brew.json)과의 비교 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class PrepTest {
     private val lib = Book.library(ApplicationProvider.getApplicationContext())
     private val lance = lib.first { it.name.startsWith("랜스 더블블룸") }

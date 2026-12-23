@@ -396,14 +396,14 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
     val swap = @Composable { m: Modifier ->
         Column(m) {
             Row { SubTabs(listOf(false to "단계 설명", true to "그래프"), graph) { graph = it } }
-            if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
+            if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
         }
     }
     val den = LocalDensity.current; val tall = LocalWindowInfo.current.containerSize.height / den.density
     StageFrame(
         head, bar, { Dial(ui, time, it) }, { Hint(ui, scale) },
         { t -> PourControls(ui, act, if (t) den.fontScale < 1.2f else den.fontScale < 1.2f || tall > 880); if (!t && line.isNotEmpty() && (den.fontScale < 1.4f || tall > 780)) Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        { m, t -> if (t) StepList(cards, at, m) else if (tall >= 700) Column(m, Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) } else swap(m) },
+        { m, t -> if (t) StepList(cards, at, m) else if (tall >= 700) Column(m, Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) } else swap(m) },
         hinge = hinge,
     ) {
         val w = maxWidth; val h = maxHeight; val pad = EDGE
@@ -426,7 +426,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                 head(); bar(); Stand {
             Spacer(Modifier.height(STAGE_GAP)); Dial(ui, time, Modifier.size(stageDial())); Spacer(Modifier.height(10.dp))
                 Hint(ui, scale); Spacer(Modifier.height(10.dp)); PourControls(ui, act, h > 700.dp && den.fontScale < 1.4f); Spacer(Modifier.height(4.dp))
-                if (h > 820.dp && w >= 600.dp) Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo) }
+                if (h > 820.dp && w >= 600.dp) Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) }
                 else swap(Modifier.fillMaxWidth().weight(1f))
                 if (line.isNotEmpty() && h > 620.dp) Text(line, Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } }

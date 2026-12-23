@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 /** 의견 보내기 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h915dp-port-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h915dp-port-xhdpi")
 class FeedbackTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val fb get() = androidx.lifecycle.ViewModelProvider(rule.activity)[FeedbackViewModel::class.java]

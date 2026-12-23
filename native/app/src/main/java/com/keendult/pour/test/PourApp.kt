@@ -6,7 +6,7 @@ import com.keendult.pour.test.data.Records
 import com.keendult.pour.test.data.Shelf
 import com.keendult.pour.test.scale.ScaleLink
 
-class PourApp : Application(), androidx.work.Configuration.Provider {
+open class PourApp : Application(), androidx.work.Configuration.Provider {
     /** 1위 알림(data/WinnerAlert)의 예약이 처음 쓰일 때 준비됨 */
     override val workManagerConfiguration get() = androidx.work.Configuration.Builder().build()
 
@@ -17,6 +17,14 @@ class PourApp : Application(), androidx.work.Configuration.Provider {
     /** 글꼴은 앱 전체의 설정에서도 굵기를 읽으므로 여기서도 폰의 글씨 굵게를 뺌 */
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(base.createConfigurationContext(Looks.plain()))
 
+    /** 내리던 것 적어 두기 · 내리는 동안의 알림 */
+    val running by lazy { com.keendult.pour.test.data.Running(filesDir) }
+    val guard by lazy { Guard(this) }
+    /** 처음 연 사람에게 첫 안내를 보여 줌. 화면 시험에서는 끔 */
+    open val greets get() = true
+
+    /** 내리다 만 것을 이어 갈지 묻는 중: 그동안 저울 화면이 새 추출을 시작하지 않게 */
+    var holding = false
     /** 소분 저울이 열려 있음 */
     var portioning = false
     /** 레시피북에서 내리는 중 */

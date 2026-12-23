@@ -3,6 +3,7 @@ package com.keendult.pour.test.scale
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.data.Step
 import com.keendult.pour.test.data.scoreOf
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
@@ -15,9 +16,12 @@ data class Finished(
     /** 레시피로 내렸을 때만: 푸어별 결과 · 더한 물 · 커피액(어림) · 잰 가루 */
     val recipe: Recipe? = null, val steps: List<Step> = emptyList(), val bypass: Double = 0.0, val cup: Double? = null, val grounds: Double? = null, /** 서버 무게를 알아 [cup]을 저울로 잰 것 */ val cupReal: Boolean = false,
     /** 컵 저울도 같이 쟀으면 */ val dual: Dual? = null, /** 따라 내린 기록과 비슷한 정도 */ val ghost: Ghost? = null, val follow: Int? = null,
+    /** 재지 못한 구간 · 앱이 꺼진 데까지만 저장한 것 */ val gaps: List<Gap> = emptyList(), val halted: Boolean = false,
 ) {
+    /** 빠진 데가 있어 점수를 매기지 않음 */
+    val broken get() = halted || gaps.isNotEmpty()
     val poured get() = water - (recipe?.beansIn ?: 0.0)
-    val score by lazy { recipe?.let { scoreOf(steps, samples, seconds, it.endMin, it.endMax) } }
+    val score by lazy { recipe?.takeIf { !broken }?.let { scoreOf(steps, samples, seconds, it.endMin, it.endMax) } }
 }
 
 fun median(v: List<Double>): Double {
@@ -115,6 +119,10 @@ class Meter {
     val samples = ArrayList<Sample>()
     /** 컵 저울(커피액) 곡선 */
     val cs = ArrayList<Sample>()
+    /** 앱이 멈춰 재지 못한 구간 */
+    val gaps = ArrayList<Gap>()
+    private var gapFrom: Double? = null
+    private var halted = false
     /** 따라 내릴 기록 */
     var ghost: Ghost? = null
     private val cmed = ArrayDeque<Sample>()
@@ -143,7 +151,9 @@ class Meter {
     /** 이번에 이어서 재기로 돌아갔으면 true */
     fun tick(now: Double, raw: Double, connected: Boolean, at: Double = now, cup: CupNow? = null): Boolean {
         mug = cup?.w
-        val dt = (now - lastTick).coerceIn(0.0, 0.5); lastTick = now
+        val dt = (now - lastTick).coerceIn(0.0, 0.5)
+        if (running && now - lastTick > LOST) { if (gapFrom == null) gapFrom = time(lastTick); med.clear(); cmed.clear(); rate.clear(); drop = null }
+        lastTick = now
         if (!connected) { med.clear(); rate.clear(); dose.clear(); weight = 0.0; wasConnected = false; return false }
         val w = raw - offset
         weight = w
@@ -160,6 +170,7 @@ class Meter {
         var resumed = false
         if (running) {
             val t = time(now)
+            gapFrom?.let { gaps.add(Gap(it, t)); gapFrom = null }
             if (t - lastSample >= 0.2) { samples.add(Sample(t, max(0.0, w))); if (cup != null) cs.add(Sample(t, max(0.0, cup.w))); lastSample = t }
             checkEnd(now, wm, cm)
         } else if (auto != null) resumed = checkUndo(now, wm, cm)
@@ -177,6 +188,7 @@ class Meter {
     /** 정지. 5초·10g이 넘으면 결과를 만듦 */
     fun stop(now: Double) {
         if (!running) return
+        gapFrom?.let { gaps.add(Gap(it, time(now))); gapFrom = null }
         acc = time(now); running = false
         if (acc > 5 && peak > 10) finish(acc, peak, "manual", mug?.let { max(0.0, it) })
     }
@@ -187,9 +199,22 @@ class Meter {
     }
 
     fun clear() {
+        gaps.clear(); gapFrom = null; halted = false
         running = false; acc = 0.0; samples.clear(); cs.clear(); cmed.clear(); cpk = 0.0; lastSample = -1.0; peak = 0.0
         drop = null; auto = null; finished = null; arm = weight
     }
+
+    // ---------- 앱이 꺼져도 이어 가게 ----------
+    fun keep(now: Double): JSONObject = JSONObject().put("t", time(now)).put("offset", offset).put("weight", weight).put("s", samples.pack()).put("cs", cs.pack()).put("peak", peak).put("cpk", cpk)
+        .opt("dose", autoDose).put("gaps", gaps.gapsJson()).opt("gapFrom", gapFrom).put("ghost", ghost?.id.orEmpty())
+    /** 적어 둔 데서 이어서 잼. [ago] = 꺼진 뒤 흐른 초 */
+    fun resume(o: JSONObject, now: Double, ago: Double) {
+        clear(); running = true; acc = o.n("t") ?: 0.0; t0 = now - ago; lastTick = t0; offset = o.n("offset") ?: 0.0; peak = o.n("peak") ?: 0.0; cpk = o.n("cpk") ?: 0.0; autoDose = o.n("dose")
+        weight = o.n("weight") ?: 0.0
+        samples += o.optString("s").unpack(); cs += o.optString("cs").unpack(); gaps += o.optJSONArray("gaps").gaps(); gapFrom = o.n("gapFrom"); lastSample = samples.lastOrNull()?.t ?: -1.0
+    }
+    /** 꺼졌을 때까지만으로 끝냄 */
+    fun halt(now: Double) { halted = true; mug = cs.lastOrNull()?.w; stop(now) }
 
     fun clearDose() { autoDose = null; seg.clear(); dose.clear() }
 
@@ -201,7 +226,7 @@ class Meter {
         val c = coffee?.takeIf { cs.size > 3 }?.let { Math.round(it * 10) / 10.0 }
         finished = Finished(
             t, w, s, autoDose, kind, cup = c, cupReal = c != null, dual = c?.let { Dual(monotone(smooth(cs.filter { q -> q.t < t - 0.05 })) + Sample(t, it)) },
-            ghost = ghost, follow = ghost?.let { followScore(s, t, it) },
+            ghost = ghost, follow = ghost?.takeIf { gaps.isEmpty() && !halted }?.let { followScore(s, t, it) }, gaps = gaps.filter { it.from < t }, halted = halted,
         )
     }
 

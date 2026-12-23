@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 abstract class DeviceWalk {
     private val folds = androidx.window.testing.layout.WindowLayoutInfoPublisherRule()
     val rule = createAndroidComposeRule<MainActivity>()

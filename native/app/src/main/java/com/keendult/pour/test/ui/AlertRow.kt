@@ -50,5 +50,13 @@ fun AlertRow(sub: String, onChanged: () -> Unit) {
     ) { Column(Modifier.weight(1f)) { Words2(sub) }; Knob(on) }
 }
 
+/** 내리는 동안 다른 앱을 볼 때의 알림. 끄고 켜는 것은 폰 설정에서 */
+@Composable
+fun BrewNoteRow() {
+    val ctx = LocalContext.current; var ok by remember { mutableStateOf(com.keendult.pour.test.Guard.allowed(ctx)) }
+    LifecycleResumeEffect(Unit) { ok = com.keendult.pour.test.Guard.allowed(ctx); onPauseOrDispose { } }
+    LinkRow("내리는 동안 알림", if (ok) "켜져 있어요 · 다른 앱을 봐도 시간과 무게가 보여요" else "꺼져 있어요 · 눌러서 폰 설정에서 켜기") { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }
+}
+
 @Composable
 private fun Words2(sub: String) = Column { Text("1위가 되면 알림 받기", color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }

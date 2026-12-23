@@ -5,6 +5,8 @@ import com.keendult.pour.test.data.Step
 import com.keendult.pour.test.data.clock
 import com.keendult.pour.test.data.g
 import com.keendult.pour.test.data.n
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -35,6 +37,11 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     val flowShown get() = if (active) rate.shown else 0.0
     val samples = ArrayList<Sample>()
     var finished: Finished? = null; private set
+    /** 앱이 멈춰 재지 못한 구간 */
+    val gaps = ArrayList<Gap>()
+    private var gapFrom: Double? = null
+    /** 앱이 꺼진 데까지만 저장하는 것 */
+    private var halted = false
     var grounds: Double? = grounds; private set
     /** 진동으로 알릴 때마다 하나씩 늘어남 */
     var buzz = 0; private set
@@ -100,7 +107,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     /** 다음 푸어까지 남은 초 (정한 시각이 있을 때만) */
     val left get() = if (phase == Phase.WAIT) p.getOrNull(pi + 1)?.at?.let { max(0.0, it - t) } else null
     private var t = 0.0
-    private var lastTick = -1.0
+    private var lastTick = Double.NaN   // 폰을 다시 켠 뒤 이어 가면 0보다 작을 수 있음
     private var lastSample = -1.0
     private var graceTo = 0.0
     private val recent = ArrayDeque<Sample>()
@@ -130,8 +137,12 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     /** 방금 끝낸 것을 이어 가게 되면 true */
     fun tick(now: Double, raw: Double, live: Boolean, at: Double = now, cup: CupNow? = null): Boolean {
         mug = cup.takeIf { phase != Phase.PREP }
-        val dt = if (lastTick < 0) 0.0 else (now - lastTick).coerceIn(0.0, 5.0); lastTick = now; this.now = now
+        val away = if (lastTick.isNaN()) 0.0 else max(0.0, now - lastTick); lastTick = now; this.now = now
         val clockOn = phase == Phase.POUR || phase == Phase.WAIT || phase == Phase.DRAW
+        // 앱이 멈췄거나 꺼졌다 돌아옴: 시계는 그만큼 가고, 그동안은 재지 못한 구간으로 남김
+        val lost = clockOn && !paused && away > LOST
+        val dt = if (lost) away else min(away, LOST)
+        if (lost) { if (gapFrom == null) gapFrom = t; recent.clear(); fast.clear(); rate.clear(); stable = 0.0; jump = null; dropT = null; dropHold = 0.0 }
         // 신호가 없는 동안은 무게로 하는 판단을 멈추고 타이머만. 돌아오면 1초 쉬었다가
         if (!live) graceTo = now + 1
         if (live) {
@@ -148,6 +159,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         val sus = recent.minOf { it.w }
         if (clockOn) {
             t += dt
+            gapFrom?.let { gaps.add(Gap(it, t)); gapFrom = null }
             if (t - lastSample >= .2) { samples.add(Sample(t, max(0.0, w))); mug?.let { cs.add(Sample(t, max(0.0, it.w))) }; lastSample = t }
             mug?.let(::watchCup)
         }
@@ -156,9 +168,9 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         when (phase) {
             Phase.PREP -> prep(now, w)
             Phase.READY -> ready(now, w)
-            Phase.POUR -> pour(dt, w, f)
+            Phase.POUR -> pour(if (lost) 0.0 else dt, w, f)
             Phase.WAIT -> wait(sus)
-            Phase.DRAW -> draw(dt, w, f, sus)
+            Phase.DRAW -> draw(if (lost) 0.0 else dt, w, f, sus)
             Phase.BYPASS -> return bypass(now, dt, w, f, sus)
             Phase.DONE -> undo?.let { u ->
                 if (now - u.at > 6) undo = null
@@ -196,7 +208,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         if (w > .8 && w < max(8.0, p[0].top) && !rate.settling && (armAt != null || abs(rate.slope) < 25)) {
             val a = armAt ?: now.also { armAt = it }
             if (now - a >= .3) {
-                samples.clear(); samples.add(Sample(0.0, 0.0)); lastSample = 0.0; peak = 0.0; log.clear(); clearCup()
+                samples.clear(); gaps.clear(); samples.add(Sample(0.0, 0.0)); lastSample = 0.0; peak = 0.0; log.clear(); clearCup()
                 begin(0); t = now - a; log[0].startT = 0.0; armAt = null
             }
         } else armAt = null
@@ -252,6 +264,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     }
 
     private fun finish(at: Double, kind: String, w: Double) {
+        gapFrom?.let { gaps.add(Gap(it, t)); gapFrom = null }
         val real = t; endT = at; this.kind = kind; extra = 0.0; buzz++; paused = false
         val poured = peak - recipe.beansIn; val on = w + tared
         val got = if (kind != "auto" || serverW == null || on <= serverW * .6) null else (on - serverW).takeIf { it > 0 && it <= poured + 3 }
@@ -281,7 +294,8 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
             if (byCup) Dual(
                 smooth(cs.filter { it.t < endT - .05 } + Sample(endT, cup!!)), ret, coffee?.first, hitT, openT?.takeIf { it < endT },
                 openT != null && openCup < 3 && openW >= (peak - r.beansIn) * .95 && r.bypass == null,
-            ) else null)
+            ) else null,
+            gaps = gaps.filter { it.from < endT }, halted = halted)
     }
 
     private fun resume(u: Drop, now: Double) {
@@ -343,7 +357,39 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         }
     }
 
+    // ---------- 앱이 꺼져도 이어 가게 ----------
+    /** 지금 상태 통째로. [from]으로 되살림 */
+    fun keep(): JSONObject = JSONObject().apply {
+        put("recipe", recipe.kept()); put("phase", phase.name); put("pi", pi); put("t", t); put("endT", endT); put("offset", offset); put("tared", tared); put("weight", weight); put("paused", paused)
+        opt("grounds", grounds); opt("serverW", serverW); put("absorb", absorb); coffee?.let { put("coffee", JSONArray().put(it.first).put(it.second)) }
+        put("s", samples.pack()); put("cs", cs.pack()); put("gaps", gaps.gapsJson()); opt("gapFrom", gapFrom)
+        put("startW", startW); put("waitFrom", waitFrom); put("drawFrom", drawFrom); put("peak", peak)
+        put("log", JSONArray().also { a -> log.forEach { l -> a.put(JSONObject().opt("a", l.startT).opt("b", l.endT).opt("w", l.endW).opt("c", l.crossT).put("cw", l.crossW)) } })
+        put("stood", JSONObject().also { o -> stood.forEach { (k, v) -> o.put("$k", v) } }); put("drained", JSONArray(drained.toList()))
+        opt("hitT", hitT); opt("openT", openT); put("openCup", openCup); put("openW", openW); put("byCup", byCup); opt("ret", ret)
+        put("kind", kind); opt("cup", cup); put("cupReal", cupReal); put("bypBase", bypBase); put("bypLast", bypLast)
+    }
+    /** 꺼졌을 때까지만으로 끝냄. 끝까지 내린 것이 아니라 점수는 없음 */
+    fun halt() { halted = true; paused = false; stop(); if (phase == Phase.BYPASS) done() }
+
     // ---------- 화면 글 ----------
+    /** 다른 앱을 볼 때 알림에 보일 할 일 */
+    fun brief(live: Boolean): String {
+        val nx = p.getOrNull(pi + 1)
+        return when {
+            paused -> "일시정지"
+            !live -> "저울 신호가 끊겼어요 · 시간은 계속 가요"
+            phase == Phase.POUR -> "${p[pi].goal}까지 부어요"
+            phase == Phase.WAIT && nx != null -> if (nx.at == null) "물이 거의 빠지면 ${nx.goal}까지 부어요" else (nx.at - t).let { if (it <= 10) "${max(1, ceil(it).toInt())}초 뒤 ${nx.goal}까지 부어요" else "다음 ${clock(nx.at)}에 ${nx.goal}까지" }
+            phase == Phase.BYPASS -> "서버에 뜨거운 물을 더 부어요"
+            recipe.end.isEmpty() -> "물이 빠지는 중"
+            else -> "${recipe.end}에 끝나면 좋아요"
+        }
+    }
+    /** 다 내릴 때까지를 1로 */
+    val far get() = (time() / (recipe.endMax ?: ((p.last().at ?: 120.0) + 60))).coerceIn(0.0, 1.0)
+    /** '2/3 푸어' */
+    val where get() = if (phase == Phase.DRAW) "드로다운" else if (phase == Phase.BYPASS) "물 더하기" else "${pi + 1}/${p.size} 푸어"
     /** 가수하는 동안은 드리퍼를 든 뒤의 뚝 떨어진 선을 안 보여 줌 */
     val shownSamples: List<Sample> get() = if (phase == Phase.BYPASS || phase == Phase.DONE) samples.filter { it.t < endT - .05 } else samples.toList()
     val shownWeight get() = if (phase == Phase.BYPASS) max(0.0, bypAdd) else weight
@@ -419,6 +465,23 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     }
 
     companion object {
+        /** 적어 둔 것을 되살림. [ago] = 꺼진 뒤 흐른 초. 못 읽으면 null */
+        fun from(o: JSONObject, now: Double, ago: Double): Brew? {
+            val r = keptRecipe(o.optJSONObject("recipe")) ?: return null
+            val at = Phase.entries.find { it.name == o.optString("phase") } ?: return null
+            val i = o.optInt("pi"); if (i !in r.pours.indices) return null
+            return Brew(r, o.n("offset") ?: 0.0, o.n("grounds"), o.n("serverW"), o.n("tared") ?: 0.0, o.n("absorb") ?: 2.0, o.optJSONArray("coffee")?.let { it.optDouble(0) to it.optDouble(1) }).apply {
+                phase = at; pi = i; t = o.n("t") ?: 0.0; endT = o.n("endT") ?: 0.0; weight = o.n("weight") ?: 0.0; paused = o.optBoolean("paused"); this.now = now; lastTick = now - ago
+                samples += o.optString("s").unpack(); cs += o.optString("cs").unpack(); gaps += o.optJSONArray("gaps").gaps(); gapFrom = o.n("gapFrom"); lastSample = samples.lastOrNull()?.t ?: -1.0
+                startW = o.n("startW") ?: 0.0; waitFrom = o.n("waitFrom") ?: 0.0; drawFrom = o.n("drawFrom") ?: 0.0; peak = o.n("peak") ?: 0.0
+                o.optJSONArray("log")?.let { a -> for (k in 0 until a.length()) a.getJSONObject(k).let { l -> log += Log(l.n("a"), l.n("b"), l.n("w"), l.n("c"), l.n("cw") ?: 0.0) } }
+                while (log.size <= i) log += Log()
+                o.optJSONObject("stood")?.let { s -> s.keys().forEach { k -> stood[k.toInt()] = s.optDouble(k) } }; o.optJSONArray("drained")?.let { a -> for (k in 0 until a.length()) drained += a.optString(k) }
+                hitT = o.n("hitT"); openT = o.n("openT"); openCup = o.n("openCup") ?: 0.0; openW = o.n("openW") ?: 0.0; byCup = o.optBoolean("byCup"); ret = o.n("ret")
+                kind = o.optString("kind"); cup = o.n("cup"); cupReal = o.optBoolean("cupReal"); bypBase = o.n("bypBase") ?: 0.0; bypLast = o.n("bypLast") ?: 0.0
+                cs.lastOrNull()?.let { mug = CupNow(it.w, 0.0); mugs.addLast(it) }
+            }
+        }
         /** 체험 저울: 레시피대로 붓는 사람 흉내. [x] = 붓기 준비가 끝난 뒤 초 */
         fun demo(r: Recipe, x: Double, lift: Double = 130.0): Double {
             var t = x - 3; if (t < 0) return 0.0

@@ -1,0 +1,14 @@
+package com.keendult.pour.test
+
+import androidx.lifecycle.ViewModelProvider
+
+/** 뷰모델 공장이 앞 시험의 앱을 쥐고 있지 않게: 시험마다 새 앱의 기록으로 시작 */
+private fun forget() = ViewModelProvider.AndroidViewModelFactory::class.java.declaredFields.filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == ViewModelProvider.AndroidViewModelFactory::class.java }.also { check(it.isNotEmpty()) }.forEach { it.isAccessible = true; it.set(null, null) }
+
+/** 시험은 진짜 서버에 묻지 않음 */
+private val NoNet = com.keendult.pour.test.data.Net { _, _, _ -> throw com.keendult.pour.test.data.NetError("시험") }
+
+/** 화면 시험용: 첫 안내 없이 바로 앱 화면으로 */
+class QuietApp : PourApp() { override val greets get() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }
+/** 처음 연 사람 */
+class NewApp : PourApp() { override fun onCreate() { forget(); super.onCreate(); net = NoNet } }

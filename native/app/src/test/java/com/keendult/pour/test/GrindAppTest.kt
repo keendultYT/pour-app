@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit
 /** 입자 분석: 처음 → 찍기 → 고르기 → 저장 → 합치기 → 비교 → 그라인더 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class GrindAppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private fun pass(sec: Double) = repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }

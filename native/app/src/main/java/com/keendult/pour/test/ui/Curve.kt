@@ -54,7 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 
 /** 무게(파랑)·유량(청록) 곡선. 축이 바뀔 때 뚝 끊기지 않고 부드럽게 늘어남 */
 @Composable
-fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, /** 짚은 시각과, 끌 때 부를 것 */ at: Double? = null, /** 지난 추출: 회색 점선 */ past: Boolean = false, onAt: ((Double) -> Unit)? = null) {
+fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = "타이머가 돌면 곡선이 그려져요", recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, /** 짚은 시각과, 끌 때 부를 것 */ at: Double? = null, /** 지난 추출: 회색 점선 */ gaps: List<com.keendult.pour.test.scale.Gap> = emptyList(), past: Boolean = false, onAt: ((Double) -> Unit)? = null) {
     val c = pour.let { if (past) it.copy(water = it.sub, flow = it.sub.copy(alpha = .6f)) else it }
     val s = remember(samples) { smooth(samples) }
     val f = remember(samples) { flows(s) }
@@ -107,7 +107,10 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
             val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
             if (plan.isNotEmpty()) plan.forEach { l -> drawPath(Path().apply { l.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }, c.sub.copy(alpha = .75f), style = Stroke(1.5.dp.toPx(), pathEffect = dash)) }
             else recipe?.pours?.forEach { drawLine(c.sub.copy(alpha = .5f), Offset(l, y(it.target)), Offset(l + pw, y(it.target)), 1.dp.toPx(), pathEffect = dash) }
-            fun path(l: List<Sample>) = Path().apply { l.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }
+            // 앱이 꺼져 재지 못한 구간은 이어 그리지 않고 점선으로
+            fun cut(l: List<Sample>, i: Int) = i > 0 && gaps.any { q -> val m = (q.from + q.to) / 2; l[i - 1].t <= m && m < l[i].t }
+            gaps.forEach { q -> drawRect(c.sub.copy(alpha = .13f), Offset(x(q.from), top), androidx.compose.ui.geometry.Size(x(q.to) - x(q.from), ph)) }
+            fun path(l: List<Sample>) = Path().apply { l.forEachIndexed { i, p -> if (i == 0 || cut(l, i)) moveTo(x(p.t), y(p.w)) else lineTo(x(p.t), y(p.w)) } }
             ghost?.let { drawPath(path(it.s), c.sub.copy(alpha = .8f), style = Stroke(2.dp.toPx(), pathEffect = dash)) }
             duo?.band?.let { (lo, hi) ->
                 if (hi > lo) drawRect(c.amber.copy(alpha = .15f), Offset(l, y(hi)), androidx.compose.ui.geometry.Size(pw, y(lo) - y(hi)))
@@ -115,16 +118,17 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
             }
             duo?.openT?.let { drawLine(c.amber, Offset(x(it), top), Offset(x(it), top + ph), 1.dp.toPx(), pathEffect = dash); drawText(tm.measure("열기", st), c.amber, Offset(x(it) + 3.dp.toPx(), top)) }
             if (s.size < 2) return@Canvas
+            for (i in 1 until s.size) if (cut(s, i)) drawLine(c.water, Offset(x(s[i - 1].t), y(s[i - 1].w)), Offset(x(s[i].t), y(s[i].w)), 2.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
             if (held != null) {
                 drawPath(Path().apply { moveTo(x(s[0].t), y(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), y(held[i])) }; lineTo(x(last), y(0.0)); close() }, c.txt.copy(alpha = .2f))
                 drawPath(path(s), c.water, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(path(duo!!.cs), c.amber, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 return@Canvas
             }
-            val area = Path().apply { moveTo(x(s[0].t), yf(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), yf(f[i])) }; lineTo(x(last), yf(0.0)); close() }
+            val area = Path().apply { moveTo(x(s[0].t), yf(0.0)); s.forEachIndexed { i, p -> if (cut(s, i)) { lineTo(x(s[i - 1].t), yf(0.0)); lineTo(x(p.t), yf(0.0)) } else lineTo(x(p.t), yf(f[i])) }; lineTo(x(last), yf(0.0)); close() }
             drawPath(area, c.flow.copy(alpha = .15f))
             fun line(col: Color, w: Float, v: (Int) -> Float) =
-                drawPath(Path().apply { s.forEachIndexed { i, p -> if (i == 0) moveTo(x(p.t), v(i)) else lineTo(x(p.t), v(i)) } }, col, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(Path().apply { s.forEachIndexed { i, p -> if (i == 0 || cut(s, i)) moveTo(x(p.t), v(i)) else lineTo(x(p.t), v(i)) } }, col, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             line(c.flow, 1.5.dp.toPx()) { yf(f[it]) }
             line(c.water, 2.4.dp.toPx()) { y(s[it].w) }
             if (at != null) { drawLine(c.txt, Offset(x(at), top), Offset(x(at), top + ph), 1.dp.toPx()); drawCircle(c.txt, 4.5.dp.toPx(), Offset(x(at), y(weightAt(s, at)))) }
@@ -133,13 +137,13 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
 }
 
 @Composable
-fun CurveCard(samples: List<Sample>, modifier: Modifier = Modifier, recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null) {
+fun CurveCard(samples: List<Sample>, modifier: Modifier = Modifier, recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, gaps: List<com.keendult.pour.test.scale.Gap> = emptyList()) {
     val c = pour
     Column(
         modifier.background(c.card, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Curve(samples, Modifier.fillMaxWidth().weight(1f), recipe = recipe, duo = duo, ghost = ghost)
+        Curve(samples, Modifier.fillMaxWidth().weight(1f), recipe = recipe, duo = duo, ghost = ghost, gaps = gaps)
         Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp)) { Key("무게", c.water); if (duo != null) { Key("고인 물", c.txt.copy(alpha = .35f)); Key("커피액", c.amber) } else Key("유량", c.flow); if (recipe != null) Key("목표", c.sub); if (ghost != null) Key("따라갈 기록", c.sub) }
     }
 }

@@ -22,6 +22,12 @@ import com.keendult.pour.test.scale.Finished
 import com.keendult.pour.test.scale.Guide
 import com.keendult.pour.test.scale.Phase
 import com.keendult.pour.test.scale.Meter
+import com.keendult.pour.test.scale.Gap
+import com.keendult.pour.test.scale.keptRecipe
+import com.keendult.pour.test.scale.kept
+import com.keendult.pour.test.data.g
+import com.keendult.pour.test.data.Kept
+import org.json.JSONObject
 import com.keendult.pour.test.scale.Sample
 import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.delay
@@ -46,6 +52,8 @@ data class ScaleUi(
     val dual: DualUi? = null,
     /** 따라 내리는 기록 */
     val ghost: Ghost? = null,
+    /** 앱이 멈춰 재지 못한 구간 (그래프에 점선) */
+    val gaps: List<Gap> = emptyList(),
 )
 
 /** 듀얼 곡선에 필요한 것. [hold] = 가루가 머금는 물, [beans] = 아래 저울 무게에 섞인 원두 */
@@ -154,7 +162,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val t = now()
         settle(); watchRoles(t)
         // 소분하는 동안은 원두 무게를 추출로 보지 않음
-        if (pour.portioning || pour.brewing) { away = true; return }
+        if (pour.portioning || pour.brewing || pour.holding) { away = true; return }
         if (away) { away = false; if (meter.idle) meter.reset() }
         // 신호가 끊긴 동안은 마지막 무게로 끝을 판단하지 않음 (타이머는 실제 시간이라 계속 감)
         val live = scale.live
@@ -163,12 +171,37 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             demo()
             if (b.tick(t, scale.raw, live, scale.rawAt, m)) { undo(); scale.say("이어서 재요") }
             if (b.finished != null && result == null) keep(b)
-            publish(t, live); return
+            publish(t, live)
+            guard(t, b.active) { Now(b.recipe.name, b.time(), b.shownWeight, b.brief(live), b.far) }
+            if (b.active) remember(t, Kept.SCALE, b.recipe.name, b.where) { b.keep() } else if (b.finished == null) pour.running.done()
+            return
         }
         demo()
         if (meter.tick(t, scale.raw, live, scale.rawAt, m)) scale.say("이어서 재요")
         publish(t, live)
+        guard(t, meter.running) { Now(meter.ghost?.name ?: "저울 추출", meter.time(t), meter.weight, if (live) "유량 ${meter.flowShown.g()}g/s" else "저울 신호가 끊겼어요 · 시간은 계속 가요") }
+        // 결과 창에서 저장하거나 버릴 때까지는 적어 둔 것을 남김
+        if (meter.running) remember(t, Kept.FREE, meter.ghost?.name ?: "저울 추출", "") { meter.keep(t) } else if (meter.idle) pour.running.done()
     }
+    /** 다른 앱을 보는 동안 알림. 체험 저울은 빼고 */
+    private fun guard(t: Double, on: Boolean, n: () -> Now) = pour.guard.show(t, if (on && scale.isConnected && !scale.state.value.demo) n() else if (on && pour.guard.now != null) n() else null)
+    private fun remember(t: Double, kind: String, name: String, where: String, run: () -> JSONObject) {
+        if (scale.state.value.demo) return
+        pour.running.tick(t) { JSONObject().put("kind", kind).put("name", name).put("where", where).put("run", run()).put("recipe", recipe?.kept() ?: JSONObject.NULL) }
+    }
+    /** 내리다 만 것을 저장할 때의 시각 */
+    private var stamp: Long? = null
+    /** 앱이 꺼지기 전에 내리던 것 이어 가기. [halt] = 이어 가지 않고 꺼진 데까지만 저장 */
+    fun resume(k: Kept, halt: Boolean) {
+        pour.holding = false; pour.running.take()
+        val t = now(); val ago = if (halt) 0.0 else k.ago(); result = null; stamp = if (halt) k.at else null
+        if (k.kind == Kept.FREE) {
+            brew = null; recipe = null; meter.ghost = k.run.optString("ghost").ifEmpty { null }?.let { id -> records.list.value.find { it.id == id }?.ghost() }
+            meter.resume(k.run, t, ago); if (halt) meter.halt(t)
+        } else { val b = Brew.from(k.run, t, ago) ?: return; recipe = keptRecipe(k.o.optJSONObject("recipe")) ?: b.recipe; band = b.coffee; brew = b; if (halt) b.halt() }
+        step()
+    }
+    override fun onCleared() { pour.running.leave(); pour.guard.stop() }
 
     private fun publish(t: Double = now(), live: Boolean = scale.live) {
         brew?.let { b ->
@@ -177,14 +210,14 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             ui = ScaleUi(
                 scale.isConnected, if (scale.isConnected) b.shownWeight else 0.0, b.flowShown, b.time(), b.active, b.phase == Phase.PREP || b.phase == Phase.READY,
                 meter.autoStart, scale.isConnected && !live && b.active, s, b.finished, b.recipe, b.guide(live), b.canTare,
-                dual = mug?.let { b.dualUi(it) },
+                dual = mug?.let { b.dualUi(it) }, gaps = b.gaps.toList(),
             )
             return
         }
         val s = if (ui.samples.size == meter.samples.size) ui.samples else meter.samples.toList()
         ui = ScaleUi(
             scale.isConnected, meter.weight, meter.flowShown, meter.time(t), meter.running, meter.idle,
-            meter.autoStart, scale.isConnected && !live && meter.running, s, meter.finished, ghost = meter.ghost,
+            meter.autoStart, scale.isConnected && !live && meter.running, s, meter.finished, ghost = meter.ghost, gaps = meter.gaps.toList(),
             dual = mug?.let { m ->
                 val on = !meter.idle; val d = lastDose ?: 0.0
                 DualUi(
@@ -215,12 +248,12 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun toggleAuto(on: Boolean) { meter.autoStart = on; prefs.edit { putBoolean("autoStart", on) }; publish() }
 
-    fun discard() { clearDone(); useBean = null; useWater = null; useRecipe = null; scale.say("기록하지 않았어요") }
+    fun discard() { stamp = null; clearDone(); useBean = null; useWater = null; useRecipe = null; scale.say("기록하지 않았어요") }
 
     /** 레시피로 내린 것은 바로 저장 (웹과 같음) */
     private fun keep(b: Brew) {
-        val r = b.finished!!.toRecord(System.currentTimeMillis(), null).tried(scale.state.value.demo); result = r.id
-        viewModelScope.launch { records.add(r); updateWidgets(getApplication()) }
+        val r = b.finished!!.toRecord(stamp ?: System.currentTimeMillis(), null).tried(scale.state.value.demo); result = r.id; stamp = null
+        viewModelScope.launch { records.add(r); if (brew?.active != true) pour.running.done(); updateWidgets(getApplication()) }
     }
     /** 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
     private fun undo() { val id = result ?: return; result = null; delete(id) }
@@ -237,7 +270,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val f = meter.finished ?: return
         if (dose != null) { lastDose = dose; prefs.edit { putFloat("dose", dose.toFloat()) } }
         clearDone()
-        var r = f.toRecord(System.currentTimeMillis(), dose ?: useRecipe?.dose)
+        var r = f.toRecord(stamp ?: System.currentTimeMillis(), dose ?: useRecipe?.dose); stamp = null
         useRecipe?.let { r = r.attach(it) }; if (r.more.isNotEmpty()) r = r.tried(scale.state.value.demo)
         useBean?.let { (id, no) -> shelf.bean(id)?.let { b -> r = r.withBean(b, shelf.take(id, no, dose)) } }
         shelf.water(useWater)?.let { r = r.withWater(it, shelf.waters.value) }

@@ -120,7 +120,7 @@ fun RecordDetail(
     val tall = if (two) with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() * .42f).coerceIn(200.dp, 420.dp) } else 260.dp
     val title = @Composable { m: Modifier ->
         Column(m) {
-            if (fresh) Text("추출 완료", color = pour.acc, style = MaterialTheme.typography.labelLarge)
+            if (fresh) Text(if (r.halted) "여기까지 저장했어요" else "추출 완료", color = pour.acc, style = MaterialTheme.typography.labelLarge)
             Text(r.name, style = MaterialTheme.typography.titleLarge, color = pour.txt)
             Text(day(r.date), color = pour.sub, style = MaterialTheme.typography.bodySmall)
         }
@@ -135,8 +135,9 @@ fun RecordDetail(
     }
     val nums = @Composable {
         Stats(r.seconds, r.poured, r.dose)
-                r.span?.takeIf { r.seconds > 0 }?.let { (a, b) -> if (r.atCup) Text("목표 커피액에서 끝냈어요. 시간으로는 판단하지 않아요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium) else EndNote(r.seconds, a, b) }
-                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(tall), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null)
+                r.span?.takeIf { r.seconds > 0 && !r.halted }?.let { (a, b) -> if (r.atCup) Text("목표 커피액에서 끝냈어요. 시간으로는 판단하지 않아요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium) else EndNote(r.seconds, a, b) }
+                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(tall), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null, gaps = r.gaps)
+                if (r.broken) BrokenCard(r)
                 if (r.ending.isNotEmpty()) Text(r.ending, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
                 r.follow?.let { (n, v) -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(v); Text("기록과 비슷한 정도 · $n", color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
                 if (acts.label != null && acts.compare != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
@@ -220,6 +221,12 @@ fun RecordDetail(
         "tds" -> NumberDialog("측정 TDS", r.tds?.f2().orEmpty(), "%", "TDS 측정기로 잰 값. 비우면 지워요.", { v -> if (v == null || v in .1..5.0) set { it.tds(v) } }, { edit = "" })
         "note" -> NoteDialog(r.flavors, r.memo.orEmpty(), acts.flavors, { f, m -> set { it.note(f, m) } }) { edit = "" }
     }
+}
+
+/** 앱이 꺼져 빠진 데가 있음 */
+@Composable
+private fun BrokenCard(r: Record) = Section(if (r.halted) "${clock(r.seconds)}까지만 저장했어요" else r.gaps.let { l -> "${clock(l[0].from)}부터 ${Math.round(l[0].to - l[0].from)}초는 재지 못했어요" + if (l.size > 1) " · 모두 ${l.size}번" else "" }) {
+    Text(whole((if (r.halted) "내리던 중에 앱이 꺼졌어요." else "그동안 앱이 꺼져 있었어요.") + if (r.steps.isNotEmpty()) " 점수와 커뮤니티 등록은 빠지고, 원두와 맛은 똑같이 적을 수 있어요." else " 원두와 맛은 똑같이 적을 수 있어요."), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
 }
 
 @Composable

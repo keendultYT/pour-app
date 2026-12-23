@@ -1,0 +1,8 @@
+<!-- 알림줄의 작은 그림: 앱 아이콘의 드리퍼와 물방울을 흰색으로 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
+    <group android:translateX="-50" android:translateY="-41">
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M68,78 h64 l-18,34 H86 z"/>
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:pathData="M80,122 h40 M100,122 v11"/>
+        <path android:fillColor="#FFFFFFFF" android:pathData="M100,48 c5,8 8,12 8,16 a8,8 0 0,1 -16,0 c0,-4 3,-8 8,-16 z"/>
+    </group>
+</vector>

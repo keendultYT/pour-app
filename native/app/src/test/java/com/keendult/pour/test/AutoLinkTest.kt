@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 
 /** 기억한 저울을 저절로 찾는 일이 도중에 멈추지 않음 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class AutoLinkTest {
     private val ctx = ApplicationProvider.getApplicationContext<Context>()
     private val adapter = ctx.getSystemService(BluetoothManager::class.java).adapter

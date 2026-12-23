@@ -89,7 +89,7 @@ fun RecipeDetail(vm: RecipeViewModel, r0: Recipe?, records: List<Record>, showBa
             Flow(3, "기다리기", r.bypass == null) { Text(if (r.end.isNotEmpty()) "${r.end}에 다 빠지면 분쇄도가 맞은 거예요." else "물이 다 빠질 때까지 기다려요.", color = c.t2, style = type.bodyMedium) }
             r.bypass?.let { b -> Flow(4, "물 더하기", true) { Text("드리퍼를 뺀 서버에 뜨거운 물을 ${b.text} 더 부어요.", color = c.t2, style = type.bodyMedium) } }
 
-            val mine = records.filter { it.name == r.name && it.seconds > 0 }
+            val mine = records.filter { it.name == r.name && it.seconds > 0 && !it.halted }
             if (mine.isNotEmpty()) {
                 val sc = mine.mapNotNull { it.score }
                 Text("내 기록 ${mine.size}번 · 평균 ${clock(mine.map { it.seconds }.average())}" + if (sc.isEmpty()) "" else " · 최고 ${sc.max()}점", Modifier.padding(top = 14.dp), color = c.t2, style = type.bodyMedium)

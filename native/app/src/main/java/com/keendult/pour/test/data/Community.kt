@@ -92,7 +92,7 @@ data class Shared(val week: String, val id: String, val beta: Boolean, val liste
 fun pageOf(id: String, beta: Boolean) = "https://${if (beta) "beta" else "pour"}.keendult.com/r/$id"
 val Record.shared: Shared? get() = more.takeIf { it.isNotEmpty() }?.let { JSONObject(it).optJSONObject("shared") }?.let { s -> if (s.optString("id").isEmpty() || s.optString("week").isEmpty()) null else Shared(s.optString("week"), s.optString("id"), s.optBoolean("beta"), !s.optBoolean("unl")) }
 /** 서버가 받는 기록인지: 레시피로 저울을 써서 내린 것 */
-val Record.sharable get() = !fromBook && !demo && seconds in 5.0..1200.0 && (dose ?: 0.0) in 1.0..100.0 && water in 5.0..2000.0 && samples.size > 9 && more.isNotEmpty() && steps.isNotEmpty()
+val Record.sharable get() = !fromBook && !demo && !broken && seconds in 5.0..1200.0 && (dose ?: 0.0) in 1.0..100.0 && water in 5.0..2000.0 && samples.size > 9 && more.isNotEmpty() && steps.isNotEmpty()
 /** 체험 저울로 내린 것 */
 val Record.demo get() = more.isNotEmpty() && JSONObject(more).optBoolean("demo")
 

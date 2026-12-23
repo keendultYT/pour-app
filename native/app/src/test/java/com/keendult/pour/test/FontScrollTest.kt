@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 /** 글꼴은 앱 것만 · 아래에 더 있으면 스크롤 안내 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class FontScrollTest {
     @get:Rule val rule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<PourApp>()

@@ -55,6 +55,8 @@ class Prep(val recipe: Recipe, rinse: Boolean, zero: Double, private val send: (
     }
     private fun empty() { zero(); tared = 0.0 }
 
+    /** 앱이 꺼졌다 이어 갈 때: 준비에서 잰 것만 넣고 다 끝난 것으로 */
+    fun given(bean: Double?, grounds: Double?, serverW: Double?, dripperW: Double?) { this.bean = bean; this.grounds = grounds; this.serverW = serverW; this.dripperW = dripperW; step = steps.size }
     fun next() { if (!done) enter(step + 1) }
     fun skipAll() = enter(steps.size)
     private fun enter(i: Int) { step = i; stepW = weight; ref = weight; since = now; seen = false; lifted = false; rig = null; calm.clear(); buzz++ }

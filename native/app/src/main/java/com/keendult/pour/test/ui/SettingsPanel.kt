@@ -48,6 +48,8 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     HorizontalDivider(Modifier.padding(top = 18.dp), color = pour.line)
     AlertRow("챌린지가 끝난 월요일 아침에 한 번 알려요", onAlert)
     HorizontalDivider(color = pour.line)
+    BrewNoteRow()
+    HorizontalDivider(color = pour.line)
     LinkRow("사용 안내", "움직이는 그림으로 다시 보기", onGuides)
     HorizontalDivider(color = pour.line)
     LinkRow("백업", "저장하기와 불러오기", onBackup)

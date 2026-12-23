@@ -113,7 +113,7 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
     // 최근에 내린 것 먼저, 그다음 즐겨찾기 (웹과 같음)
     val top = remember(book, more.records) { (more.records.asSequence().map { it.name }.distinct().mapNotNull { n -> all.find { it.name == n } }.take(4).toList() + all.filter { it.key in book.fav }).distinctBy { it.key }.take(7) }
     val dual = remember(book) { all.filter { it.cut } }
-    val curves = remember(more.records) { more.records.filter { it.samples.size > 5 && it.water > 20 && it.seconds > 20 }.take(6) }
+    val curves = remember(more.records) { more.records.filter { !it.halted && it.samples.size > 5 && it.water > 20 && it.seconds > 20 }.take(6) }
     val hits = remember(book, q) { all.filter { it.matches(q) } }
     HintList(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp)) {
         fun line(r0: Recipe, k: String) = item(k + r0.key) {

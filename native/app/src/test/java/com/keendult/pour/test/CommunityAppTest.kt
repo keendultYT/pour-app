@@ -59,7 +59,7 @@ class FakeNet : Net {
 /** 커뮤니티와 연습을 실제 앱에서 차례로 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class CommunityAppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val net = FakeNet()

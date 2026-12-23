@@ -63,7 +63,13 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.keendult.pour.test.data.Kept
 import com.keendult.pour.test.data.Record
+import com.keendult.pour.test.ui.First
+import com.keendult.pour.test.ui.FirstScale
+import com.keendult.pour.test.ui.HelloActs
+import com.keendult.pour.test.ui.HelloScreen
+import com.keendult.pour.test.ui.ResumePanel
 import com.keendult.pour.test.scale.Link
 import com.keendult.pour.test.data.shared
 import com.keendult.pour.test.ui.BackupPanel
@@ -170,6 +176,25 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val snack = remember { SnackbarHostState() }
     fun allowed() = BLE_PERMS.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
+    // 처음 연 사람에게만: 어떻게 내리는지 묻고, 저울이면 연결까지 (기록이나 저울이 이미 있으면 안 나옴)
+    val app = ctx.applicationContext as PourApp; val prefs = remember { ctx.getSharedPreferences("scale", 0) }
+    var first by rememberSaveable { mutableStateOf(if (app.greets && !prefs.getBoolean("greeted", false)) First.WAIT else First.OFF) }
+    var refused by rememberSaveable { mutableStateOf(false) }; var may by remember { mutableStateOf(allowed()) }; var blue by remember { mutableStateOf(vm.scale.bluetoothOn) }
+    fun greeted() { first = First.OFF; prefs.edit().putBoolean("greeted", true).putBoolean("asked", true).apply() }
+    LaunchedEffect(first, records.isEmpty()) {
+        if (first == First.OFF) return@LaunchedEffect
+        vm.records.load()
+        if (vm.records.list.value.isNotEmpty() || vm.scale.known().isNotEmpty() && first == First.WAIT) greeted() else if (first == First.WAIT) first = First.HELLO
+    }
+    // 앱이 꺼지기 전에 내리던 것이 있으면 이어 갈지 물음
+    var left by remember { mutableStateOf<Kept?>(null) }
+    LaunchedEffect(Unit) {
+        if (app.running.on || br.open || !vm.ui.idle) return@LaunchedEffect
+        val k = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.running.read() } ?: return@LaunchedEffect
+        vm.records.load(); if (br.open || !vm.ui.idle) return@LaunchedEffect
+        app.holding = true; left = k; app.trail.add("내리던 추출이 있음 · ${k.kind}")
+    }
+
     // 앱 사용 로그: 연 화면과 추출 시작·끝만. 원두·닉네임·기록 내용은 적지 않음
     val trail = remember { (ctx.applicationContext as PourApp).trail }
     val here = when {
@@ -180,8 +205,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         else -> listOf("원두/물", "입자 분석", "커핑")[(tab - 2).coerceIn(0, 2)]
     }
     LaunchedEffect(here) { trail.add("화면 · $here") }
-    val still = vm.ui.idle; val first = remember { booleanArrayOf(true) }
-    LaunchedEffect(still) { if (first[0]) first[0] = false else trail.add(if (still) "저울 추출 끝" else "저울 추출 시작") }
+    val still = vm.ui.idle; val fresh = remember { booleanArrayOf(true) }
+    LaunchedEffect(still) { if (fresh[0]) fresh[0] = false else trail.add(if (still) "저울 추출 끝" else "저울 추출 시작") }
     if (sh.sheet is Sheet.Print) { val at = sh.desk.at; LaunchedEffect(at) { trail.add("프린터 · ${sh.desk.printer?.model?.name ?: "고르기"} · $at") } }
 
     LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full && !pr.open && cm.step == null) tab = 0 }
@@ -200,6 +225,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
     fun search() { if (vm.scale.bluetoothOn) (if (forCup) cup else vm.scale).startPicking() else turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        may = allowed(); refused = !may
         if (allowed() && !picking) vm.scale.wake() else if (allowed()) search() else if (picking) vm.scale.say("저울을 찾으려면 근처 기기 권한이 필요해요 · 폰 설정에서 켤 수 있어요")
     }
     fun addCup() { if (scale.demo) { cup.startDemo(); return }; forCup = true; picking = true; if (allowed()) search() else ask.launch(BLE_PERMS) }
@@ -207,10 +233,18 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     LifecycleStartEffect(Unit) {
         vm.visible = true; fb.visible(true)
         vm.scale.active = true
+        may = allowed(); blue = vm.scale.bluetoothOn
         if (allowed()) vm.scale.wake()
-        else ctx.getSharedPreferences("scale", 0).let { p -> if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) } } // 처음 한 번만 물음
+        else if (first == First.OFF) ctx.getSharedPreferences("scale", 0).let { p -> if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) } } // 처음 한 번만 물음
         onStopOrDispose { vm.visible = false; fb.visible(false); vm.scale.rest(); trail.add("앱이 화면에서 내려감"); kotlin.concurrent.thread { trail.save() } }
     }
+
+    // 첫 연결 화면을 보는 동안 블루투스를 켜거나 권한을 주면 바로 찾음
+    LaunchedEffect(first) { while (first == First.SCALE) { val a = may && blue; may = allowed(); blue = vm.scale.bluetoothOn; if (may && blue && !a) vm.scale.wake(); kotlinx.coroutines.delay(400) } }
+    // 내리는 동안의 알림 권한: 저울을 붙여 준비를 시작할 때 한 번만 물음 (붓는 중에는 안 물음)
+    val note = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val ready = br.open && !br.active && br.result == null && scale.link == Link.ON && !scale.demo
+    LaunchedEffect(ready) { if (ready && Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("noteAsked", false) && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) { prefs.edit().putBoolean("noteAsked", true).apply(); note.launch(Manifest.permission.POST_NOTIFICATIONS) } }
 
     fun brew(r: com.keendult.pour.test.data.Recipe?) { if (vm.pick(r, r?.let(rc.book::band))) { rc.sheet = null; tab = 0; part = 0 } }
     /** 레시피북에서 내리기: 준비부터 */
@@ -223,7 +257,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     LaunchedEffect(go.value, rc.ready) {
         val g = go.value ?: return@LaunchedEffect
         if (g.at == Go.BREW && !rc.ready) return@LaunchedEffect
-        vm.records.load(); sh.shelf.load(); go.value = null
+        vm.records.load(); sh.shelf.load(); go.value = null; if (first != First.OFF) first = First.OFF
+        if (left != null) return@LaunchedEffect
         trail.add("위젯에서 열기")
         if (br.open || cv.open || gv.full || pr.open || cm.step != null || sh.portion != null || !vm.ui.idle) { if (g.at != Go.SCALE) vm.scale.say("하던 것을 끝내고 다시 눌러 주세요"); return@LaunchedEffect }
         rc.sheet = null; rc.reading = null; settings = false; sh.sheet = null; vm.closeResult()
@@ -347,6 +382,15 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
         com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan) { settings = false }
+        if (first != First.OFF) {
+            val hi = HelloActs(
+                { if (allowed()) vm.scale.wake(); first = First.SCALE }, { val on = scale.link == Link.ON; greeted(); if (!on) vm.startWithBook(true); tab = 1; bookPart = 0 }, { bk.open = true }, { first = First.HELLO },
+                { prefs.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) },
+                { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))) },
+                { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }, { greeted(); tab = 0; part = 0 },
+            )
+            when (first) { First.HELLO -> HelloScreen(hi); First.SCALE -> FirstScale(scale, vm.ui, vm::time, may, refused, blue, hi); else -> Box(Modifier.fillMaxSize().background(c.bg)) }
+        }
         val kept by bk.kept.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
         val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
@@ -367,6 +411,10 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
         com.keendult.pour.test.ui.FeedbackPanel(fb)
+        ResumePanel(left, { if (vm.scale.live) vm.scale.raw else null },
+            { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, false) } else { tab = 0; part = 0; vm.resume(k, false) } },
+            { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, true) } else { tab = 0; part = 0; vm.resume(k, true) } },
+        ) { left = null; app.holding = false; app.running.clear(); vm.scale.say("내리던 것을 버렸어요") }
         SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
     } }
 }

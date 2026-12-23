@@ -2,6 +2,9 @@ package com.keendult.pour.test.data
 
 import android.content.Context
 import com.keendult.pour.test.scale.Finished
+import com.keendult.pour.test.scale.Gap
+import com.keendult.pour.test.scale.gaps
+import com.keendult.pour.test.scale.gapsJson
 import com.keendult.pour.test.scale.Sample
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,6 +73,10 @@ data class Record(
     val cs: List<Sample> by lazy { x.optJSONArray("cs")?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONArray(i)?.takeIf { it.length() > 1 }?.let { Sample(it.optDouble(0), it.optDouble(1)) } } }.orEmpty() }
     val beansIn get() = d("beansIn") ?: 0.0
     val dual get() = x.optInt("dual") > 0
+    /** 앱이 꺼져 재지 못한 구간 · 꺼진 데까지만 저장한 것. 점수와 커뮤니티 등록에서 빠짐 */
+    val gaps: List<Gap> by lazy { x.optJSONArray("gaps").gaps() }
+    val halted get() = x.optBoolean("halted")
+    val broken get() = halted || gaps.isNotEmpty()
     val bevCup get() = x.optJSONObject("bev")?.optBoolean("cup") == true
     val ret get() = d("ret")
     val cupTg get() = d("cupTg")
@@ -173,10 +180,11 @@ fun Finished.toRecord(now: Long, dose: Double?, book: Boolean = false): Record {
             put("cs", JSONArray().apply { l.forEach { put(JSONArray().put(r1(it.t)).put(r1(it.w))) } })
             u.ret?.let { put("ret", it) }; u.target?.let { put("cupTg", it) }; u.hitT?.let { put("tgHitT", r1(it)) }; u.openT?.let { put("openT", r1(it)) }; if (u.immersed) put("imm", 1)
         }
+        if (gaps.isNotEmpty()) put("gaps", gaps.gapsJson()); if (halted) put("halted", true)
         ghost?.let { g -> follow?.let { put("follow", JSONObject().put("of", g.id).put("name", g.name).put("score", it)) } }
     }
     // 레시피로 내린 기록은 웹 makeRecord와 같은 항목
-    val more = if (r == null) (if (dual == null && follow == null) "" else JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()).apply { two() }.toString()) else JSONObject().apply {
+    val more = if (r == null) (if (dual == null && follow == null && !broken) "" else JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()).apply { two() }.toString()) else JSONObject().apply {
         fun JSONObject.num1(k: String, v: Double?) = put(k, v?.let(::r1) ?: JSONObject.NULL)
         put("rid", r.id); put("total", r.total); num1("endMin", r.endMin); num1("endMax", r.endMax)
         put("beansIn", r.beansIn); put("bypass", bypass); put("bev", if (cup == null) JSONObject.NULL else JSONObject().put("g", r1(cup)).put("est", !cupReal))
@@ -185,7 +193,7 @@ fun Finished.toRecord(now: Long, dose: Double?, book: Boolean = false): Record {
         put("steps", JSONArray().apply {
             steps.forEach { s -> put(JSONObject().put("name", s.name).put("target", s.target).apply { if (s.targetMax != null) put("targetMax", s.targetMax); num1("at", s.at); num1("endW", s.endW); num1("startT", s.startT); num1("endT", s.endT) }) }
         })
-        if (r.free) put("noScore", true)
+        if (r.free || broken) put("noScore", true)
         put("score", score ?: JSONObject.NULL); two()
     }.toString()
     return Record("h$now", now, r?.name ?: "저울 추출", r1(seconds), r1(water), dose ?: r?.dose, kind, thin.map { Sample(r1(it.t), r1(it.w)) }, more)

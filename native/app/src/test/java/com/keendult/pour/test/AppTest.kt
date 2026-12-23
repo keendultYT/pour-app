@@ -35,7 +35,7 @@ import java.time.Duration
 /** 앱을 실제로 띄워 처음부터 끝까지 (체험 저울) */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class AppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private fun pass(sec: Int) = repeat(sec * 10) { ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
@@ -110,7 +110,7 @@ class AppTest {
     /** 저울 화면에서 레시피로: 저울 둘 → 저절로 저장 → 자세한 결과 → 그 기록 따라 내리기 */
     @Test fun dualOnScaleTab() {
         rule.mainClock.autoAdvance = false; val rc = ViewModelProvider(rule.activity)[RecipeViewModel::class.java]
-        until("recipes") { rc.ready }; rule.onNodeWithText("블루투스 저울이 없어요").assertExists()
+        until("recipes") { rc.ready }; rule.onNodeWithText("저울 없이 내리기").assertExists()
         vm().scale.startDemo(); pass(1); rule.onNodeWithText("컵 저울", useUnmergedTree = true).performClick(); pass(1)
         assertTrue(vm().ui.dual != null); rule.onNodeWithText("체험 컵", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("듀얼 모드 · 레시피 없이", useUnmergedTree = true).performClick(); pass(1); rule.onNodeWithText("듀얼 모드 레시피").assertExists()

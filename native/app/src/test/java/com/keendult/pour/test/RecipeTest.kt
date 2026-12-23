@@ -37,7 +37,7 @@ import java.nio.file.Files
 
 /** web-recipes.json = tools/recipes.js가 웹 코드로 만든 답안 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class RecipeTest {
     private val lib = Book.library(ApplicationProvider.getApplicationContext())
     private val web = JSONObject(javaClass.getResource("/web-recipes.json")!!.readText())

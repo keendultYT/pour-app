@@ -82,10 +82,13 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 불러오기 ----------
     /** 챌린지와 이번 주 기록. 1분 안에 다시 부르면 그대로 둠 */
+    /** 받는 중에 또 받아 달라고 함(1위 알림을 누름) → 끝나면 한 번 더 */
+    private var loading = false; private var again = false
     fun refresh(force: Boolean = false) {
-        if (busy || !force && !failed && now() - at < 60_000 && (week?.to ?: 0) > now()) return
-        busy = true
-        viewModelScope.launch { load(); busy = false; plan(); try { lastWeek() } catch (_: NetError) { } }
+        if (busy) { if (force && loading) again = true; return }
+        if (!force && !failed && now() - at < 60_000 && (week?.to ?: 0) > now()) return
+        busy = true; loading = true
+        viewModelScope.launch { load(); busy = false; loading = false; plan(); try { lastWeek() } catch (_: NetError) { }; if (again) { again = false; refresh(true) } }
     }
     private suspend fun load() = try {
         val o = pour.net.call("/week", null, BETA); week = Week(o); at = now(); failed = false

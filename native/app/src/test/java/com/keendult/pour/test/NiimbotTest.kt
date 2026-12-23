@@ -138,7 +138,7 @@ class NiimbotTest {
 /** 창에서 처음부터 끝까지: 고르기 → 뽑기 → 라벨 떨어짐 → 이어서 → 좁은 프린터 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class PrintScreenTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     /** 화면이 실제로 쓰는 앱 (ViewModel 공장이 첫 시험의 앱을 계속 씀) */

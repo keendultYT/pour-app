@@ -30,7 +30,7 @@ fun RecipeTab(vm: RecipeViewModel, records: List<Record>, scaleOn: Boolean = tru
         backStack = stack, onBack = { back() }, sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
             entry<ListKey>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = if (vm.ready) vm.firstShown(challenge?.first) else null; if (f == null) Empty("레시피를 고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f.id) { RecipeDetail(vm, f, records, false, {}, scaleOn, onRead, onBrew) } })) {
-                RecipeList(vm, if (two) (stack.lastOrNull() as? DetailKey)?.id ?: vm.firstShown(challenge?.first)?.id else null, count, onPart, challenge) { back(); stack.add(DetailKey(it.id)) }
+                RecipeList(vm, if (two) (stack.lastOrNull() as? DetailKey)?.id ?: vm.firstShown(challenge?.first)?.id else null, count, onPart, challenge, records.isEmpty()) { back(); stack.add(DetailKey(it.id)) }
             }
             entry<DetailKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> RecipeDetail(vm, vm.book.find(k.id), records, !two, ::back, scaleOn, onRead, onBrew) }
         },

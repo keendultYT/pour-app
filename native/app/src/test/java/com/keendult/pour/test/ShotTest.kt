@@ -40,7 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 /** 창 크기별 화면 사진: ./gradlew recordRoborazziDebug → app/build/shots */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class ShotTest {
     @get:Rule val rule = createComposeRule()
 

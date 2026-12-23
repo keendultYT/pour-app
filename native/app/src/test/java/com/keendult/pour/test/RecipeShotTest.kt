@@ -51,7 +51,7 @@ import org.robolectric.shadows.ShadowLooper
 /** 레시피북과 추출 안내 화면 사진 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class RecipeShotTest {
     @get:Rule val rule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<PourApp>()

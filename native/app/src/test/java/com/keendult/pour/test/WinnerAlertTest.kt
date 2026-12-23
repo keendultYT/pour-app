@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h915dp-port-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h915dp-port-xhdpi")
 class WinnerAlertTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val net = FakeNet()
@@ -84,6 +84,12 @@ class WinnerAlertTest {
         pass(2.0); cm.closeSheet(); me(); pass(.5); assertTrue(check()); val i = shadowOf(note!!.contentIntent).savedIntent
         rule.runOnUiThread { rule.activity.startActivity(i); androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, i) }
         until("won") { cm.won != null }; pass(1.0); assertEquals(CmSheet.WON, cm.sheet); assertEquals("알림은 치움", null, note)
+    }
+    /** 켜자마자 받던 것이 느리게 실패해도, 그 사이 알림을 누른 것은 버려지지 않음 */
+    @Test fun slowThenTap() {
+        cm.closeSheet(); me(); pass(.5); var fail = false; until("idle") { !cm.busy }; cm.closeSheet(); me(); pass(.5)
+        app.net = com.keendult.pour.test.data.Net { _, _, _ -> while (!fail) kotlinx.coroutines.delay(100); throw com.keendult.pour.test.data.NetError("느림") }
+        cm.refresh(true); pass(.5); assertTrue(cm.busy); cm.refresh(true); app.net = net; fail = true; until("won") { cm.won != null }
     }
     /** 설정에서: 막혀 있으면 폰 설정을 여는 버튼 */
     @Test fun settingsRow() {

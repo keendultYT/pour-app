@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /** 듀얼에서 한 대가 없어지면 남은 저울로 한 대 모드 */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class DualBackTest {
     private val app = RuntimeEnvironment.getApplication() as PourApp
     private fun pass(s: Double) = ShadowLooper.idleMainLooper((s * 1000).toLong(), TimeUnit.MILLISECONDS)

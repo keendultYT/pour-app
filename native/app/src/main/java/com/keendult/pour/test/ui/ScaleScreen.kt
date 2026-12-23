@@ -100,7 +100,7 @@ class ScaleActions(
  */
 @Composable
 fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = LocalHinge.current, modifier: Modifier = Modifier, /** 재기 전 넓은 화면에 보여 줄 지난 추출 */ past: Record? = null) {
-    val curve = @Composable { m: Modifier -> CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = m) }
+    val curve = @Composable { m: Modifier -> CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = m) }
     val big = LocalDensity.current.fontScale >= 1.4f
     StageFrame(
         { ScaleTop(ui, scale, act) }, { RecipeLine(ui, scale, act) }, { Dial(ui, time, it) }, { Hint(ui, scale) },
@@ -117,7 +117,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                 Dial(ui, time, Modifier.padding(top = 10.dp).fillMaxHeight().align(Alignment.CenterVertically))
                 Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                     Header(ui, scale, act)
-                    CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().weight(1f))
+                    CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxWidth().weight(1f))
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
                 }
             }
@@ -128,7 +128,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Dial(ui, time, Modifier.size(min(w - pad * 2 - 216.dp, h - 100.dp)))
                     Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale); Controls(ui, act, labels = false, gap = 14.dp) }
                 }
-                if (h > 370.dp) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().height(h - 275.dp))
+                if (h > 370.dp) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxWidth().height(h - 275.dp))
             }
             else -> {
                 // 작은 폰에서는 곡선 자리를 남기고 원을 줄임. 대기 중에는 자동 시작, 재는 중에는 그 자리까지 곡선이 씀
@@ -146,7 +146,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Dial(ui, time, Modifier.size(dial))
                     Hint(ui, scale); Controls(ui, act, labels = names)
                     if (ui.idle) AutoRow(ui, act)
-                    if (!ui.idle || room >= 120.dp * den.fontScale) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(180.dp)))
+                    if (!ui.idle || room >= 120.dp * den.fontScale) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(180.dp)))
                 }
             }
         }
@@ -319,7 +319,7 @@ fun RoundButton(i: ImageVector, s: String, size: Dp, on: Boolean, label: Boolean
 }
 
 @Composable
-private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (act.noScale != null) TextButton(act.noScale) { Text("블루투스 저울이 없어요", color = pour.t2) } else if (ui.recipe != null) Unit else Row(
+private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (act.noScale != null) TextButton(act.noScale) { Text("저울 없이 내리기", color = pour.t2) } else if (ui.recipe != null) Unit else Row(
     Modifier.clip(RoundedCornerShape(12.dp)).toggleable(ui.autoStart, enabled = !ui.running, role = Role.Switch, onValueChange = act.auto)
         .alpha(if (ui.running) 0f else 1f).padding(horizontal = 10.dp).heightIn(min = 48.dp),
     Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
@@ -349,7 +349,7 @@ fun ResultPanel(
         r.follow?.let { n -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(n); Text("기록과 비슷한 정도 · ${r.ghost?.name.orEmpty()}", color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 2) } }
         if (re != null && re.endMin != null && re.endMax != null) EndNote(r.seconds, re.endMin, re.endMax)
         Stats(r.seconds, r.poured, d, Modifier.padding(top = 14.dp))
-        if (LocalConfiguration.current.screenHeightDp >= 480) Curve(r.samples, Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp), recipe = re, duo = r.dual?.let { u -> Duo(u.cs, (d ?: 0.0) * 2) }, ghost = r.ghost)
+        if (LocalConfiguration.current.screenHeightDp >= 480) Curve(r.samples, Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp), recipe = re, duo = r.dual?.let { u -> Duo(u.cs, (d ?: 0.0) * 2) }, ghost = r.ghost, gaps = r.gaps)
         r.cup?.takeIf { r.cupReal }?.let { Note("컵 저울로 잰 커피 ${it.g()}g") }
         if (r.steps.isNotEmpty()) StepTable(r.steps, Modifier.padding(top = 12.dp))
         if (r.bypass > 0) Note("서버에 더한 물 ${r.bypass.n()}g")

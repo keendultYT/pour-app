@@ -18,7 +18,7 @@ internal fun num(s: String?) = s?.trim()?.let { Regex("^-?\\d*\\.?\\d+").find(it
 fun setText(v: Double): String = java.math.BigDecimal(v).setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 /** 끝난 시간이 목표보다 이르면 −1, 늦으면 1, 맞거나 모르면 0 */
-val Record.early: Int get() { val (a, b) = span ?: return 0; return if (seconds <= 0 || atCup) 0 else if (seconds < a - 10) -1 else if (seconds > b + 10) 1 else 0 }
+val Record.early: Int get() { val (a, b) = span ?: return 0; return if (seconds <= 0 || atCup || halted) 0 else if (seconds < a - 10) -1 else if (seconds > b + 10) 1 else 0 }
 
 /** 최근에 쓴 순서 */
 fun grinders(l: List<Record>) = (l.mapNotNull { r -> r.grinder?.let { r.date to it } } + Measured.all.filter { it.grinder.isNotEmpty() }.map { it.ts to it.grinder }).sortedByDescending { it.first }.map { it.second }.distinctBy { it.lowercase() }
@@ -74,7 +74,7 @@ fun Record.advice(): Advice {
 /** 결과 화면의 한 줄 */
 fun Record.nextText(all: List<Record>): String {
     val a = advice(); val x = num(setting)
-    if (span == null && acid == null && body == null) return ""
+    if (halted || span == null && acid == null && body == null) return ""   // 다 내리지 않은 것으로는 다음 분쇄도를 말하지 않음
     val word = if (a.dir < 0) "곱게" else "굵게"
     val t = if (a.dir != 0 && x != null) "다음엔 ${setText(Calib(all, grinder.orEmpty()).next(x, a.dir))} (한 단계 $word)" else if (a.dir != 0) "다음엔 한 단계 $word"
         else if (a.time == 0 && a.tip.isEmpty() && (acid == "bal" || acid == null && body == null && rating == 0)) (if (x != null) "다음에도 ${setText(x)} 그대로" else "지금 분쇄도 그대로") else ""
@@ -89,7 +89,7 @@ data class GrindRec(val set: String? = null, val um: Int? = null, val why: Strin
 private val Record.rank get() = rating * 100.0 + (if (early == 0) 50 else 0) + (score ?: 0) / 10.0
 
 fun grindRec(r: Recipe, grinder: String, bean: String, all: List<Record>): GrindRec {
-    val hist = all.filter { it.name == r.name && !it.setting.isNullOrEmpty() && it.beanId == bean }.sortedByDescending { it.date }
+    val hist = all.filter { !it.halted && it.name == r.name && !it.setting.isNullOrEmpty() && it.beanId == bean }.sortedByDescending { it.date }
     val mine = hist.filter { same(it.grinder, grinder) }
     val c = Calib(all, grinder)
     if (mine.isNotEmpty()) {
@@ -118,7 +118,7 @@ fun grindRec(r: Recipe, grinder: String, bean: String, all: List<Record>): Grind
 /** 다른 그라인더로 더 좋았던 기록 */
 fun betterGrinder(r: Recipe, grinder: String, bean: String, all: List<Record>): Record? {
     fun rk(h: Record) = h.rating * 100 + if (h.early == 0) 50 else 0
-    val hs = all.filter { it.name == r.name && it.grinder != null && !it.setting.isNullOrEmpty() && it.beanId == bean }
+    val hs = all.filter { !it.halted && it.name == r.name && it.grinder != null && !it.setting.isNullOrEmpty() && it.beanId == bean }
     val cur = hs.filter { same(it.grinder, grinder) }.maxOfOrNull(::rk) ?: -1
     return hs.filter { !same(it.grinder, grinder) && rk(it) >= 50 }.maxByOrNull(::rk)?.takeIf { rk(it) > cur }
 }
@@ -159,7 +159,7 @@ class TdsModel(private val all: List<Record>, private val recipe: (String) -> Re
 
     fun est(c: Cup, id: String? = null): Tds? {
         val y = yield(c) ?: return null; val fs = factors(c); val f = fs.f()
-        val known = all.filter { it.id != id && it.tds != null && !it.tdsOff && !it.immersed }.mapNotNull { h -> val q = of(h); yield(q)?.let { Triple(h, it.m!! / (it.ey * factors(q).f()), 0) } }
+        val known = all.filter { it.id != id && !it.halted && it.tds != null && !it.tdsOff && !it.immersed }.mapNotNull { h -> val q = of(h); yield(q)?.let { Triple(h, it.m!! / (it.ey * factors(q).f()), 0) } }
             .filter { it.second in .8..1.25 }.sortedByDescending { it.first.date }
         val sw = if (c.waterId != null) known.filter { it.first.waterId == c.waterId } else emptyList()
         val pool = if (sw.size >= 2) sw else known

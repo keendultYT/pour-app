@@ -45,7 +45,7 @@ import java.util.concurrent.TimeUnit
 /** 홈 화면 위젯 셋과, 위젯에서 앱의 그 자리로 가는 것 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h915dp-port-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h915dp-port-xhdpi")
 class WidgetTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val day = 86_400_000L

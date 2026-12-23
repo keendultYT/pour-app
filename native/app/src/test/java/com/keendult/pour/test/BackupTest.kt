@@ -20,7 +20,7 @@ import java.nio.file.Files
 
 /** web-backup.json = 웹 앱의 backupData()가 실제로 만든 파일 (내용은 지어낸 것) */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class BackupTest {
     private val dir: File = Files.createTempDirectory("bk").toFile()
     private fun recs() = Records(File(dir, "r.json"))

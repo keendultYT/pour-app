@@ -36,7 +36,7 @@ private fun JSONObject.full(bean: String = "콜롬비아 핑크버번", set: Str
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class)
+@Config(sdk = [36], application = QuietApp::class)
 class RecordLabelTest {
     @Test fun differences() {
         val a = rec("a") { full() }; val b = rec("b", days = 3, sec = 187.0) { full(set = "15.4"); put("tempC", 92.5); put("tds", 1.35); put("score", 81) }
@@ -68,7 +68,7 @@ class RecordLabelTest {
 /** 기록 → 라벨 · 비교를 실제 앱에서 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = PourApp::class, qualifiers = "w412dp-h892dp-xhdpi")
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class RecordToolsTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val net = FakeNet()
