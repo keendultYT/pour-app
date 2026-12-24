@@ -82,6 +82,8 @@ class AiLinkTest {
         again.cut(again.state.value.pals.single().id); assertEquals("끊으면 바로 막힘", 401, b.rpc("ping").code)
     }
 
+    @Test fun names() { listOf("claude-code" to "클로드 코드", "codex-mcp-client" to "코덱스", "gemini-cli-mcp-client" to "제미나이", "other tool" to "other tool").forEach { assertEquals(it.second, AiLink.nameOf(it.first)) } }
+
     @Test fun strangersAreRefused() {
         val l = link(); val pc = l.up(); l.watching = true
         assertEquals(401, pc.rpc("tools/list").code); pc.token = ""; assertEquals(401, pc.rpc("tools/list").code)
@@ -117,6 +119,12 @@ class AiLinkTest {
         val b = bn.beans(time); assertEquals(400.0, b[1].left, 0.0); assertEquals(80.0, b[1].perG!!, .01); assertEquals("중강", b[1].level); assertNull(b[0].roast); assertNotEquals(b[0].id, b[1].id)
         val r = rc.recipe("c9")!!; assertNull(r.problem()); assertEquals("C40 24클릭", r.grindNote); assertEquals("94℃", r.temp); assertEquals(240.0, r.total, 0.0); assertTrue(r.own); assertEquals(r.pours, recipeFrom(r.toJson())!!.pours)
         repeat(18) { pc.tool("propose_recipe", AI_RECIPE) }; no("propose_recipe", AI_RECIPE, "20개")
+    }
+
+    /** 다른 AI 프로그램을 손으로 붙여 볼 때: AI_HOLD=파일 이면 주소와 열쇠를 적어 두고, 파일이 지워질 때까지 서버를 켜 둠 */
+    @Test fun hold() {
+        val f = File(System.getenv("AI_HOLD") ?: run { assumeTrue(false); return }); val l = link(); val pc = l.up(); l.watching = true; pc.pair { l.answer(true) }; f.writeText("${pc.addr}\n${pc.token}\n")
+        val end = System.nanoTime() + 300_000_000_000L; while (f.exists() && System.nanoTime() < end) Thread.sleep(300); println("HOLD ${l.state.value.pals.map { it.name }} ${l.state.value.did.map { it.text }}")
     }
 
     /** 이 컴퓨터에 있는 진짜 클로드 코드로 연결 (AI_CLI=1일 때만) */

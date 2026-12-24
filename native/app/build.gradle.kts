@@ -24,8 +24,8 @@ android {
         manifestPlaceholders["appName"] = if (play) "Pour" else "POUR베타테스트"
         minSdk = 29
         targetSdk = 36
-        versionCode = 45
-        versionName = "0.45"
+        versionCode = 46
+        versionName = "0.46"
     }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {

@@ -191,7 +191,7 @@ class AiLink(private val file: File, private val desk: Desk, private val now: ()
         private fun word(n: Int) = ByteArray(n).also(RND::nextBytes).let { java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
         private fun sha(t: String) = MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).joinToString("") { "%02x".format(it) }
         fun placeOf(ua: String) = when { "Windows" in ua -> "윈도우 PC"; "Android" in ua || "iPhone" in ua -> "다른 폰"; "Mac" in ua -> "맥"; "Linux" in ua || "CrOS" in ua -> "리눅스 PC"; else -> "이름 모를 기기" }
-        fun nameOf(n: String) = when { n.startsWith("claude-code", true) -> "클로드 코드"; "claude" in n.lowercase() -> "클로드"; "muse" in n.lowercase() -> "뮤즈"; else -> n.filter { it.isLetterOrDigit() || it in " -_." }.trim().take(24).ifEmpty { "AI" } }
+        fun nameOf(n: String) = when { n.startsWith("claude-code", true) -> "클로드 코드"; "claude" in n.lowercase() -> "클로드"; "muse" in n.lowercase() -> "뮤즈"; "codex" in n.lowercase() -> "코덱스"; "gemini" in n.lowercase() -> "제미나이"; else -> n.filter { it.isLetterOrDigit() || it in " -_." }.trim().take(24).ifEmpty { "AI" } }
         private val GUIDE = """
             Pour is a hand-drip coffee app on the user's phone. You can read their beans, brew records and recipes, and send proposals.
             Proposals are NOT saved until the user reviews them on the phone, so say you sent them, never that you registered them. Nothing can be deleted or edited from here.
