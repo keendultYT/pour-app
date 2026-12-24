@@ -10,6 +10,12 @@ import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.keendult.pour.test.data.absorbOf
+import com.keendult.pour.test.data.Aim
+import com.keendult.pour.test.data.CupStory
+import com.keendult.pour.test.data.Goal
+import com.keendult.pour.test.data.demo
+import com.keendult.pour.test.data.goal
+import com.keendult.pour.test.ui.GoalEnd
 import com.keendult.pour.test.data.Bean
 import com.keendult.pour.test.data.Book
 import com.keendult.pour.test.data.Calib
@@ -73,6 +79,31 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     /** 듀얼 목표 커피액 */
     var band by mutableStateOf<Pair<Double, Double>?>(null)
     private var mug: com.keendult.pour.test.scale.CupNow? = null
+    /** 오늘의 목표. null = 목표 없이 */
+    var goal by mutableStateOf<Goal?>(null); private set
+    var offers by mutableStateOf<List<Goal>>(emptyList()); private set
+    /** 붓는 동안 채운 콩 */
+    var filled by mutableStateOf(0); private set
+    /** 목표를 이룬 기록들. 하나가 콩 한 알이고, 기록을 지워도 줄지 않음 */
+    var beans by mutableStateOf<Set<String>>(emptySet()); private set
+    /** 백업 파일에 적기 전인 것 */
+    private var fresh: String? = null
+    /** 보여 줄 한 잔 (몇 번째인지) */
+    var cup by mutableStateOf<CupStory?>(null)
+    init { viewModelScope.launch { pour.backup.load(); pour.backup.rev.collect { beans = pour.backup.book { o -> o.optJSONObject("goals")?.keys()?.asSequence()?.toSet().orEmpty() } + setOfNotNull(fresh) } } }
+    /** 고른 것은 이번에만, '목표 없이'는 다시 고를 때까지 이어짐 */
+    fun aim(g: Goal?) { goal = g; prefs.edit { putBoolean("noGoal", g == null) } }
+    private fun aims(r: Recipe) { offers = Goal.offers(r, records); goal = if (prefs.getBoolean("noGoal", false)) null else offers.firstOrNull(); filled = 0; counted = -1 }
+    private var counted = -1
+    private fun count(b: Brew) { val g = goal ?: return; val s = b.steps; val k = s.count { it.endW != null } * 20 + s.count { it.startT != null }; if (k != counted) { counted = k; filled = Goal.filled(g, s, if (g.aim == Aim.EVEN) com.keendult.pour.test.scale.smooth(b.samples) else emptyList()) } }
+    /** 결과 화면의 목표 칸 */
+    fun ending(r: Record): GoalEnd? { val (g, _) = r.goal ?: return null; return GoalEnd(g, Goal.judge(g, r), beans.size, r.id in beans, r.demo) }
+    private fun grow(id: String) {
+        fresh = id; beans = beans + id; if (beans.size % Goal.CUP == 0 && pour.cheers) cup = CupStory(beans.size / Goal.CUP)
+        viewModelScope.launch { pour.backup.edit { o -> (o.optJSONObject("goals") ?: JSONObject().also { o.put("goals", it) }).put(id, System.currentTimeMillis()) }; if (fresh == id) fresh = null }
+    }
+    private fun ungrow(id: String) { if (id !in beans) return; fresh = null; cup = null; beans = beans - id; viewModelScope.launch { pour.backup.edit { it.optJSONObject("goals")?.remove(id) } } }
+    fun story(c: CupStory) = if (c.half > 0) c else CupStory.of(c.no, beans, records)
     var noRinse by mutableStateOf(prefs.getBoolean("noRinse", false)); private set
 
     private var prep: Prep? = null
@@ -94,12 +125,12 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             bean = from.beanId?.takeIf { id -> (shelf.bean(id)?.left ?: 0.0) > 0 }, water = from.waterId?.takeIf { shelf.water(it) != null },
             grinder = from.grinder.orEmpty(), setting = from.nextSetting(records).orEmpty(), auto = false,
         )
-        setup = s; step()
+        setup = s; aims(r); step()
         viewModelScope.launch { while (session === mine) { step(); delay(33) } }
     }
     private var stamp: Long? = null
     private fun JSONObject.str(k: String) = if (isNull(k)) null else optString(k).ifEmpty { null }
-    private fun keep(b: Brew, p: Prep) = JSONObject().put("kind", Kept.BOOK).put("name", b.recipe.name).put("where", b.where).put("run", b.keep()).put("recipe", p.recipe.kept())
+    private fun keep(b: Brew, p: Prep) = JSONObject().put("kind", Kept.BOOK).put("name", b.recipe.name).put("where", b.where).put("run", b.keep()).put("goal", goal?.json() ?: JSONObject.NULL).put("recipe", p.recipe.kept())
         .put("setup", setup.let { s -> JSONObject().put("bean", s.bean).put("pack", s.pack).put("mix", s.mix).put("water", s.water).put("grinder", s.grinder).put("setting", s.setting).put("auto", s.auto).opt("temp", s.temp).put("ratio", s.ratio) })
         .put("prep", JSONObject().opt("bean", p.bean).opt("grounds", p.grounds).opt("serverW", p.serverW).opt("dripperW", p.dripperW))
     /** 앱이 꺼지기 전에 내리던 것 이어 가기. [halt] = 이어 가지 않고 꺼진 데까지만 저장 */
@@ -110,6 +141,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         val s = k.o.optJSONObject("setup") ?: JSONObject(); val q = k.o.optJSONObject("prep") ?: JSONObject()
         setup = Setup(s.str("bean"), s.optInt("pack"), s.str("mix"), s.str("water"), s.optString("grinder"), s.optString("setting"), s.optBoolean("auto"), s.n("temp"), if (s.isNull("ratio")) null else s.optBoolean("ratio"))
         prep = Prep(r, !noRinse, b.offset) { pour.scale.tare() }.also { it.given(q.n("bean"), q.n("grounds"), q.n("serverW"), q.n("dripperW")) }
+        goal = Goal.from(k.o.optJSONObject("goal")); offers = listOfNotNull(goal); filled = 0; counted = -1
         brew = b; if (halt) b.halt()
         step()
         viewModelScope.launch { while (session === mine) { step(); delay(33) } }
@@ -213,6 +245,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             prepUi = PrepUi(p.step, p.steps.size, k, p.weight, p.dose, p.bean, p.serverW, p.dripperW, p.grounds, p.goal, on, live, p.steps); buzz = p.buzz
             return
         }
+        count(b)
         prepUi = null; buzz = p.buzz + b.buzz; alarm = b.alarm
         val still = b.phase == Phase.DONE || b.phase == Phase.BYPASS
         val s = ui?.samples?.takeIf { it.size == b.samples.size && !still } ?: b.shownSamples
@@ -251,12 +284,13 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             r = r.withBean(x, l); if (m != null) r = r.with { put("beanName", "${x.label} + ${m.label}") }
         }
         shelf.water(s.water)?.let { r = r.withWater(it, shelf.waters.value) }
+        goal?.let { g -> val ok = Goal.judge(g, r).ok; r = r.with { put("goal", g.json(ok)) }; if (ok && !r.demo) grow(r.id) }
         result = r.id; stamp = null
         viewModelScope.launch { pour.records.add(r); if (!active) pour.running.done(); updateWidgets(getApplication()) }
     }
     /** 드리퍼를 잠깐 들었던 것 → 저장한 기록을 거두고 이어 감 */
     private fun undo() {
-        val id = result ?: return; result = null
+        val id = result ?: return; result = null; ungrow(id)
         viewModelScope.launch { records.find { it.id == id }?.let { shelf.giveBack(it.uses) }; pour.records.remove(id); updateWidgets(getApplication()) }
     }
     fun edit(r: Record, f: (Record) -> Record) = viewModelScope.launch { pour.records.edit(r.id, f) }

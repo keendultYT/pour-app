@@ -146,6 +146,33 @@ fun LevelUp(n: Int, score: Int, close: String, onClose: () -> Unit) {
     }
 }
 
+// ---------- 콩 열 알 = 한 잔 ----------
+@Composable
+fun CupScene(st: com.keendult.pour.test.data.CupStory, close: String, onClose: () -> Unit) {
+    val c = pour; val pc = plantColors(c); val tm = rememberTextMeasurer(); val name = com.keendult.pour.test.data.cupName(st.no); val s = rememberScene("cup ${st.no}", 3.2f, true, .1f to Cue.ROW, 1.2f to Cue.WIN)
+    val l1 = "목표를 ${if (st.no == 1) "열 번" else "${st.no * 10}번"} 이뤘어요"; val l2 = st.part?.let { "그동안 $it 가장 많이 좋아졌어요" }.orEmpty(); val h = com.keendult.pour.test.data.times(st.half)
+    Canvas(Modifier.fillMaxSize()) { drawRect(c.bg, alpha = part01(s.t, 0f, .3f)) }
+    Board(s, "콩 열 알을 모았어요. $name. $l1. $l2" + if (st.half > 0) ". 처음 $h ${st.first}점, 요즘 $h ${st.now}점" else "", onClose) {
+        val f = frame(140f, if (st.half > 0) 196f else 116f, 20f, 130f)
+        Canvas(Modifier.fillMaxSize()) {
+            val t = s.t; val k = f.k
+            val full = part01(t, .75f, 1.5f)
+            translate(f.cx, f.cy) { scale(k * 1.15f, Offset.Zero) { mug(full, t, pc, c.txt, c.card, c.sub, part01(t, 1.6f, 2.4f)); BEANS.forEachIndexed { i, (x, y, r) -> val u = (t - .1f - i * .05f) / .5f; if (u in 0f..1f) coffeeBean(pc, x * 1.7f, mix(-150f, 30f, u * u) + y * .1f, r + u * 90, .4f, 1f, .4f, 1 - part01(u, .85f, 1f)) } } }
+            rings(Offset(f.cx, f.cy), 100 * k, clamp((t - 1.3f) / .9f), k, listOf(0f, .2f), 46f, c.acc)
+            val a = part01(t, 1.5f, 1.9f, ::easeOut); val y = f.ty + (1 - a) * 16 * k; val fit = if (f.wide) size.width * .46f else size.width * .9f
+            say(tm, "콩 열 알을 모았어요", f.tx, y, 16 * k, c.acc, alpha = a, fit = fit); say(tm, name, f.tx, y + 42 * k, 34 * k, c.txt, FontWeight.Bold, alpha = a, fit = fit)
+            say(tm, l1, f.tx, y + 72 * k, 15 * k, c.sub, FontWeight.Medium, alpha = a, fit = fit); if (l2.isNotEmpty()) say(tm, l2, f.tx, y + 94 * k, 15 * k, c.sub, FontWeight.Medium, alpha = a, fit = fit)
+            val b = part01(t, 2f, 2.4f, ::easeOut)
+            if (st.half > 0 && b > 0) {
+                val top = f.ty + 114 * k + (1 - b) * 16 * k; val w = min(300 * k, fit); val o = Offset(f.tx - w / 2, top); val r = CornerRadius(16 * k)
+                drawRoundRect(c.card, o, Size(w, 66 * k), r, alpha = b); drawRoundRect(c.line, o, Size(w, 66 * k), r, Stroke(1.dp.toPx()), alpha = b)
+                for ((i, q) in listOf("처음 $h" to st.first, "요즘 $h" to st.now).withIndex()) { val x = f.tx + (i * 2 - 1) * w / 4; say(tm, q.first, x, top + 25 * k, 13 * k, c.sub, FontWeight.Medium, alpha = b, fit = w * .45f); say(tm, "${q.second}점", x, top + 51 * k, 22 * k, if (i == 1) c.acc else c.txt, FontWeight.Bold, alpha = b) }
+            }
+        }
+        Foot(f, s, 2.3f, 2.7f) { MainButton(close, onClose, Modifier.weight(1f)) }
+    }
+}
+
 // ---------- 지난주 1위 ----------
 @Composable
 fun WinnerScene(w: Won, onBrag: () -> Unit, onAgain: () -> Unit, onClose: () -> Unit) {

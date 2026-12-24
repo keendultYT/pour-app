@@ -96,7 +96,7 @@ fun BrewScreen(vm: BrewViewModel, book: Book, scale: ScaleState, beans: List<Bea
         val p = vm.prepUi; val u = vm.ui
         if (done != null) result(done)
         else if (p != null) PrepScreen(vm, r, book, p, scale, beans, waters, records, picks, hinge, ::leave)
-        else if (u != null) PourScreen(u, scale, vm.at, vm::time, PourActions(vm::zero, vm::pause, vm::stop, vm::back, ::leave, picks.scale), hinge, vm.setup.temp, listOfNotNull(beans.find { it.id == vm.setup.bean }?.label, listOf(vm.setup.grinder, vm.setup.setting).filter { it.isNotEmpty() }.joinToString(" ").takeIf { vm.setup.setting.isNotEmpty() }, waters.find { it.id == vm.setup.water }?.name).joinToString(" · ").ifEmpty { "원두와 분쇄도는 끝나고 넣어도 돼요" })
+        else if (u != null) PourScreen(u, scale, vm.at, vm::time, PourActions(vm::zero, vm::pause, vm::stop, vm::back, ::leave, picks.scale), hinge, vm.setup.temp, listOfNotNull(beans.find { it.id == vm.setup.bean }?.label, listOf(vm.setup.grinder, vm.setup.setting).filter { it.isNotEmpty() }.joinToString(" ").takeIf { vm.setup.setting.isNotEmpty() }, waters.find { it.id == vm.setup.water }?.name).joinToString(" · ").ifEmpty { "원두와 분쇄도는 끝나고 넣어도 돼요" }, vm.goal?.let { it to vm.filled })
     }
     vm.askDose?.let { d -> if (!quit) DoseDialog(r, d, vm::ratio) }
     if (quit) AskDialog("그만 내릴까요?", if (vm.active) "지금까지 부은 것은 기록하지 않아요." else "준비하면서 잰 무게는 지워져요.", "그만두기", vm::close) { quit = false }
@@ -168,12 +168,14 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
             }
         }
     }
+    var aims by rememberSaveable { mutableStateOf(false) }
+    val aim = @Composable { m: Modifier -> if (first && vm.offers.isNotEmpty()) GoalCard(vm.goal, m) { aims = true } }
     val head = @Composable { StageHead(r.name, vm.plan(p.dose).let { q -> listOf("원두 ${(p.grounds ?: p.goal).n()}g", "물 ${(q ?: r).pourWater.n()}g", vm.setup.temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ") }, leave) { ScaleChip(scale, picks.scale, Modifier.widthIn(max = 170.dp)) } }
     val bar = @Composable { StepBar(p.keys.map { it.short }, p.step) }
     val details = @Composable { Details(vm, r, p, k, records, beans, picks, duo) }
     StageFrame(
         head, bar, { dial(it) }, { t -> say(); if (first && !t) amount(Modifier) }, { t -> if (first && t) amount(Modifier); low() },
-        { m, t -> Surface(m, shape = RoundedCornerShape(16.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) { Column(Modifier.scrolls().padding(horizontal = 18.dp, vertical = if (t) 6.dp else 0.dp)) { if (t) Lines(k, true, Modifier, ::open) else details() } } },
+        { m, t -> Surface(m, shape = RoundedCornerShape(16.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) { Column(Modifier.scrolls().padding(horizontal = 18.dp, vertical = if (t) 6.dp else 0.dp)) { aim(Modifier.padding(top = if (t) 6.dp else 16.dp)); if (t) Lines(k, true, Modifier, ::open) else details() } } },
         sayMin = 96.dp, hinge = hinge,
     ) {
         val w = maxWidth; val h = maxHeight
@@ -182,7 +184,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
                 dial(Modifier.fillMaxHeight())
                 Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(6.dp)) {
                     head(); bar()
-                    Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(10.dp)) { say(); if (first) amount(Modifier); details() }
+                    Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(10.dp)) { say(); if (first) amount(Modifier); aim(Modifier); details() }
                     low()
                 }
             }
@@ -192,6 +194,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)) {
                     Column(Modifier.fillMaxWidth().scrolls().heightIn(min = maxHeight), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) { say(); if (first) amount(Modifier.padding(top = 8.dp)) }
+                        aim(Modifier.widthIn(max = 520.dp).padding(top = 12.dp))
                         Lines(k, first, Modifier.widthIn(max = 520.dp).padding(top = 8.dp, bottom = 6.dp), ::open)
                     }
                 }
@@ -205,6 +208,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
         Column(Modifier.weight(1f, fill = false).scrolls(st).padding(horizontal = 18.dp)) { Details(vm, r, p, k, records, beans, picks, duo) { a, y -> tops[a] = y } }
         MainButton("확인", { sheet = null }, Modifier.fillMaxWidth().padding(14.dp))
     }
+    BottomPanel(aims, { aims = false }) { GoalPicker(vm.offers, vm.goal) { vm.aim(it); aims = false } }
     BottomPanel(guide, { guide = false }) {
         PanelTitle(r.name); cardsOf(r).forEach { StepCard(it, "", Modifier.padding(top = 14.dp)) }
         LineButton("닫기", { guide = false }, Modifier.fillMaxWidth().padding(top = 16.dp))
@@ -249,9 +253,12 @@ private fun Line(name: String, value: String, note: String, empty: Boolean, rule
     Column(Modifier.onGloballyPositioned { at = it.boundsInWindow() }) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { f(at) }.heightIn(min = 41.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (name.isNotEmpty()) Text(name, Modifier.width(48.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(value, Modifier.weight(1f, fill = false), color = if (empty) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (note.isNotEmpty()) Text(note, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+            val main = @Composable { m: Modifier -> Text(value, m, color = if (empty) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            // 글자가 크고 덧붙임이 길면 두 줄로 (이름이 '…'만 남지 않게)
+            if (note.length > 9 && LocalDensity.current.fontScale > 1.2f) Column(Modifier.weight(1f).padding(vertical = 6.dp)) { main(Modifier); Text(note, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            else Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                main(Modifier.weight(1f, fill = false))
+                if (note.isNotEmpty()) Text(note, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
             }
             Glyph(Ico.next, null, 18.dp, pour.sub)
         }
@@ -389,16 +396,18 @@ private fun StepCard(c: Card, badge: String, modifier: Modifier = Modifier, on: 
 }
 
 @Composable
-fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -> Double, act: PourActions, hinge: Hinge? = LocalHinge.current, temp: Double? = null, /** 고른 것 한 줄 */ line: String = "") {
+fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -> Double, act: PourActions, hinge: Hinge? = LocalHinge.current, temp: Double? = null, /** 고른 것 한 줄 */ line: String = "", /** 오늘의 목표와 채운 콩 */ pips: Pair<com.keendult.pour.test.data.Goal, Int>? = null) {
     val r = ui.recipe ?: return; val cards = remember(r) { cardsOf(r) }
     var graph by rememberSaveable { mutableStateOf(false) }
     // 준비에서 넘어오면 원은 그대로 있고 아래가 차례로 떠오름
     val come = rememberScene("come", 1f, ui.guide?.phase == Phase.READY)
     val head = @Composable { StageHead(r.name, listOf("원두 ${r.dose.n()}g", "물 ${r.pourWater.n()}g", temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), act.close) { ScaleChip(scale, act.scale, Modifier.widthIn(max = 170.dp)) } }
     val bar = @Composable { StepBar(r.pours.mapIndexed { i, p -> p.name.removeSuffix("푸어").trim().ifEmpty { "${i + 1}차" } } + "드로다운" + listOfNotNull("가수".takeIf { r.bypass != null }), at.first - 1) }
+    // 탭 줄이 없는 넓은 화면에서는 단계 설명 바로 위에
+    val steps = @Composable { m: Modifier -> if (pips == null) StepList(cards, at, m) else Column(m, Arrangement.spacedBy(6.dp)) { GoalPips(pips.first, pips.second, Modifier.fillMaxWidth()); StepList(cards, at, Modifier.fillMaxWidth().weight(1f)) } }
     val swap = @Composable { m: Modifier ->
         Column(m.rise(come, .35f, .9f, 18f)) {
-            Row { SubTabs(listOf(false to "단계 설명", true to "그래프"), graph) { graph = it } }
+            Row(verticalAlignment = Alignment.CenterVertically) { SubTabs(listOf(false to "단계 설명", true to "그래프"), graph) { graph = it }; pips?.let { GoalPips(it.first, it.second, Modifier.weight(1f)) } }
             if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
         }
     }
@@ -406,7 +415,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
     StageFrame(
         head, bar, { Dial(ui, time, it) }, { Hint(ui, scale, Modifier.rise(come, .15f, .55f, 14f)) },
         { t -> PourControls(ui, act, come, if (t) den.fontScale < 1.2f else den.fontScale < 1.2f || tall > 880); if (!t && line.isNotEmpty() && (den.fontScale < 1.4f || tall > 780)) Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        { m, t -> if (t) StepList(cards, at, m) else if (tall >= 700) Column(m, Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) } else swap(m) },
+        { m, t -> if (t) steps(m) else if (tall >= 700) Column(m, Arrangement.spacedBy(12.dp)) { steps(Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) } else swap(m) },
         hinge = hinge,
     ) {
         val w = maxWidth; val h = maxHeight; val pad = EDGE
@@ -414,7 +423,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
             w > h && w >= 560.dp && h < 480.dp -> Row(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 10.dp), Arrangement.spacedBy(20.dp)) {
                         Dial(ui, time, Modifier.fillMaxHeight().align(Alignment.CenterVertically))
                         Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
-                            head(); StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
+                            head(); steps(Modifier.fillMaxWidth().weight(1f))
                             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f).rise(come, .15f, .55f, 14f)); PourControls(ui, act, come, false) }
                         }
             }
@@ -423,13 +432,13 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                 Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Dial(ui, time, Modifier.size(min(w * .46f, h - 80.dp))); Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale, Modifier.rise(come, .15f, .55f, 14f)); PourControls(ui, act, come, false) }
                 }
-                if (h > 370.dp) StepList(cards, at, Modifier.fillMaxWidth().height(h - 270.dp))
+                if (h > 370.dp) steps(Modifier.fillMaxWidth().height(h - 270.dp))
             }
             else -> Column(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 head(); bar(); Stand {
             Spacer(Modifier.height(STAGE_GAP)); Dial(ui, time, Modifier.size(stageDial())); Spacer(Modifier.height(10.dp))
                 Hint(ui, scale, Modifier.rise(come, .15f, .55f, 14f)); Spacer(Modifier.height(10.dp)); PourControls(ui, act, come, h > 700.dp && den.fontScale < 1.4f); Spacer(Modifier.height(4.dp))
-                if (h > 820.dp && w >= 600.dp) Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) }
+                if (h > 820.dp && w >= 600.dp) Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { steps(Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) }
                 else swap(Modifier.fillMaxWidth().weight(1f))
                 if (line.isNotEmpty() && h > 620.dp) Text(line, Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } }

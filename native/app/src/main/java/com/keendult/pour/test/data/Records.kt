@@ -88,6 +88,7 @@ data class Record(
     /** 따라 내린 기록의 이름과 비슷한 정도 */
     val follow: Pair<String, Int>? get() = x.optJSONObject("follow")?.let { it.optString("name") to it.optInt("score") }
     fun ghost() = if (samples.size < 3) null else com.keendult.pour.test.scale.Ghost(id, name, rid, seconds, water, com.keendult.pour.test.scale.monotone(com.keendult.pour.test.scale.smooth(samples)))
+    internal fun extra(k: String): JSONObject? = x.optJSONObject(k)
     /** 체험 저울로 내렸으면 표시해 둠: 커뮤니티에 올리거나 실력에 넣지 않음 */
     fun tried(demo: Boolean) = if (demo) with { put("demo", true) } else this
     /** 저장하기 전에 레시피를 붙임 (웹 scSave) */

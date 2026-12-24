@@ -37,24 +37,25 @@ class Backup(private val file: File, private val records: Records, private val s
     constructor(ctx: Context, records: Records, shelf: Shelf) : this(File(ctx.filesDir, "web.json"), records, shelf)
 
     private val lock = Mutex()
-    private var rest: JSONObject? = null
+    @Volatile private var rest: JSONObject? = null
     private val _kept = MutableStateFlow(Counts())
     private val _rev = MutableStateFlow(0)
     /** 보관한 내용이 바뀔 때마다 늘어남 (레시피북이 다시 읽음) */
     val rev = _rev.asStateFlow()
     val kept = _kept.asStateFlow()
 
-    suspend fun load() = lock.withLock { loadLocked(); Unit }
+    // 잠근 채로 화면 스레드의 차례를 기다리지 않게, 잠그고 푸는 일은 늘 뒤에서 함 (화면 쪽이 잠금을 기다리면 서로 멈춤)
+    suspend fun load() { if (rest == null) withContext(Dispatchers.Default) { lock.withLock { loadLocked() } } }
     /** 보관한 레시피·순서·숨김·즐겨찾기 읽기 */
-    suspend fun <T> book(f: (JSONObject) -> T): T = lock.withLock { f(loadLocked()) }
+    suspend fun <T> book(f: (JSONObject) -> T): T { load(); return lock.withLock { f(loadLocked()) } }
     /** 레시피북 고치기. 고친 때를 적어 두어 그 전에 저장한 백업이 덮지 못하게 함 */
     suspend fun change(now: Long, f: (JSONObject) -> Unit) = edit { f(it); it.put(BOOK_AT, now) }
     /** 레시피북이 아닌 것(커핑 기록) 고치기 */
-    suspend fun edit(f: (JSONObject) -> Unit) = lock.withLock {
+    suspend fun edit(f: (JSONObject) -> Unit) = withContext(Dispatchers.Default) { lock.withLock {
         val o = JSONObject(loadLocked().toString()); f(o)
         withContext(Dispatchers.IO) { write(o) }
         rest = o; _kept.value = countsOf(o, 0); _rev.value++
-    }
+    } }
 
     suspend fun read(text: String): Incoming = shelf.load().let { withContext(Dispatchers.Default) {
         val o = try { JSONObject(text.removePrefix("\uFEFF")) } catch (_: Exception) { throw BadBackup("백업 파일을 읽지 못했어요") }

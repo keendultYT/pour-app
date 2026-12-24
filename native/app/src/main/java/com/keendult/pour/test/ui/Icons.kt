@@ -79,6 +79,7 @@ object Ico {
     val key = line("key", "M14.5 9.5a4 4 0 1 1-3.2-3.9M11 12l8 8M16 17l2-2", 1.9f)
     val screen = line("screen", "M4 5h16v11H4zM9 20h6M12 16v4", 1.9f)
     val inbox = line("inbox", "M4 13h4l1.5 3h5L16 13h4M4 13l3-8h10l3 8v6H4z")
+    val flag = line("flag", "M6 21V4.5M6 5h11.5l-2.8 4 2.8 4H6")
     val stop = line("stop", "M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z", fill = true)
 }
 

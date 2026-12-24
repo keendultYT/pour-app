@@ -111,6 +111,7 @@ class RecordActs(
     val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "저장하고 닫기", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
     val label: ((Record) -> Unit)? = null, val compare: ((Record) -> Unit)? = null,
     /** 이번 추출로 바뀐 실력 (결과 화면에서만) */ val growth: ((Record) -> Growth?)? = null,
+    /** 이번에 정했던 목표 (결과 화면에서만) */ val goal: ((Record) -> GoalEnd?)? = null,
     /** 내 AI에게 추출 조언 받기 (AI 이름) */ val advise: ((Record) -> Unit)? = null, val adviser: String = "", /** 연결된 PC의 AI */ val helper: String = "",
 )
 
@@ -149,6 +150,7 @@ fun RecordDetail(
         Stats(r.seconds, r.poured, r.dose, Modifier.rise(scene, .12f, .45f, 0f))
                 r.span?.takeIf { r.seconds > 0 && !r.halted }?.let { (a, b) -> if (r.atCup) Text("목표 커피액에서 끝냈어요. 시간으로는 판단하지 않아요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium) else EndNote(r.seconds, a, b) }
                 if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(tall).rise(scene, .12f, .45f, 0f), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null, gaps = r.gaps)
+                if (fresh) acts.goal?.invoke(r)?.let { GoalResult(it, scene, Modifier.rise(scene, .5f, .85f)) }
                 grown?.let { SkillCard(it, scene, Modifier.rise(scene, .5f, .85f)) }
                 if (r.broken) BrokenCard(r)
                 if (r.ending.isNotEmpty()) Text(r.ending, color = pour.sub, style = MaterialTheme.typography.bodyMedium)

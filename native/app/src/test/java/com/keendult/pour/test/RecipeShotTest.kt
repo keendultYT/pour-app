@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.keendult.pour.test.data.Book
@@ -139,7 +141,7 @@ class RecipeShotTest {
         RuntimeEnvironment.setQualifiers("$q-xhdpi"); RuntimeEnvironment.setFontScale(font); rule.mainClock.autoAdvance = false
         rule.setContent { PourTheme(dark) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
         rule.mainClock.advanceTimeBy(500); val t = if (none) "적기" else "코만단테 C40 24"
-        rule.onNodeWithText(t, useUnmergedTree = true).performClick()
+        rule.onNodeWithText(t, useUnmergedTree = true).performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(6f, 0f)) }   // 큰 글자에서는 줄 가운데에 아래로 화살표가 떠 있음
         rule.mainClock.advanceTimeBy(140); rule.onRoot().captureRoboImage("build/shots/${name}_a.png"); rule.mainClock.advanceTimeBy(1500); rule.onRoot().captureRoboImage("build/shots/${name}_b.png")
         rule.onNodeWithText("확인").performClick(); rule.mainClock.advanceTimeBy(150); rule.onRoot().captureRoboImage("build/shots/${name}_c.png"); v.close(); app.scale.disconnect()
     }

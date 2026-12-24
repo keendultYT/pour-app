@@ -288,7 +288,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 라벨 QR을 넣으려고 공유하러 갔다 오면 라벨 창으로 돌아옴
     var qrFor by remember { mutableStateOf<Pair<Sheet.RecordLabel, Int>?>(null) }
     LaunchedEffect(qrFor, cm.step == null) { val q = qrFor; if (q != null && cm.step == null) { if (cm.onList == q.second) sh.sheet = q.first.copy(qr = true); qrFor = null } }
-    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, growth = pr::growth)
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, growth = pr::growth, goal = br::ending)
     fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
     fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
@@ -322,8 +322,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
     val shown = br.result ?: vm.result
     LaunchedEffect(shown) { if (shown != null) { kotlinx.coroutines.delay(3000); pr.climb() } }
+    // 열 알을 모은 한 잔: 레벨업이 있으면 그다음에
+    var cupOn by remember { mutableStateOf(false) }
+    LaunchedEffect(br.cup != null, pr.up != null, shown) { if (br.cup == null) cupOn = false else if (pr.up == null) { kotlinx.coroutines.delay(3600); cupOn = !br.open || br.result != null } }
     /** 하는 중에는 아무것도 띄우지 않음 */
-    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || bk.open || pr.up != null || cm.won != null || tr.page || tr.card
+    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || bk.open || pr.up != null || br.cup != null || cm.won != null || tr.page || tr.card
     LaunchedEffect(busy, tr.queue) { if (!busy && tr.queue.isNotEmpty() && tr.note == null) { kotlinx.coroutines.delay(if (shown != null) 3400 else 900); tr.note = tr.queue.first() } }
 
     val info = currentWindowAdaptiveInfoV2()
@@ -466,6 +469,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         com.keendult.pour.test.ui.TriedScreen(tr, ::tryIt)
         val cheer = pr.up
         cheer?.let { (n, sc) -> com.keendult.pour.test.ui.LevelUp(n, sc, if (shown != null) "결과 보기" else "계속") { pr.up = null } }
+        if (cupOn && cheer == null) br.cup?.let { c -> com.keendult.pour.test.ui.CupScene(remember(c) { br.story(c) }, if (shown != null) "결과 보기" else "계속") { br.cup = null } }
         com.keendult.pour.test.ui.FinishScene(tr, if (cm.me.fixed) cm.me.who else "") { b -> try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, tr.picture(b)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기")) } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요") } }
         // 넓은 화면은 제목 줄 오른쪽 빈자리에, 폰은 제목 줄 바로 아래에. 어느 쪽이든 본문을 되도록 안 가림
         val roomy = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 880.dp

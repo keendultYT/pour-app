@@ -117,3 +117,26 @@ internal fun DrawScope.confetti(o: Offset, u: Float, w: Float, cols: List<Color>
         translate(q.x, q.y) { rotate(i * 47 + u * 500, Offset.Zero) { scale(kotlin.math.cos(u * 14 + i) * k, k, Offset.Zero) { drawRect(cols[i % cols.size], Offset(-4f, -6f), Size(8f, 12f), clamp((1 - u) * 3)) } } }
     }
 }
+
+/** 아직 안 채운 콩 */
+internal fun DrawScope.beanRing(r: Float, c: Color) = at(0f, 0f, r) { drawOval(c, Offset(-25f, -34f), Size(50f, 68f), style = pen(4.5f)); drawPath(SEAM, c, style = pen(4.5f)) }
+
+// ---------- 목표의 콩 (시안: pour-guide mock/daily-goal) ----------
+/** 병에 쌓이는 콩 열 알의 자리와 기울기 */
+internal val BEANS = listOf(Triple(-20f, 70f, 40f), Triple(2f, 74f, -20f), Triple(23f, 69f, 70f), Triple(-11f, 55f, -50f), Triple(12f, 56f, 20f), Triple(-25f, 49f, 10f), Triple(26f, 48f, -30f), Triple(0f, 41f, 60f), Triple(-15f, 34f, -20f), Triple(16f, 33f, 35f))
+private val JAR by p("M-38 8L-33 78Q-32 86 -24 86H24Q32 86 33 78L38 8")
+private val JAR_MARK by p("M-34 46h10M-32 26h6")
+/** 콩 [n]알이 든 병. [drop] = 마지막 콩이 떨어진 정도 */
+internal fun DrawScope.jar(n: Int, drop: Float, c: PlantColors, line: Color, mark: Color) {
+    BEANS.take(n).forEachIndexed { i, (x, y, r) -> val last = i == n - 1; val u = if (last) clamp(drop) else 1f; if (u > 0) coffeeBean(c, x, y - 90 * (1 - u * u), r - 120 * (1 - u), .3f, 1f, .4f, clamp(u * 5)) }
+    drawPath(JAR_MARK, mark, style = pen(2.5f)); drawPath(JAR, line, style = pen(3f))
+}
+private val MUG by p("M-74 -36H74L64 62Q62 82 42 82H-42Q-62 82 -64 62Z")
+private val MUG_EAR by p("M72 -16h16a26 26 0 0 1 0 52H67")
+/** 커피가 [f]만큼 찬 잔 */
+internal fun DrawScope.mug(f: Float, t: Float, c: PlantColors, line: Color, back: Color, steam: Color, hot: Float) {
+    drawPath(MUG_EAR, line, style = pen(5f)); drawPath(MUG, back)
+    if (f > 0) clipPath(MUG) { val y = mix(80f, -14f, f); val w = sin(t * 8) * 2.5f * (1 - hot); drawPath(Path().apply { moveTo(-80f, y + w); quadraticTo(-40f, y - w * 2, 0f, y); quadraticTo(40f, y + w * 2, 80f, y - w); lineTo(80f, 90f); lineTo(-80f, 90f); close() }, c.coffee) }
+    drawPath(MUG, line, style = pen(5f)); drawLine(line, Offset(-90f, 104f), Offset(90f, 104f), 5f, StrokeCap.Round)
+    steam(steam, listOf(-32f, 2f, 36f), { -62f - it % 2 * 6 }, hot, .7f * hot)
+}

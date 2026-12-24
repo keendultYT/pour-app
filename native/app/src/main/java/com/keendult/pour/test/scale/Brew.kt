@@ -295,11 +295,13 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     private var cupReal = false
     private var extra = 0.0
 
+    /** 지금까지 부은 푸어 */
+    val steps get() = p.mapIndexed { i, q -> val l = log.getOrNull(i); Step(q.name, q.target, q.targetMax, q.at, l?.startT, l?.endT, l?.endW) }
+
     private fun done() {
         phase = Phase.DONE
         val s = smooth(samples.filter { it.t < endT - .05 } + Sample(endT, peak))
         val r = recipe
-        val steps = p.mapIndexed { i, q -> val l = log.getOrNull(i); Step(q.name, q.target, q.targetMax, q.at, l?.startT, l?.endT, l?.endW) }
         finished = Finished(endT, peak, s, r.dose, kind, r, steps, extra, cup, grounds, cupReal,
             if (byCup) Dual(
                 smooth(cs.filter { it.t < endT - .05 } + Sample(endT, cup!!)), ret, coffee?.first, hitT, openT?.takeIf { it < endT },

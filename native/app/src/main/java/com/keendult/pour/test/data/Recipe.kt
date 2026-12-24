@@ -270,16 +270,18 @@ fun partsOf(steps: List<Step>, samples: List<com.keendult.pour.test.scale.Sample
     val tm = steps.drop(1)
     if (tm.isNotEmpty()) parts += Mark("타이밍", 30.0, tm.sumOf { s -> s.late?.let { max(0.0, 1 - max(0.0, abs(it) - 3) / 12) } ?: 0.0 } / tm.size)
     if (samples.size > 4 && steps.any { it.endT != null }) {
-        val fl = samples.mapIndexed { i, p -> var j = i; while (j > 0 && p.t - samples[j].t < 1) j--; val dt = p.t - samples[j].t; if (dt > 0) max(0.0, (p.w - samples[j].w) / dt) else 0.0 }
-        val even = steps.mapNotNull { s ->
-            if (s.startT == null || s.endT == null || s.endT - s.startT < 3) return@mapNotNull null
-            val v = samples.indices.filter { samples[it].t > s.startT + 1 && samples[it].t < s.endT - .5 }.map { fl[it] }
-            if (v.size < 3) return@mapNotNull null
-            val m = v.average(); if (m < .5) return@mapNotNull null
-            max(0.0, 1 - sqrt(v.sumOf { (it - m) * (it - m) } / v.size) / m / .6)
-        }
+        val fl = flows(samples); val even = steps.mapNotNull { evenOf(it, samples, fl) }
         if (even.isNotEmpty()) parts += Mark("고른 유량", 20.0, even.average())
     }
     if (endMin != null && endMax != null) parts += Mark("끝난 시간", 10.0, max(0.0, 1 - (if (t < endMin) endMin - t else if (t > endMax) t - endMax else 0.0) / 30))
     return parts
+}
+private fun flows(samples: List<com.keendult.pour.test.scale.Sample>): List<Double> { var j = 0; return samples.mapIndexed { i, p -> while (j < i && p.t - samples[j].t >= 1 && p.t - samples[j + 1].t >= 1) j++; val dt = p.t - samples[j].t; if (dt > 0) max(0.0, (p.w - samples[j].w) / dt) else 0.0 } }
+/** 푸어 하나의 물줄기가 얼마나 골랐는지 0~1. 너무 짧으면 null */
+fun evenOf(s: Step, samples: List<com.keendult.pour.test.scale.Sample>, fl: List<Double> = flows(samples)): Double? {
+    if (s.startT == null || s.endT == null || s.endT - s.startT < 3) return null
+    val v = samples.indices.filter { samples[it].t > s.startT + 1 && samples[it].t < s.endT - .5 }.map { fl[it] }
+    if (v.size < 3) return null
+    val m = v.average(); if (m < .5) return null
+    return max(0.0, 1 - sqrt(v.sumOf { (it - m) * (it - m) } / v.size) / m / .6)
 }
