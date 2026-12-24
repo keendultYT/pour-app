@@ -25,7 +25,8 @@ class HttpNet(private val base: String = "https://pour-community.keendult.worker
         val (code, text) = try {
             val c = URL(base + path + if (beta) (if ('?' in path) "&beta=1" else "?beta=1") else "").openConnection() as HttpURLConnection
             try {
-                c.connectTimeout = 10_000; c.readTimeout = 20_000; c.useCaches = false
+                c.connectTimeout = 10_000; c.useCaches = false
+                c.readTimeout = if (path.startsWith("/bean-orders")) 90_000 else 20_000   // AI가 긴 캡처를 읽는 동안 기다림
                 c.setRequestProperty("Origin", if (beta) "https://beta.keendult.com" else "https://pour.keendult.com")   // 서버는 아는 주소에서 온 것만 받음
                 if (body != null) { c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(body.toString().toByteArray()) } }
                 c.responseCode to ((if (c.responseCode < 400) c.inputStream else c.errorStream)?.use { it.readBytes().decodeToString() } ?: "")

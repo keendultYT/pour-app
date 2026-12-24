@@ -80,7 +80,9 @@ class BeanDraft(val old: Bean?) {
     var rest by mutableStateOf(old?.restSet?.toString().orEmpty())
     var photo by mutableStateOf(old?.photo)
     val grams get() = total.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 20000 }
-    val missing get() = when { roast == null && level == null -> "로스팅 날짜와 정도를 골라 주세요"; roast == null -> "로스팅 날짜를 골라 주세요"; level == null -> "로스팅 정도를 골라 주세요"; grams == null -> "양을 적어 주세요"; else -> null }
+    /** 날짜나 정도 없이 등록한 원두(구매내역·AI 제안)는 비운 채로도 고칠 수 있음 */
+    val lax = old != null && (old.roast == null || old.level == null)
+    val missing get() = when { lax && grams != null -> null; roast == null && level == null -> "로스팅 날짜와 정도를 골라 주세요"; roast == null -> "로스팅 날짜를 골라 주세요"; level == null -> "로스팅 정도를 골라 주세요"; grams == null -> "양을 적어 주세요"; else -> null }
 
     /** 상품명에서 찾은 것만 채움 */
     fun fill(s: String) {
@@ -182,6 +184,8 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun say(s: String) = pour.scale.say(s)
+    /** 구매내역 캡처로 등록 */
+    val order = OrderDesk(pour, viewModelScope, { x -> sheet.also { sheet = x } }) { filter = null; query = ""; showPart(0) }
     fun showPart(i: Int) { part = i; prefs.edit { putInt("shelfPart", i) } }
     fun sortBy(added: Boolean) { byAdded = added; prefs.edit { putBoolean("byAdded", added) } }
     fun labelMessage(s: String) { message = s.take(20); prefs.edit { putString("labelMsg", message) } }

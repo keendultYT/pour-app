@@ -115,7 +115,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val s = vm.sheet
-    val kept = androidx.compose.runtime.remember { arrayOfNulls<Any>(3) }   // 닫히는 동안 내용이 먼저 사라지지 않게
+    val kept = androidx.compose.runtime.remember { arrayOfNulls<Any>(4) }   // 닫히는 동안 내용이 먼저 사라지지 않게
     // 라벨은 전체 화면, 나머지는 창. 인쇄 창은 라벨 화면 위에 뜸
     val tag = (s as? Sheet.Print)?.label ?: s as? Sheet.Tag; if (tag != null) kept[2] = tag
     com.keendult.pour.test.ui.FullPanel(tag != null, { vm.sheet = null }) {
@@ -136,6 +136,10 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
             null -> {}
         }
     }
+    val od = vm.order
+    com.keendult.pour.test.ui.FullPanel(od.at != null, od::back) { com.keendult.pour.test.ui.OrderScreen(od) }
+    val a = od.ask; if (a != null) kept[3] = a
+    BottomPanel(a != null, { od.ask = null }, outside = a !is OrderAsk.Fix) { (kept[3] as? OrderAsk)?.let { com.keendult.pour.test.ui.OrderAskPanel(od, it, beans, vm::say) } }
     val p = vm.picker; if (p != null) kept[1] = p
     BottomPanel(p != null, { vm.picker = null }) {
         (kept[1] as? Picker)?.let { x ->

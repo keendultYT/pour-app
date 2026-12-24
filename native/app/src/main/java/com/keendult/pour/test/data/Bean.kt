@@ -76,7 +76,7 @@ data class Bean(
 
     fun days(): String = when (status()) {
         St.DONE -> "다 마심"
-        St.FROZEN -> if (left <= 0) "상온엔 없음" else "${age()}일째에 멈춤"
+        St.FROZEN -> if (left <= 0) "상온엔 없음" else (if (roast == null) "냉동 중" else "${age()}일째에 멈춤")
         St.RESTING -> "디개싱 ${rest - age()}일 뒤"
         St.OLD -> "${age()}일째 · 지남"
         St.READY -> if (roast == null) "날짜 없음" else "${age()}일째"
@@ -106,9 +106,9 @@ data class Bean(
     }
 }
 
-/** 마시기 좋은 순: 좋음 → 디개싱(곧 끝나는 것부터) → 지남 → 냉동 */
+/** 마시기 좋은 순: 좋음 → 디개싱(곧 끝나는 것부터) → 지남 → 날짜 없음 → 냉동 */
 fun List<Bean>.byReady() = sortedWith(compareBy<Bean> { rank(it) }.thenBy { if (rank(it) == 1) it.rest - it.age() else -it.age() })
-private fun rank(b: Bean) = when (b.status()) { St.READY -> 0; St.RESTING -> 1; St.OLD -> 2; else -> 3 }
+private fun rank(b: Bean) = when (b.status()) { St.READY -> if (b.roast == null) 3 else 0; St.RESTING -> 1; St.OLD -> 2; else -> 4 }
 
 private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs", "price", "priceG")
 private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)

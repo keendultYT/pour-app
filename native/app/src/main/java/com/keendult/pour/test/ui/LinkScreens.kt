@@ -100,7 +100,7 @@ fun LinkScreens(vm: LinkViewModel, beans: List<Bean>, onRecipe: (Recipe) -> Unit
 
 /** 한 칸 또는 두 칸 */
 @Composable
-private fun Pages(modifier: Modifier, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
+internal fun Pages(modifier: Modifier, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
     if (twoUp()) TwoPage(modifier, { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), content = left) }) { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), content = right) }
     else BoxWithConstraints(modifier.fillMaxWidth(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 640.dp).fillMaxSize().scrolls().padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) { left(); right() } }
 }
