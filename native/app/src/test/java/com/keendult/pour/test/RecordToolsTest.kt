@@ -77,7 +77,7 @@ class RecordToolsTest {
     private val sh get() = ViewModelProvider(rule.activity)[ShelfViewModel::class.java]
     private val cm get() = ViewModelProvider(rule.activity)[CommunityViewModel::class.java]
     private val app get() = sh.getApplication<PourApp>()
-    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(10); pass(.1) }; error(what) }
     private fun tap(s: String) { val n = rule.onAllNodes(hasText(s) and hasClickAction()).onLast(); if (n.isDisplayed()) n.performClick() else n.performSemanticsAction(SemanticsActions.OnClick); pass(1.0) }
     private fun has(s: String) = rule.onAllNodes(hasText(s, substring = true), true).fetchSemanticsNodes().isNotEmpty()

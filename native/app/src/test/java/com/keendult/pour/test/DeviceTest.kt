@@ -215,6 +215,9 @@ class DeviceTabletTest : DeviceWalk() {
     @Test fun t600() = walk("w600dp-h960dp-port", DOCK)
     @Test fun t960() = walk("w960dp-h600dp-land", DOCK)
     @Test fun t800() = walk("w800dp-h1280dp-port", DOCK)
+    /** 사용자 태블릿 K11 (1200 × 1920, 213dpi) */
+    @Test fun k11land() = walk("w1442dp-h901dp-land-night", Triple(28, 55, 0))
+    @Test fun k11port() = walk("w901dp-h1442dp-port-night", Triple(28, 55, 0))
     @Test fun t1280() = walk("w1280dp-h800dp-land", DOCK)
     @Test fun t1280big() = walk("w1280dp-h800dp-land-night", DOCK, 1.3f)
 }

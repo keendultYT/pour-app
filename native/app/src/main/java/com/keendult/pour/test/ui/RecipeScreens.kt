@@ -62,7 +62,7 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int)
     }
     vm.search?.let { Field("", it, { v -> vm.search = v }, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "레시피 · 드리퍼 · 사람 이름 찾기") }
     val searching = !vm.search.isNullOrBlank()
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().slides().padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
         IconChip(if (vm.search == null) Ico.search else Ico.close, if (vm.search == null) "찾기" else "찾기 닫기") { vm.search = if (vm.search == null) "" else null }
         if (searching) return@Row
         IconChip(Ico.shuffle, "오늘의 레시피 뽑기", vm::spin)

@@ -72,7 +72,7 @@ private const val H = 292f
 @Composable
 internal fun MovingGuide(scenes: List<Step>, modifier: Modifier = Modifier) {
     // 눕힌 폰처럼 낮은 화면에서는 그림이 높이의 절반을 넘지 않게
-    val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * .5f * W / H).toDp() }.coerceIn(200.dp, 460.dp)
+    val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * .5f * W / H).toDp() }.coerceIn(200.dp, 640.dp)
     var i by rememberSaveable(scenes.size) { mutableIntStateOf(0) }; var run by rememberSaveable(scenes.size) { mutableStateOf(true) }; var end by rememberSaveable(scenes.size) { mutableStateOf(false) }
     val t = rememberSaveable(scenes.size) { mutableFloatStateOf(0f) }; var still by remember { mutableStateOf(false) }
     val s = scenes[i.coerceIn(scenes.indices)]
@@ -86,7 +86,7 @@ internal fun MovingGuide(scenes: List<Step>, modifier: Modifier = Modifier) {
     }
     val c = pour; val tm = rememberTextMeasurer(32); val label = MaterialTheme.typography.titleSmall; val desk = lerpDesk(c.bg, c.txt)
     Column(modifier.fillMaxWidth()) {
-        // 폭에서 높이가 정해짐: 넓은 화면에서는 그림이 460dp까지만 커지고 위아래가 잘리지 않음
+        // 폭에서 높이가 정해짐: 넓은 화면에서는 그림이 640dp까지만 커지고 위아래가 잘리지 않음
         Box(Modifier.widthIn(max = most).fillMaxWidth().aspectRatio(W / H).clip(RoundedCornerShape(16.dp)).background(desk), Alignment.Center) {
             Canvas(Modifier.fillMaxSize()
                 .pointerInput(scenes.size) { var d = 0f; detectHorizontalDragGestures({ d = 0f }, { if (abs(d) > 40.dp.toPx()) go(i + if (d < 0) 1 else -1) }) { p, x -> p.consume(); d += x } }

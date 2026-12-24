@@ -29,6 +29,14 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -39,18 +47,19 @@ val HintKey = SemanticsPropertyKey<Boolean>("ScrollHint")
 @Composable
 fun Modifier.scrolls(st: ScrollState = rememberScrollState()): Modifier = scrollHint(st) { st.maxValue < Int.MAX_VALUE && st.maxValue - st.value > 16.dp.toPx() }.verticalScroll(st)
 
-/** 카드 목록. 한 번 밀고 나면 아는 것이니 맨 위에 있을 때만 안내함 */
+/** 카드 목록. 한 번 밀고 나면 아는 것이니 맨 위에 있을 때만 안내하고, 카드 글자를 가리지 않게 까딱인 뒤 사라짐 */
 @Composable
 fun HintList(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(0.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, content: LazyListScope.() -> Unit) {
     val st = rememberLazyListState()
-    LazyColumn(modifier.scrollHint(st) { st.canScrollForward && st.firstVisibleItemIndex == 0 && st.firstVisibleItemScrollOffset < 8.dp.toPx() }, st, contentPadding, verticalArrangement = verticalArrangement, content = content)
+    LazyColumn(modifier.scrollHint(st, stay = false) { st.canScrollForward && st.firstVisibleItemIndex == 0 && st.firstVisibleItemScrollOffset < 8.dp.toPx() }, st, contentPadding, verticalArrangement = verticalArrangement, content = content)
 }
 
 /** 아래 가운데에 뜨는 화살표. 나올 때 세 번 까딱이고 멈춤. 미는 동안과 끝까지 내렸을 때는 없음. 누르면 한 화면 내려감 */
 @Composable
 fun Modifier.scrollHint(st: ScrollableState, /** false = 까딱이고 나면 사라짐 (붓는 중 읽는 좁은 칸) */ stay: Boolean = true, /** 바뀌면 다시 안내 */ key: Any? = null, more: Density.() -> Boolean): Modifier {
     val c = pour; val den = androidx.compose.ui.platform.LocalDensity.current; val scope = rememberCoroutineScope(); val ask by rememberUpdatedState(more)
-    val on by remember(st, den) { derivedStateOf { !st.isScrollInProgress && den.ask() } }
+    val keys = WindowInsets.ime
+    val on by remember(st, den, keys) { derivedStateOf { !st.isScrollInProgress && keys.getBottom(den) == 0 && den.ask() } }
     val show = remember { Animatable(0f) }; val bob = remember { Animatable(0f) }
     LaunchedEffect(on, key) {
         if (!on) { show.animateTo(0f, tween(120)); return@LaunchedEffect }
@@ -78,4 +87,33 @@ fun Modifier.scrollHint(st: ScrollableState, /** false = 까딱이고 나면 사
             val a = 5.dp.toPx()
             drawPath(Path().apply { moveTo(o.x - a, o.y - a / 2); lineTo(o.x, o.y + a / 2); lineTo(o.x + a, o.y - a / 2) }, c.acc, k, Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
+}
+
+/** 옆으로 미는 줄. 오른쪽에 더 있으면 끝이 흐려지고 꺾쇠가 보임. 꺾쇠를 누르면 넘어감 */
+@Composable
+fun Modifier.slides(st: ScrollState = rememberScrollState()): Modifier {
+    val c = pour; val scope = rememberCoroutineScope()
+    val more by remember(st) { derivedStateOf { st.maxValue < Int.MAX_VALUE && st.maxValue - st.value > 4 } }
+    val k by androidx.compose.animation.core.animateFloatAsState(if (more) 1f else 0f, tween(180), label = "more")
+    return pointerInput(st) {
+        awaitEachGesture {
+            val d = awaitFirstDown(false, PointerEventPass.Initial); if (!more || d.position.x < size.width - 36.dp.toPx()) return@awaitEachGesture
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == d.id } ?: break
+                if ((e.position - d.position).getDistance() > viewConfiguration.touchSlop) break
+                if (!e.pressed) { e.consume(); val by = size.width * .7f; scope.launch { st.animateScrollBy(by, tween(320)) }; break }
+            }
+        }
+    }.drawWithContent {
+        drawContent(); if (k <= 0f) return@drawWithContent
+        val a = 4.5.dp.toPx(); val x = size.width - 14.dp.toPx(); val y = 19.dp.toPx().coerceAtMost(size.height / 2)
+        drawPath(Path().apply { moveTo(x - a / 2, y - a); lineTo(x + a / 2, y); lineTo(x - a / 2, y + a) }, c.t2, k, Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent(); if (k > 0f) { val w = 56.dp.toPx(); drawRect(Brush.horizontalGradient(0f to Color.Black, .55f to Color.Black.copy(alpha = 1 - k), 1f to Color.Black.copy(alpha = 1 - k), startX = size.width - w, endX = size.width), blendMode = BlendMode.DstIn) }
+    }.horizontalScroll(st)
+}
+
+/** 아래로 이어지는 글이 칸 끝에서 반 토막으로 잘려 보이지 않게 흐려짐 */
+fun Modifier.melts(more: () -> Boolean): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+    drawContent(); if (more()) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 44.dp.toPx(), endY = size.height), blendMode = BlendMode.DstIn)
 }

@@ -1,5 +1,17 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.animateContentSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -48,6 +60,10 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun TopBack(open: Boolean, onBack: () -> Unit) { if (open) BackHandler(onBack = onBack) }
 
+/** 창 제목. 밀어 올렸을 때 위에 남는 줄에 씀 */
+internal class PanelBar { var title by mutableStateOf("") }
+internal val LocalPanelBar = compositionLocalOf<PanelBar?> { null }
+
 /** 떠오르는 창. 폰은 아래에서, 태블릿과 펼친 폴드는 화면 가운데에. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
 @Composable
 fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -66,12 +82,19 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
             exit = slideOutVertically(spring(stiffness = 500f)) { if (spot.mid) it / 10 else it } + fadeOut(),
         ) {
             Surface(
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height)
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).animateContentSize(spring(stiffness = 500f))
                     .clickable(remember0(), indication = null) {},
                 shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
             ) {
                 Box {
-                    Column(Modifier.scrolls().padding(20.dp), content = content)
+                    val st = rememberScrollState(); val bar = remember { PanelBar() }
+                    CompositionLocalProvider(LocalPanelBar provides bar) { Column(Modifier.scrolls(st).padding(20.dp), content = content) }
+                    // 밀어 올리면 제목 줄이 위에 남음: 내용이 닫기 버튼 밑으로 겹치지 않게
+                    val up by remember { derivedStateOf { st.value > 0 } }; val k by animateFloatAsState(if (up) 1f else 0f, label = "bar")
+                    if ((onDismiss != null || help != null) && k > 0f) Box(Modifier.fillMaxWidth().height(60.dp).graphicsLayer { alpha = k }.background(pour.card).clearAndSetSemantics { }, Alignment.CenterStart) {
+                        Text(bar.title, Modifier.padding(start = 20.dp, end = if (help != null) 108.dp else 60.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(pour.line))
+                    }
                     if (help != null) Surface(help, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 58.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.sub, border = BorderStroke(1.dp, pour.line)) {
                         Box(contentAlignment = Alignment.Center) { Glyph(Ico.help, "안내 보기", 22.dp) }
                     }

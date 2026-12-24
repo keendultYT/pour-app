@@ -349,7 +349,7 @@ private fun Score(vm: CuppingViewModel, c: Cupping, i: Int, cool: Boolean, st: L
 }
 @Composable
 private fun SampleTabs(c: Cupping, on: Int, wait: List<Int>, f: (Int) -> Unit) = Column {
-    if (c.samples.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(18.dp)) {
+    if (c.samples.size > 1) Row(Modifier.fillMaxWidth().slides(), Arrangement.spacedBy(18.dp)) {
         c.samples.indices.forEach { i ->
             Row(Modifier.selectable(i == on, role = Role.Tab) { f(i) }.heightIn(min = 44.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                 Text(c.called(i, c.short(i).split(' ').let { w -> w.take(2).joinToString(" ").takeIf { it.length <= 9 } ?: w[0].take(9) }), color = if (i == on) pour.acc else pour.t2, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)

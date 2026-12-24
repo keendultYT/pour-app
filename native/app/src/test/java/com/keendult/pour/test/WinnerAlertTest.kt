@@ -45,7 +45,7 @@ class WinnerAlertTest {
     private val app by lazy { cm.getApplication<PourApp>() }
     private val nm get() = app.getSystemService(NotificationManager::class.java)
     private val note get() = shadowOf(nm).allNotifications.singleOrNull()
-    private fun pass(s: Double) = repeat((s * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(s: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((s * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(10); pass(.1) }; error(what) }
     private fun jobs() = WorkManager.getInstance(app).getWorkInfosByTag(WinnerAlert.TAG).get().filter { it.state == WorkInfo.State.ENQUEUED }
     private val to = System.currentTimeMillis()

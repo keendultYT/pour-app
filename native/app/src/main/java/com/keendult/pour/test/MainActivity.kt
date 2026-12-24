@@ -19,6 +19,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -335,7 +337,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
                     openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true },
-                    noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울 화면은 아래 저울 칸에 있어요") }) else null,
+                    noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울은 메뉴에 있어요") }) else null,
                 ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } },
             )
             1 -> if (bookPart == 2) {
@@ -424,7 +426,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, false) } else { tab = 0; part = 0; vm.resume(k, false) } },
             { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, true) } else { tab = 0; part = 0; vm.resume(k, true) } },
         ) { left = null; app.holding = false; app.running.clear(); vm.scale.say("내리던 것을 버렸어요") }
-        SnackbarHost(snack, Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 56.dp))
+        // 넓은 화면은 제목 줄 오른쪽 빈자리에, 폰은 제목 줄 바로 아래에. 어느 쪽이든 본문을 되도록 안 가림
+        val roomy = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 880.dp
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) Modifier.padding(start = 440.dp, end = 110.dp) else Modifier.padding(top = 56.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) { SnackbarHost(snack, Modifier.widthIn(max = 460.dp)) }
     } }
 }
 

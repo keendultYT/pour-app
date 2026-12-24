@@ -366,7 +366,7 @@ fun StepList(cards: List<Card>, at: Pair<Int, String>, modifier: Modifier = Modi
         st.animateScrollToItem(now)
     }
     BoxWithConstraints(modifier.background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))) {
-        LazyColumn(Modifier.fillMaxSize().scrollHint(st, stay = false, key = now) {
+        LazyColumn(Modifier.fillMaxSize().melts { st.canScrollForward }.scrollHint(st, stay = false, key = now) {
             // 지금 단계 설명이 칸 아래로 잘렸을 때만
             st.layoutInfo.let { l -> l.visibleItemsInfo.firstOrNull { it.index == now }?.let { it.offset + it.size > l.viewportEndOffset - 8.dp.toPx() } ?: false }
         }, st, PaddingValues(16.dp, 14.dp, 16.dp, (maxHeight - 90.dp).coerceAtLeast(14.dp)), verticalArrangement = Arrangement.spacedBy(20.dp)) {

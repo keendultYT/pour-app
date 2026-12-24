@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
 class GrindAppTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
-    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun until(what: String, ok: () -> Boolean) { for (i in 0..600) { if (ok()) return; Thread.sleep(20); pass(.1) }; error(what) }
     private val vm get() = ViewModelProvider(rule.activity)[GrindViewModel::class.java]
     private val app get() = vm.getApplication<PourApp>()

@@ -1,5 +1,17 @@
 package com.keendult.pour.test.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,7 +71,7 @@ fun Note(s: String, modifier: Modifier = Modifier, warn: Boolean = false) =
 fun Label(s: String, modifier: Modifier = Modifier) = Text(s, modifier.padding(top = 16.dp, bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
 
 @Composable
-fun PanelTitle(s: String) = Text(s, Modifier.padding(end = 40.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium)
+fun PanelTitle(s: String) { val bar = LocalPanelBar.current; androidx.compose.runtime.SideEffect { bar?.title = s }; Text(s, Modifier.padding(end = 40.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium) }
 
 @Composable
 fun Chip(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(
@@ -76,14 +88,17 @@ fun <T> Chips(items: List<Pair<T, String>>, on: T?, onPick: (T) -> Unit, modifie
 /** 한 줄로 옆으로 미는 거르기 칩 */
 @Composable
 fun <T> ChipRow(items: List<Pair<T, String>>, on: T, onPick: (T) -> Unit, modifier: Modifier = Modifier) =
-    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { items.forEach { (k, l) -> Chip(l, k == on, { onPick(k) }) } }
+    Row(modifier.fillMaxWidth().slides(), Arrangement.spacedBy(8.dp)) { items.forEach { (k, l) -> Chip(l, k == on, { onPick(k) }) } }
 
 @Composable
 fun Field(
     label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", unit: String = "", number: Boolean = false, max: Int = 80,
 ) = Column(modifier) {
     if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-    Row(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    // 자판이 다 올라오면 글자만이 아니라 칸 전체가 보이게 밀어 줌
+    val show = remember { BringIntoViewRequester() }; var size by remember { mutableStateOf(IntSize.Zero) }; var on by remember { mutableStateOf(false) }; val den = LocalDensity.current; val keys = WindowInsets.ime.getBottom(den)
+    LaunchedEffect(on, keys) { if (on && keys > 0) { delay(80); val m = with(den) { 12.dp.toPx() }; show.bringIntoView(Rect(0f, -m, size.width.toFloat(), size.height + m)) } }
+    Row(Modifier.bringIntoViewRequester(show).onSizeChanged { size = it }.onFocusChanged { on = it.hasFocus }.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
             if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(

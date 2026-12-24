@@ -116,7 +116,7 @@ private fun Alert(title: String, text: String, onClick: (() -> Unit)? = null) {
     val body = @Composable { Column(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(3.dp)) { Text(title, color = pour.acc, style = MaterialTheme.typography.titleSmall); Text(text, color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
     if (onClick != null) Surface(onClick, m, shape = shape, color = pour.card, border = b) { body() } else Surface(m, shape, pour.card, border = b) { body() }
 }
-@Composable private fun Two(a: String, onA: () -> Unit, b: String, onB: () -> Unit, enabled: Boolean = true) = Row(Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = WIDE).fillMaxWidth(), Arrangement.spacedBy(10.dp)) { LineButton(a, onA, Modifier.weight(1f), enabled = enabled); MainButton(b, onB, Modifier.weight(1f), enabled = enabled) }
+@Composable private fun Two(a: String, onA: () -> Unit, b: String, onB: () -> Unit, enabled: Boolean = true) = Row(Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = if (twoUp()) Dp.Unspecified else WIDE).fillMaxWidth(), Arrangement.spacedBy(10.dp)) { LineButton(a, onA, Modifier.weight(1f), enabled = enabled); MainButton(b, onB, Modifier.weight(1f), enabled = enabled) }
 @Composable
 private fun Busy() = Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}, Alignment.Center) {
     Row(Modifier.background(pour.card, RoundedCornerShape(16.dp)).padding(20.dp, 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), pour.acc, 2.dp); Text("가루를 세고 있어요", color = pour.txt, style = MaterialTheme.typography.titleSmall) }

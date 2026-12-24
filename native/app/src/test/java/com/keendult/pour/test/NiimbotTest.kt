@@ -147,7 +147,7 @@ class PrintScreenTest {
     private val vm get() = ViewModelProvider(rule.activity)[ShelfViewModel::class.java]
     private val wide = FakeNiimbot(785, 567, failAt = 2); private val thin = FakeNiimbot(2304, 96, version = 204)
     private val radio = FakeRadio(linkedMapOf(Near("AA:1", "B21_Pro-H123") to wide, Near("AA:2", "D110-A77") to thin))
-    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun wait(what: String, ok: () -> Boolean) { for (i in 0..300) { if (ok()) return; Thread.sleep(10); pass(.1) }; error("$what · ${vm.sheet} ${vm.desk.near.size} · ${vm.desk.at} ${vm.desk.why} ${vm.desk.trouble}") }
     private fun snap(n: String) { repeat(4) { Thread.sleep(80); pass(.2) }; rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/shots/pr_$n.png") }
     private fun tap(s: String) { val n = rule.onAllNodesWithText(s).onLast(); if (n.isDisplayed()) n.performClick() else n.performSemanticsAction(SemanticsActions.OnClick); pass(.6) }   // 밀어야 보이는 단추는 바로 누름

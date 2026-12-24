@@ -122,7 +122,7 @@ class KeepAppTest {
     private val own get() = br.getApplication<PourApp>()
     private fun gone() = !own.running.on && !File(own.filesDir, "running.json").exists()
     private val br get() = ViewModelProvider(rule.activity)[BrewViewModel::class.java]
-    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun until(n: String, f: () -> Boolean) { for (i in 0..200) { if (f()) return; pass(.1); Thread.sleep(10) }; fail(n) }
     private fun leave(kind: String, agoMs: Long) {
         rule.mainClock.autoAdvance = false; pass(.5)
@@ -165,7 +165,7 @@ class KeepAppTest {
 class HelloTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.application as PourApp
-    private fun pass(sec: Double) = repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun shown(s: String) = rule.onAllNodesWithText(s, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun until(s: String) { for (i in 0..200) { if (shown(s)) { pass(.5); return }; pass(.1); Thread.sleep(10) }; fail(s) }
     private fun tap(s: String) { rule.onAllNodes(hasText(s, substring = true) and hasClickAction()).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(1.0) }
