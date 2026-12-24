@@ -236,7 +236,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
         if (r1(s.each * s.count) > b.left + .05) { say("남은 양보다 많아요 · 개수를 줄여 주세요"); return }
         keep(s)
         val nos = List(s.count) { addPack(s.bean, s.each, s.each, s.kind) }
-        say("${nos.size}봉 기록했어요"); labels(s.bean, nos)
+        say("${nos.size}개 기록했어요"); labels(s.bean, nos)
     }
     private fun addPack(id: String, g: Double, t: Double, k: String): Int { shelf.edit(id) { it.addPack(g, t, k) }; return shelf.bean(id)?.packs?.lastOrNull()?.no ?: 0 }
 
@@ -261,7 +261,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     fun portionClose() {
         val e = engine ?: return; val p = portion
         engine = null; portion = null; pour.portioning = false; pour.scale.demoAs(f = null); showPart(1)
-        if (p != null && e.bags.isNotEmpty()) { say("${e.bags.size}봉 기록했어요"); labels(p.bean, e.bags.map { it.no }) }
+        if (p != null && e.bags.isNotEmpty()) { say("${e.bags.size}개 기록했어요"); labels(p.bean, e.bags.map { it.no }) }
     }
     override fun onCleared() { desk.close(); if (engine != null) { pour.portioning = false; pour.scale.demoAs(f = null) } }
 
@@ -286,7 +286,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     private val sampleBrew by lazy { com.keendult.pour.test.data.sampleRecord() }
     fun labelBean(id: String) = if (id == SAMPLE) sample else shelf.bean(id)
 
-    fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 봉지를 뺐어요" else "${no}번 봉지를 되살렸어요") }
+    fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 소분을 뺐어요" else "${no}번 소분을 되살렸어요") }
     fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }
 
     // ---------- 라벨 ----------

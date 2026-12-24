@@ -88,12 +88,12 @@ private class Dual(val a: Art) {
 
 // ---------- 소분 ----------
 internal enum class PortionStep(override val ms: Int, override val title: String, override val text: String) : Step {
-    SET(4200, "얼마씩 나눌지 정해요", "냉동인지 선물인지 고르고, 한 봉지 무게와 개수를 맞춰요."),
+    SET(4200, "얼마씩 나눌지 정해요", "냉동인지 선물인지 고르고, 한 개 무게와 개수를 맞춰요."),
     TRAY(3600, "빈 트레이를 올려요", "비닐이나 용기 말고 원두 트레이로 재요. 올리고 멈추면 저절로 0이 돼요."),
     FILL(4800, "원두를 담아요", "목표 무게에서 멈추면 저절로 기록돼요. 많이 넘으면 조금 덜라고 알려 줘요."),
     BAG(4800, "소분 비닐이나 용기에 담아요", "트레이를 들어 붓고 다시 올려요. 0이 되면 다음 차례예요. 이렇게 반복해요."),
     LABEL(4200, "라벨을 붙여 얼려요", "다 담으면 라벨 창이 바로 떠요. 프린터로 뽑거나 그림으로 저장해서 붙여요."),
-    SCAN(4600, "쓸 때 QR을 찍어요", "원두 고르기에서 '소분 QR 촬영'을 누르고 라벨을 비춰요. 추출이 기록되면 그 봉지가 빠져요.");
+    SCAN(4600, "쓸 때 QR을 찍어요", "원두 고르기에서 '소분 QR 촬영'을 누르고 라벨을 비춰요. 추출이 기록되면 그 소분이 빠져요.");
     override fun paint(a: Art, p: Float) = Portion(a).draw(this, p)
 }
 private class Seed(val x: Float, val y: Float, val r: Float, val u: Float)
@@ -130,7 +130,7 @@ private class Portion(val a: Art) {
         PortionStep.SET -> {
             val hits = listOf(.34f, .44f, .54f, .64f); val n = 1 + hits.count { p > it }
             a.box(18f, 16f, 344f, 300f, c.card, 20f); a.box(34f, 34f, 64f, 38f, c.acc.copy(alpha = .1f), 19f, line = c.acc, lw = 1.5f); a.text("냉동", 66f, 58f, 14f, c.acc); a.box(108f, 34f, 64f, 38f, c.card, 19f, line = c.line); a.text("선물", 140f, 58f, 14f, c.txt)
-            step(34f, "한 봉지", "18g"); step(196f, "개수", "${n}봉"); a.box(34f, 186f, 312f, 74f, c.well, 12f)
+            step(34f, "한 개", "18g"); step(196f, "개수", "${n}개"); a.box(34f, 186f, 312f, 74f, c.well, 12f)
             a.text("소분할 양", 50f, 212f, 12.5f, c.sub, 0f, FontWeight.Medium); a.text("${18 * n}g", 50f, 240f, 21f, c.txt, 0f); a.text("상온에 남는 양", 330f, 212f, 12.5f, c.sub, 1f, FontWeight.Medium); a.text("${200 - 18 * n}g", 330f, 240f, 21f, c.txt, 1f)
             a.tap(p, hits.minBy { abs(p - it) }, 324f, 137f)
         }

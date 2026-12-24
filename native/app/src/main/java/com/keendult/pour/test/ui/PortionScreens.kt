@@ -102,7 +102,7 @@ fun PackList(vm: ShelfViewModel, beans: List<Bean>, selected: PackKey?, onOpen: 
         }
         if (com.keendult.pour.test.data.showSample(beans)) item("sample") {
             val b = vm.labelBean(com.keendult.pour.test.data.SAMPLE)!!; val x = b.packs[0]
-            Section("예시 봉지", "첫 소분을 기록하면 사라져요") {
+            Section("예시 소분", "첫 소분을 기록하면 사라져요") {
                 Text(b.label, style = MaterialTheme.typography.bodyLarge); Text("${x.g.n()}g · ${md(x.at)} 얼림", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                 Text(whole("라벨이 어떻게 나오는지 보고, 님봇 프린터로 한 장 뽑아 볼 수 있어요."), Modifier.padding(top = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
                 LineButton("라벨 프린트", { vm.labels(b.id, listOf(x.no)) }, Modifier.fillMaxWidth().padding(top = 12.dp))
@@ -112,24 +112,24 @@ fun PackList(vm: ShelfViewModel, beans: List<Bean>, selected: PackKey?, onOpen: 
             val l = beans.filter { it.live(k).isNotEmpty() }; if (l.isEmpty()) continue
             val all = l.flatMap { it.live(k) }
             item(k) {
-                Section(if (k == "f") "냉동실" else "선물", "${all.size}봉 · ${all.sumOf { it.g }.n()}g") {
+                Section(if (k == "f") "냉동실" else "선물", "${all.size}개 · ${all.sumOf { it.g }.n()}g") {
                     l.forEach { b ->
                         val ps = b.live(k); val lo = ps.minOf { it.g }; val hi = ps.maxOf { it.g }
                         val on = selected?.bean == b.id && selected.k == k
-                        Surface({ onOpen(PackKey(b.id, k)) }, color = Color.Transparent, contentColor = if (on) pour.acc else pour.txt) {
+                        PressBox({ onOpen(PackKey(b.id, k)) }, color = Color.Transparent, contentColor = if (on) pour.acc else pour.txt) {
                             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(b.label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     Text("${if (lo == hi) lo.n() else "${lo.n()}~${hi.n()}"}g · ${ps.map { md(it.at) }.distinct().let { if (it.size > 1) "${it.first()}~${it.last()}" else it[0] }} ${doneWord(k)}", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                                 }
-                                Text("${ps.size}봉", style = MaterialTheme.typography.titleSmall); Glyph(Ico.next, null, 18.dp, pour.sub)
+                                Text("${ps.size}개", style = MaterialTheme.typography.titleSmall); Glyph(Ico.next, null, 18.dp, pour.sub)
                             }
                         }
                     }
                 }
             }
         }
-        if (beans.any { it.live("f").isNotEmpty() }) item("note") { Text("얼린 봉지는 추출을 저장할 때 원두 고르기에서 고르거나 라벨 QR을 찍으면 그 봉지가 빠져요.", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+        if (beans.any { it.live("f").isNotEmpty() }) item("note") { Text("얼린 소분은 추출을 저장할 때 원두 고르기에서 고르거나 라벨 QR을 찍으면 그 소분이 빠져요.", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -142,11 +142,11 @@ fun PackDetail(vm: ShelfViewModel, b: Bean?, key: PackKey, records: List<Record>
     Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Column { Text(b.label, color = pour.txt, style = MaterialTheme.typography.titleMedium); Text("${kindName(k)} ${live.size}봉 · 상온에 ${b.left.n()}g", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+            Column { Text(b.label, color = pour.txt, style = MaterialTheme.typography.titleMedium); Text("${kindName(k)} ${live.size}개 · 상온에 ${b.left.n()}g", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         }
         if (live.isNotEmpty()) LineButton("라벨 프린트", { vm.labels(b.id, b.live(k).map { it.no }) }, Modifier.fillMaxWidth())
-        Section("남은 봉지", if (live.isEmpty()) "" else "되돌리면 남은 양에 다시 더해요") {
-            if (live.isEmpty()) Text("남은 봉지가 없어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        Section("남은 소분", if (live.isEmpty()) "" else "되돌리면 남은 양에 다시 더해요") {
+            if (live.isEmpty()) Text("남은 소분이 없어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
             live.forEach { x ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -158,7 +158,7 @@ fun PackDetail(vm: ShelfViewModel, b: Bean?, key: PackKey, records: List<Record>
                 }
             }
         }
-        if (used.isNotEmpty()) Section("최근에 ${if (k == "f") "쓴" else "드린"} 봉지") {
+        if (used.isNotEmpty()) Section("최근에 ${if (k == "f") "쓴" else "드린"} 소분") {
             used.forEach { x ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${x.no}번 · ${x.g.n()}g · ${md(x.used!!)}", Modifier.weight(1f), color = if (x.no == key.no) pour.acc else pour.t2, style = MaterialTheme.typography.bodyMedium)
@@ -181,8 +181,8 @@ fun SetupPanel(vm: ShelfViewModel, s: Sheet.Setup, b: Bean, onScale: () -> Unit)
     Label("용도"); Chips(listOf("f" to "냉동", "g" to "선물"), s.kind, { vm.sheet = s.copy(kind = it) })
     if (s.kind == "f" && b.status() == St.RESTING) Note("디개싱이 ${b.rest - b.age()}일 남았어요. 다 끝난 뒤에 얼리는 걸 권해요.")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(1f)) { Label("한 봉지"); Stepper("${s.each.n()}g", "한 봉지", { each(s.each - 1) }, { each(s.each + 1) }) { typing = true } }
-        Column(Modifier.weight(1f)) { Label("개수"); Stepper("${s.count}봉", "개수", { vm.sheet = s.copy(count = max(1, s.count - 1)) }, { vm.sheet = s.copy(count = (s.count + 1).coerceAtMost(40)) }) }
+        Column(Modifier.weight(1f)) { Label("한 개"); Stepper("${s.each.n()}g", "한 개", { each(s.each - 1) }, { each(s.each + 1) }) { typing = true } }
+        Column(Modifier.weight(1f)) { Label("개수"); Stepper("${s.count}개", "개수", { vm.sheet = s.copy(count = max(1, s.count - 1)) }, { vm.sheet = s.copy(count = (s.count + 1).coerceAtMost(40)) }) }
     }
     val sum = r1(s.each * s.count); val rest = r1(b.left - sum); val short = rest < -.05
     Row(Modifier.fillMaxWidth().padding(top = 14.dp).background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), Arrangement.SpaceBetween) {
@@ -191,7 +191,7 @@ fun SetupPanel(vm: ShelfViewModel, s: Sheet.Setup, b: Bean, onScale: () -> Unit)
     }
     MainButton("저울로 담기", onScale, Modifier.fillMaxWidth().padding(top = 16.dp), !short)
     LineButton("저울 없이 기록만", { vm.portionNoScale(s) }, Modifier.fillMaxWidth().padding(top = 8.dp), enabled = !short)
-    if (typing) NumberDialog("한 봉지에 담을 양", s.each.n(), "g", onDone = { it?.let(::each) }, onClose = { typing = false })
+    if (typing) NumberDialog("한 개에 담을 양", s.each.n(), "g", onDone = { it?.let(::each) }, onClose = { typing = false })
 }
 
 // ---------- 소분 저울 ----------
@@ -199,8 +199,8 @@ private class Say(val big: String, val under: String, val top: String, val head:
 
 private fun saying(p: PortionUi): Say {
     val on = p.bags.size; val end = p.phase == Phase.END; val v = max(0.0, p.value); val rem = p.target - p.value
-    val top = if (end) "모두" else "${minOf(p.count, if (p.phase == Phase.DONE) on else on + 1)} / ${p.count}봉"
-    if (end) return Say(p.bags.sumOf { it.g }.g(), "${on}봉", top, "다 담았어요", "상온에 ${p.left.n()}g 남았어요", "닫기", true, 1.0)
+    val top = if (end) "모두" else "${minOf(p.count, if (p.phase == Phase.DONE) on else on + 1)} / ${p.count}개"
+    if (end) return Say(p.bags.sumOf { it.g }.g(), "${on}개", top, "다 담았어요", "상온에 ${p.left.n()}g 남았어요", "닫기", true, 1.0)
     if (!p.alive) return Say("-", "목표 ${p.target.n()}g", top, if (p.connected) "저울에서 무게가 안 와요" else "저울을 연결해 주세요", if (p.connected) "저울이 켜져 있는지 봐 주세요" else if (on > 0) "지금까지 ${on}봉은 저장됐어요" else "", if (p.connected) "저울 확인" else "저울 연결", true, 0.0)
     return when (p.phase) {
         Phase.ZERO -> Say(shown(p.raw), "목표 ${p.target.n()}g", top, "빈 트레이를 올려요", "멈추면 저절로 0이 돼요", "영점", true, 0.0)
@@ -220,7 +220,7 @@ fun PortionScreen(p: PortionUi, scale: ScaleState, act: PortionActions) {
     BackHandler { act.close() }
     val s = saying(p)
     val main = { if (!p.alive && p.phase != Phase.END) act.scale() else if (p.phase == Phase.END) act.close() else if (p.phase == Phase.ZERO) act.zero() else act.main() }
-    val head = @Composable { StageHead(p.name, "${kindName(p.kind)} · ${p.target.n()}g씩 ${p.count}봉", act.close) { ScaleChip(scale, act.scale, Modifier.widthIn(max = 170.dp)) } }
+    val head = @Composable { StageHead(p.name, "${kindName(p.kind)} · ${p.target.n()}g씩 ${p.count}개", act.close) { ScaleChip(scale, act.scale, Modifier.widthIn(max = 170.dp)) } }
     val second = @Composable { Box(Modifier.fillMaxWidth().height(STAGE_LINE), Alignment.CenterStart) { Text(s.top, color = pour.t2, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 1) } }
     val todo = @Composable {
         Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -228,7 +228,7 @@ fun PortionScreen(p: PortionUi, scale: ScaleState, act: PortionActions) {
             Text(s.sub, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
     }
-    val fix = @Composable { m: Modifier -> LineButton("봉지 취소", act.undo, m, enabled = p.bags.isNotEmpty()); LineButton("다시 영점", act.zero, m, enabled = p.alive && p.phase in listOf(Phase.FILL, Phase.OFF)) }
+    val fix = @Composable { m: Modifier -> LineButton("소분 취소", act.undo, m, enabled = p.bags.isNotEmpty()); LineButton("다시 영점", act.zero, m, enabled = p.alive && p.phase in listOf(Phase.FILL, Phase.OFF)) }
     Box(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         StageFrame(
             head, second, { PortionDial(s, p, it) }, { todo() }, { Row(Modifier.widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) { fix(Modifier.weight(1f)) } },
@@ -259,7 +259,7 @@ fun PortionScreen(p: PortionUi, scale: ScaleState, act: PortionActions) {
 /** 지금까지 담은 것 */
 @Composable
 private fun Sums(p: PortionUi) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-    listOf("담은 봉지" to "${p.bags.size}봉", "담은 양" to "${p.bags.sumOf { it.g }.g()}g", "남은 봉지" to "${max(0, p.count - p.bags.size)}봉").forEach { (k, v) -> Column(Modifier.weight(1f)) { Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall); Text(v, color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)) } }
+    listOf("담은 소분" to "${p.bags.size}개", "담은 양" to "${p.bags.sumOf { it.g }.g()}g", "남은 소분" to "${max(0, p.count - p.bags.size)}개").forEach { (k, v) -> Column(Modifier.weight(1f)) { Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall); Text(v, color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)) } }
 }
 
 @Composable

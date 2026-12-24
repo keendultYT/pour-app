@@ -91,7 +91,7 @@ fun HelloScreen(act: HelloActs) = Box(Modifier.fillMaxSize().background(pour.bg)
 }
 
 @Composable
-private fun Way(i: ImageVector, t: String, sub: String, f: () -> Unit) = Surface(f, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+private fun Way(i: ImageVector, t: String, sub: String, f: () -> Unit) = PressBox(f, Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
     Row(Modifier.heightIn(min = 96.dp).padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Glyph(i, null, 34.dp, pour.acc)
         Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.titleMedium); Text(whole(sub), color = pour.sub, style = MaterialTheme.typography.bodySmall) }

@@ -98,7 +98,7 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
                     if (help != null) Surface(help, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 58.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.sub, border = BorderStroke(1.dp, pour.line)) {
                         Box(contentAlignment = Alignment.Center) { Glyph(Ico.help, "안내 보기", 22.dp) }
                     }
-                    if (onDismiss != null) Surface(onDismiss, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+                    if (onDismiss != null) PressBox(onDismiss, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
                         Box(contentAlignment = Alignment.Center) { Glyph(Ico.close, "창 닫기", 18.dp) }
                     }
                 }
@@ -110,17 +110,25 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
 @Composable
 private fun remember0() = androidx.compose.runtime.remember { MutableInteractionSource() }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) = Button(
-    onClick, modifier.heightIn(min = 48.dp), enabled = enabled, shape = RoundedCornerShape(12.dp),
-    colors = ButtonDefaults.buttonColors(pour.btn, pour.btnInk, pour.line, pour.sub),
-) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+fun MainButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val src = remember0(); val s = rememberTouch(src); val shape = RoundedCornerShape(12.dp)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null) { Button(
+        onClick, modifier.heightIn(min = 48.dp).touched(s, shape), enabled = enabled, shape = shape, interactionSource = src,
+        colors = ButtonDefaults.buttonColors(s.main(), pour.btnInk, pour.line, pour.sub),
+    ) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+}
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun LineButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = pour.txt, enabled: Boolean = true) = OutlinedButton(
-    onClick, modifier.heightIn(min = 48.dp), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, pour.line),
-    colors = ButtonDefaults.outlinedButtonColors(contentColor = color, disabledContentColor = pour.sub),
-) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+fun LineButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = pour.txt, enabled: Boolean = true) {
+    val src = remember0(); val s = rememberTouch(src); val shape = RoundedCornerShape(12.dp)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null) { OutlinedButton(
+        onClick, modifier.heightIn(min = 48.dp).touched(s, shape), enabled = enabled, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), shape = shape, border = s.edge(BorderStroke(1.dp, pour.line)), interactionSource = src,
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = s.fill(Color.Transparent), contentColor = color, disabledContentColor = pour.sub),
+    ) { Text(label, style = MaterialTheme.typography.labelLarge, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
+}
 
 /** 누르면 살짝 눌리는 느낌 */
 @Composable

@@ -114,7 +114,7 @@ private fun Setting(name: String, value: String, f: (Rect?) -> Unit) = Pop(f) {
 private fun Alert(title: String, text: String, onClick: (() -> Unit)? = null) {
     val m = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }; val shape = RoundedCornerShape(12.dp); val b = BorderStroke(1.5.dp, pour.acc)
     val body = @Composable { Column(Modifier.padding(14.dp, 12.dp), Arrangement.spacedBy(3.dp)) { Text(title, color = pour.acc, style = MaterialTheme.typography.titleSmall); Text(text, color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
-    if (onClick != null) Surface(onClick, m, shape = shape, color = pour.card, border = b) { body() } else Surface(m, shape, pour.card, border = b) { body() }
+    if (onClick != null) PressBox(onClick, m, shape = shape, color = pour.card, border = b) { body() } else Surface(m, shape, pour.card, border = b) { body() }
 }
 @Composable private fun Two(a: String, onA: () -> Unit, b: String, onB: () -> Unit, enabled: Boolean = true) = Row(Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = if (twoUp()) Dp.Unspecified else WIDE).fillMaxWidth(), Arrangement.spacedBy(10.dp)) { LineButton(a, onA, Modifier.weight(1f), enabled = enabled); MainButton(b, onB, Modifier.weight(1f), enabled = enabled) }
 @Composable

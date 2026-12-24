@@ -127,7 +127,7 @@ private fun ColumnScope.Ways(vm: AdviceViewModel, r: Record, link: LinkState, on
 @Composable
 private fun ColumnScope.PickAi(vm: AdviceViewModel, link: LinkState) {
     val one = @Composable { k: AiKind ->
-        Surface({ vm.join(k) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+        PressBox({ vm.join(k) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Glyph(if (k == AiKind.PC) Ico.screen else Ico.key, null, tint = pour.acc)
                 Column(Modifier.weight(1f)) { Text(k.label, style = MaterialTheme.typography.titleSmall); if (k.sub.isNotEmpty()) Dim(k.sub) }
@@ -154,7 +154,7 @@ private fun ColumnScope.PickAi(vm: AdviceViewModel, link: LinkState) {
 @Composable
 private fun Typed(label: String, v: String, f: (String) -> Unit, hint: String, secret: Boolean = false) = Column {
     Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-    Box(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().entry().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) {
         if (v.isEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
         BasicTextField(v, { f(it.take(if (secret) 400 else 200)) }, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true, cursorBrush = SolidColor(pour.acc),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri), visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)

@@ -47,7 +47,7 @@ import java.util.Locale
 
 /** 'AI가 보낸 제안 N개' */
 @Composable
-internal fun OfferBox(n: Int, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(
+internal fun OfferBox(n: Int, onClick: () -> Unit, modifier: Modifier = Modifier) = PressBox(
     onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.5.dp, pour.acc),
 ) {
     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -184,7 +184,7 @@ private fun ColumnScope.Offers(vm: LinkViewModel, s: LinkState) {
         if (t.isNotEmpty()) Text(t, Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = pour.txt, style = MaterialTheme.typography.bodyMedium)
     }
     val one = @Composable { o: Offer ->
-        Surface({ vm.page = LinkPage.One(o.id) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+        PressBox({ vm.page = LinkPage.One(o.id) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(title(o), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis); Small("${o.who} · ${ago(o.at, now)}") }
                 Glyph(Ico.next, null, tint = pour.sub)

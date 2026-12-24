@@ -245,7 +245,7 @@ private fun DrawScope.icon(f: Feat, m: Offset, z: Float, col: Color, a: Float = 
 fun FirstNote(f: Feat, n: Int, next: Feat?, modifier: Modifier, onNext: () -> Unit, onDone: () -> Unit) {
     val c = pour; val all = Feat.entries.size; val s = rememberScene("first $f", 1.3f, true, .38f to Cue.FIRST)
     LaunchedEffect(f) { delay(6000); onDone() }
-    Surface(onNext, modifier.widthIn(max = 420.dp).fillMaxWidth().rise(s, 0f, .22f, -34f).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(18.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line), shadowElevation = 6.dp) {
+    PressBox(onNext, modifier.widthIn(max = 420.dp).fillMaxWidth().rise(s, 0f, .22f, -34f).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(18.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line), shadowElevation = 6.dp) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Canvas(Modifier.size(46.dp)) {
@@ -284,7 +284,7 @@ fun TriedScreen(vm: TriedViewModel, onGo: (Feat) -> Unit) {
         if (vm.left.isEmpty()) { Text("열두 가지를 모두 해봤어요", style = MaterialTheme.typography.titleMedium, color = c.txt); MainButton("완주 카드 보기", vm::openCard, Modifier.fillMaxWidth()) }
         else {
             Text("다음에 해볼 것", color = c.txt, style = MaterialTheme.typography.titleSmall)
-            vm.left.forEach { f -> Surface({ onGo(f) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line)) { Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            vm.left.forEach { f -> PressBox({ onGo(f) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line)) { Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                 Canvas(Modifier.size(28.dp)) { icon(f, center, size.width / 24, c.txt) }; Column(Modifier.weight(1f)) { Text(f.title, style = MaterialTheme.typography.titleMedium); Text(f.about, color = c.sub, style = MaterialTheme.typography.bodySmall) }; Glyph(Ico.next, null, 18.dp, c.sub) } } }
             Text("다 해보면 완주 카드가 나와요", Modifier.padding(vertical = 6.dp), color = c.acc, style = MaterialTheme.typography.titleSmall)
         }

@@ -218,7 +218,7 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
     val c = pour
     val on = s.link == Link.ON
     val edge by animateColorAsState(if (on) c.line else c.acc, label = "edge")
-    Surface(onClick, modifier.heightIn(min = 32.dp), shape = CircleShape, color = c.card, border = BorderStroke(1.dp, edge)) {
+    PressBox(onClick, modifier.heightIn(min = 32.dp), shape = CircleShape, color = c.card, border = BorderStroke(1.dp, edge)) {
         val m = s.mug?.takeIf { on && it.link == Link.ON }
         if (m != null) { // 듀얼: 아래 저울(초록) · 컵 저울(노랑). 점과 글자를 두 줄 모두 같은 자리에
             Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
@@ -227,7 +227,7 @@ fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier)
                     ScaleName(x, c.t2, MaterialTheme.typography.labelMedium)
                 }
             }
-            return@Surface
+            return@PressBox
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             when (s.link) {
@@ -356,7 +356,7 @@ fun ResultPanel(
         if (r.steps.isNotEmpty()) StepTable(r.steps, Modifier.padding(top = 12.dp))
         if (r.bypass > 0) Note("서버에 더한 물 ${r.bypass.n()}g")
         Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp).background(pour.well, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp).heightIn(min = 50.dp),
+            Modifier.fillMaxWidth().padding(top = 14.dp).entry().padding(horizontal = 14.dp).heightIn(min = 50.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             Text("원두 양", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
@@ -374,7 +374,7 @@ fun ResultPanel(
         if (re == null) PickRow(recipe?.name ?: "레시피 붙이기", if (recipe == null) "무슨 레시피로 내렸는지 적어 두면 레시피별로 모여요" else "레시피", recipe == null, onRecipe, Modifier.padding(top = 10.dp))
         val x = bean?.pack(pack)
         PickRow(
-            bean?.label ?: "원두 고르기", when { bean == null -> "고르면 쓴 만큼 남은 양에서 빠져요"; x != null -> "얼린 봉지 ${x.no}번 · ${x.g.n()}g · 저장하면 이 봉지가 빠져요"
+            bean?.label ?: "원두 고르기", when { bean == null -> "고르면 쓴 만큼 남은 양에서 빠져요"; x != null -> "얼린 소분 ${x.no}번 · ${x.g.n()}g · 저장하면 이 소분이 빠져요"
                 d == null -> "원두 양을 적으면 남은 ${bean.left.n()}g에서 빠져요"; d > bean.left -> "${bean.left.n()}g 남아서 ${(d - bean.left).n()}g 모자라요 · 있는 만큼만 빠져요"; else -> "저장하면 ${bean.left.n()}g에서 ${d.n()}g 빠져요" },
             bean == null, onBean, Modifier.padding(top = 10.dp),
         )

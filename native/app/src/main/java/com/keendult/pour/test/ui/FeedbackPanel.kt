@@ -75,7 +75,7 @@ private fun TellForm(vm: FeedbackViewModel) {
     TellLabel("내용"); WriteBox(vm, FeedbackViewModel.HINTS.getValue(vm.kind))
     TellLabel("답장 받을 곳", true); Field("", vm.reply, { vm.reply = it }, hint = "인스타그램 아이디나 이메일", max = 100)
     HorizontalDivider(Modifier.padding(top = 16.dp), color = pour.line)
-    Surface({ vm.details = !vm.details }, Modifier.semantics { stateDescription = if (vm.details) "펼침" else "접힘" }, color = pour.card, contentColor = pour.txt) {
+    PressBox({ vm.details = !vm.details }, Modifier.semantics { stateDescription = if (vm.details) "펼침" else "접힘" }, color = pour.card, contentColor = pour.txt) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("같이 보내는 정보", style = MaterialTheme.typography.titleSmall)
@@ -115,7 +115,7 @@ private fun Toggle(t: String, sub: String, on: Boolean, f: (Boolean) -> Unit) = 
 
 /** 여러 줄 적는 칸 */
 @Composable
-private fun WriteBox(vm: FeedbackViewModel, hint: String) = Box(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).border(1.dp, pour.line, RoundedCornerShape(12.dp)).heightIn(min = 92.dp).padding(14.dp)) {
+private fun WriteBox(vm: FeedbackViewModel, hint: String) = Box(Modifier.fillMaxWidth().entry().heightIn(min = 92.dp).padding(14.dp)) {
     if (vm.text.isEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyLarge)
     BasicTextField(vm.text, { vm.text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics { contentDescription = "내용 적기" }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), cursorBrush = SolidColor(pour.acc), maxLines = 8)
 }

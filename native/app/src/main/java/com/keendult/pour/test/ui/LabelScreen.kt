@@ -74,7 +74,7 @@ fun LabelScreen(vm: ShelfViewModel, l: Sheet.Tag, record: Record?, onBack: () ->
     val spec: Any? = if (l is Sheet.Label) pack?.let { vm.spec(l, it) } else vm.specs(l).firstOrNull()
     if (spec == null) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(EDGE), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Text(if (l is Sheet.Label) "봉지 기록이 지워졌어요" else "기록이 지워졌어요", style = MaterialTheme.typography.bodyLarge); LineButton("돌아가기", onBack)
+            Text(if (l is Sheet.Label) "소분 기록이 지워졌어요" else "기록이 지워졌어요", style = MaterialTheme.typography.bodyLarge); LineButton("돌아가기", onBack)
         }; return
     }
     var art by remember { mutableStateOf<Art?>(null) }; LaunchedEffect(spec) { art = vm.art(spec) }
@@ -85,13 +85,13 @@ fun LabelScreen(vm: ShelfViewModel, l: Sheet.Tag, record: Record?, onBack: () ->
             IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
             Column(Modifier.weight(1f).padding(start = 4.dp)) {
                 Text("라벨", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(if (l is Sheet.Label) "${b!!.label} · ${pack!!.no}번 봉지" else "${record?.name.orEmpty()} · ${record?.let { md(it.date) }.orEmpty()}", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (l is Sheet.Label) "${b!!.label} · ${pack!!.no}번 소분" else "${record?.name.orEmpty()} · ${record?.let { md(it.date) }.orEmpty()}", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (l is Sheet.Label && packs.size > 1) {
                 fun go(d: Int) { vm.sheet = l.copy(at = (i + packs.size + d) % packs.size) }
-                IconButton({ go(-1) }) { Glyph(Ico.back, "앞 봉지", tint = pour.t2) }
+                IconButton({ go(-1) }) { Glyph(Ico.back, "앞 소분", tint = pour.t2) }
                 Text("${i + 1}/${packs.size}", color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
-                IconButton({ go(1) }) { Glyph(Ico.next, "다음 봉지", tint = pour.t2) }
+                IconButton({ go(1) }) { Glyph(Ico.next, "다음 소분", tint = pour.t2) }
             }
         }
     }
@@ -149,7 +149,7 @@ fun LabelScreen(vm: ShelfViewModel, l: Sheet.Tag, record: Record?, onBack: () ->
 }
 
 @Composable
-private fun Tab(title: String, now: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Surface(onClick, modifier.semantics { role = Role.Tab; selected = on }, color = Color.Transparent, contentColor = if (on) pour.acc else pour.t2) {
+private fun Tab(title: String, now: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) = PressBox(onClick, modifier.semantics { role = Role.Tab; selected = on }, color = Color.Transparent, contentColor = if (on) pour.acc else pour.t2) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.heightIn(min = 54.dp).padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) { Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1); Text(now, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) pour.acc else pour.line))
@@ -157,7 +157,7 @@ private fun Tab(title: String, now: String, on: Boolean, modifier: Modifier, onC
 }
 
 @Composable
-private fun Pick(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, side: Dp = 2.dp) = Surface(
+private fun Pick(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, side: Dp = 2.dp) = PressBox(
     onClick, modifier.heightIn(min = 40.dp).semantics { selected = on }, shape = CircleShape, color = if (on) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (on) pour.acc else pour.t2, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
 ) {
     Row(Modifier.padding(horizontal = side, vertical = 8.dp), Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -215,7 +215,7 @@ private fun Items(vm: ShelfViewModel, l: Sheet.Label, count: Int) {
     }
     if (packs.any { it.g != it.t }) { Label("무게 표시"); Chips(listOf(true to "잰 무게", false to "정한 무게"), l.real, { vm.sheet = l.copy(real = it) }) }
     if (l.size.long && !ice) Field("한마디", vm.message, { vm.labelMessage(it) }, Modifier.padding(top = 16.dp), max = 20)
-    if (ice) Note(if (l.bean == SAMPLE) "예시라서 QR을 찍어도 봉지가 골라지지는 않아요. 소분 QR 촬영으로 잘 읽히는지만 볼 수 있어요." else "QR은 봉지마다 달라요. 추출을 저장할 때 원두 고르기에서 찍으면 이 봉지가 골라져요.")
+    if (ice) Note(if (l.bean == SAMPLE) "예시라서 QR을 찍어도 소분이 골라지지는 않아요. 소분 QR 촬영으로 잘 읽히는지만 볼 수 있어요." else "QR은 소분마다 달라요. 추출을 저장할 때 원두 고르기에서 찍으면 이 소분이 골라져요.")
     else if (l.size.long && rec?.url != null) Note("QR을 찍으면 누구나 이 기록을 볼 수 있어요.")
 }
 

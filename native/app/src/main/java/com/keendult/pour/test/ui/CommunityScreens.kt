@@ -91,7 +91,7 @@ internal fun Taste(w: String, fl: Flavors?, on: Boolean = false, onClick: (() ->
     val c = fl?.color(w)?.let { Color(it) } ?: pour.well; val ink = if (fl?.color(w) == null) pour.txt else if (c.luminance() > .3f) Color(0xFF1A1A1A) else Color.White
     val b = BorderStroke(if (on) 2.5.dp else 1.dp, if (on) pour.acc else pour.line)
     val text = @Composable { Text(w, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
-    if (onClick == null) Surface(shape = CircleShape, color = c, contentColor = ink, border = b) { text() } else Surface(onClick, Modifier.semantics { selected = on }, shape = CircleShape, color = c, contentColor = ink, border = b) { text() }
+    if (onClick == null) Surface(shape = CircleShape, color = c, contentColor = ink, border = b) { text() } else PressBox(onClick, Modifier.semantics { selected = on }, shape = CircleShape, color = c, contentColor = ink, border = b) { text() }
 }
 @Composable private fun num() = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM)
 private fun mmss(t: Double) = t.toInt().let { "%d:%02d".format(it / 60, it % 60) }

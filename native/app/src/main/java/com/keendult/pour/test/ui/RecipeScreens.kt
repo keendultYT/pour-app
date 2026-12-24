@@ -95,13 +95,13 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int)
 
 /** 거르기 줄 맨 앞의 둥근 단추 */
 @Composable
-private fun IconChip(v: androidx.compose.ui.graphics.vector.ImageVector, name: String, onClick: () -> Unit) = Surface(onClick, shape = androidx.compose.foundation.shape.CircleShape, color = pour.card, contentColor = pour.t2, border = BorderStroke(1.dp, pour.line)) {
+private fun IconChip(v: androidx.compose.ui.graphics.vector.ImageVector, name: String, onClick: () -> Unit) = PressBox(onClick, shape = androidx.compose.foundation.shape.CircleShape, color = pour.card, contentColor = pour.t2, border = BorderStroke(1.dp, pour.line)) {
     Box(Modifier.size(38.dp), Alignment.Center) { Glyph(v, name, 20.dp) }
 }
 
 /** 고르기 전에는 '드리퍼 ▾', 고른 뒤에는 값과 ✕ */
 @Composable
-private fun PickChip(name: String, value: String?, onPick: () -> Unit, onClear: () -> Unit) = Surface(
+private fun PickChip(name: String, value: String?, onPick: () -> Unit, onClear: () -> Unit) = PressBox(
     { if (value == null) onPick() else onClear() }, shape = androidx.compose.foundation.shape.CircleShape, color = if (value != null) pour.acc.copy(alpha = .1f) else pour.card,
     contentColor = if (value != null) pour.acc else pour.t2, border = BorderStroke(if (value != null) 1.5.dp else 1.dp, if (value != null) pour.acc else pour.line),
 ) {
@@ -117,7 +117,7 @@ private const val EASY = "랜스 더블블룸 · 15g"
 @Composable
 private fun RecipeCard(r0: Recipe, vd: Double?, fav: Boolean, on: Boolean, onFav: () -> Unit, modifier: Modifier = Modifier, /** 이번 주 챌린지면 남은 날 */ left: String? = null, first: Boolean = false, onClick: () -> Unit) {
     val r = if (vd != null && !r0.ratio) r0.of(vd) else r0
-    Surface(
+    PressBox(
         onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (on || left != null || first) 1.5.dp else 1.dp, if (on || left != null || first) pour.acc else pour.line),
     ) {
         Column(Modifier.padding(start = 14.dp, bottom = 12.dp)) {

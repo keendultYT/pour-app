@@ -35,7 +35,7 @@ data class Mm(val w: Int, val h: Int) {
 
 /** 라벨에서 넣고 뺄 수 있는 것. 이름과 무게는 늘 들어감 */
 fun labelItems(ice: Boolean): List<Pair<String, String>> = listOf("s" to "로스터리", "no" to "로스터리 노트", "o" to "원산지", "v" to "품종", "p" to "가공", "r" to "로스팅 날") +
-    (if (ice) listOf("f" to "얼린 날", "a" to "얼릴 때 며칠째", "k" to "봉지 번호") else listOf("f" to "담은 날", "a" to "마시기 좋은 때")) + ("q" to "QR")
+    (if (ice) listOf("f" to "얼린 날", "a" to "얼릴 때 며칠째", "k" to "소분 번호") else listOf("f" to "담은 날", "a" to "마시기 좋은 때")) + ("q" to "QR")
 /** 처음 넣는 것. [bare] = 긴 라벨인데 추출 기록이 없어 빈자리가 큼 → 원두 정보로 채움 */
 fun firstItems(ice: Boolean, bare: Boolean): Set<String> = (if (ice) setOf("s", "no", "f", "a", "k", "q") else setOf("s", "no", "r", "f", "a", "q")) + if (bare) setOf("o", "v", "p") else emptySet()
 
@@ -249,7 +249,7 @@ class LabelPrinter(ctx: Context) {
         val all = has(o) + (if (rec != null) setOf("rec") else emptySet()) + if (!ice && o.message.isNotBlank() && o.size.long) setOf("msg") else emptySet()
         val lost = solve(w, h, all, listOf("rec", "p", "v", "o", "msg", "r", "a", "k", "s", "no", "f", "q"), code(o)) { u ->
             title(b.label); if ("s" in u) text(b.roaster, 2.5f, .9f); if ("no" in u) text(b.notes, 2.7f, .9f, w < 36 || h >= 40); rule(.3f, 1.5f)
-            weight(o.grams + "g", if ("k" in u) "${x.no}번 봉지" else ""); pairs(dates(o, u))
+            weight(o.grams + "g", if ("k" in u) "${x.no}번 소분" else ""); pairs(dates(o, u))
             facts(listOfNotNull(("원산지" to b.origin).takeIf { "o" in u }, ("품종" to b.variety).takeIf { "v" in u }, ("가공" to b.process).takeIf { "p" in u }))
             if (rec != null && "rec" in u) { rule(.4f, 1.9f); text(if (ice) "가장 좋았던 추출" else "이렇게 내려 보세요", 2f, .7f); text(rec.name, 2.9f, .8f); val (a, c) = brewed(rec); text(a.joinToString(" · "), 2.3f, .7f); text(c.joinToString(" · "), 2.3f, .3f) }
             if ("msg" in u) text(o.message, 2.6f, .3f)
@@ -354,7 +354,7 @@ class LabelPrinter(ctx: Context) {
         line(2.5f, 15.4f, 47.5f, 15.4f)
         val d = dates(o, u).filter { it.second.isNotEmpty() }; val big = d.isEmpty()
         val w = tx(o.grams + "g", 2.5f, if (big) 25f else 21f, if (big) 8f else 5.2f, mx = r - 2.5f)
-        if ("k" in u) tx("${x.no}번 봉지", r - 1.7f, if (big) 24.8f else 20.9f, if (big) 3f else 2.3f, 700, Paint.Align.RIGHT, r - 6 - w, 1.9f)
+        if ("k" in u) tx("${x.no}번 소분", r - 1.7f, if (big) 24.8f else 20.9f, if (big) 3f else 2.3f, 700, Paint.Align.RIGHT, r - 6 - w, 1.9f)
         cells(d, 2.5f, r, 24.5f)
         if (q) qr(packQr(b, x), 35f, 16.1f, 12.5f)
     }
@@ -387,7 +387,7 @@ class LabelPrinter(ctx: Context) {
         }
         line(l, 65.4f, if (u != null) 28f else r, 65.4f, .4f)
         val mx = if (u != null) 25f else 44f
-        if (ice) { if ("k" in has) tx("${x.no}번 봉지", l, 71f, 3.4f, 700, mx = mx) } else tx(o.message, l, 71f, 3f, 700, mx = mx, lo = 2f)
+        if (ice) { if ("k" in has) tx("${x.no}번 소분", l, 71f, 3.4f, 700, mx = mx) } else tx(o.message, l, 71f, 3f, 700, mx = mx, lo = 2f)
         tx("더블블룸", l, 76f, 2.6f, 700)
         if (u != null) {
             if (ice) { qr(u, 31.5f, 63f, 13f); tx("앱에서 찍기", 38f, 78.6f, 2.2f, 700, Paint.Align.CENTER) }

@@ -79,7 +79,7 @@ import com.keendult.pour.test.data.undated
 
 /** 주황 테두리의 들어가는 칸 */
 @Composable
-internal fun WayIn(icon: ImageVector, t: String, sub: String, onClick: () -> Unit, modifier: Modifier = Modifier) = Surface(
+internal fun WayIn(icon: ImageVector, t: String, sub: String, onClick: () -> Unit, modifier: Modifier = Modifier) = PressBox(
     onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.5.dp, pour.acc),
 ) {
     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

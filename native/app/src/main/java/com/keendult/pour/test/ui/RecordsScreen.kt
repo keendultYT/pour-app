@@ -88,7 +88,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(list, key = { it.id }) { r ->
             val on = r.id == selected
-            Surface(
+            PressBox(
                 { onOpen(r.id) }, Modifier.fillMaxWidth().animateItem(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
                 border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
             ) {
@@ -160,7 +160,7 @@ fun RecordDetail(
                 }
                 if (acts.share != null && (r.shared != null || r.sharable)) {
                     val done = r.shared
-                    Surface({ acts.share!!(r) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = if (done == null) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (done == null) pour.acc else pour.txt, border = BorderStroke(if (done == null) 1.5.dp else 1.dp, if (done == null) pour.acc else pour.line)) {
+                    PressBox({ acts.share!!(r) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = if (done == null) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (done == null) pour.acc else pour.txt, border = BorderStroke(if (done == null) 1.5.dp else 1.dp, if (done == null) pour.acc else pour.line)) {
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                             Glyph(Ico.people, null, 22.dp)
                             Text(if (done == null) "커뮤니티 기록 등록" else if (done.listed) "커뮤니티에 등록한 기록 보기" else "주소로 공유한 기록 보기", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -272,7 +272,7 @@ fun NoteDialog(f0: List<String>, m0: String, fl: Flavors?, onDone: (List<String>
     @Composable fun chips(l: List<String>) = FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
         l.forEach { w ->
             val c = fl?.color(w)?.let { Color(it) } ?: pour.well; val ink = if (c.luminance() > .3f) Color(0xFF1A1A1A) else Color.White; val on = w in sel
-            Surface({ tap(w) }, Modifier.semantics { selected = on }, shape = CircleShape, color = c, contentColor = ink, border = BorderStroke(if (on) 2.5.dp else 1.dp, if (on) pour.acc else pour.line)) { Text(w, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
+            PressBox({ tap(w) }, Modifier.semantics { selected = on }, shape = CircleShape, color = c, contentColor = ink, border = BorderStroke(if (on) 2.5.dp else 1.dp, if (on) pour.acc else pour.line)) { Text(w, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), style = MaterialTheme.typography.labelLarge) }
         }
     }
     AlertDialog(

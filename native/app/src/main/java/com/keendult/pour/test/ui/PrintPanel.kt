@@ -107,7 +107,7 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Tag) {
         }
         Desk.At.DONE -> {
             PanelTitle("다 뽑았어요"); Text("${d.name} · ${d.total}장", Modifier.padding(top = 8.dp), color = pour.txt, style = MaterialTheme.typography.bodyLarge)
-            if (l is Sheet.Label && d.total > 1) Note("봉지마다 번호가 달라요. 번호를 보고 붙여 주세요.")
+            if (l is Sheet.Label && d.total > 1) Note("소분마다 번호가 달라요. 번호를 보고 붙여 주세요.")
             Two("한 번 더", { d.open() }, "닫기") { vm.sheet = null }
         }
     }
@@ -121,7 +121,7 @@ private fun Names(beta: Boolean) = Text(Model.entries.filter { it.beta == beta }
 
 @Composable
 private fun Line(title: String, sub: String, act: String, modifier: Modifier = Modifier, onClick: () -> Unit) = Column(modifier) {
-    Surface(onClick, Modifier.fillMaxWidth(), color = Color.Transparent, contentColor = pour.txt) {
+    PressBox(onClick, Modifier.fillMaxWidth(), color = Color.Transparent, contentColor = pour.txt) {
         Row(Modifier.heightIn(min = 60.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(title, style = MaterialTheme.typography.titleSmall); if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodyMedium) }
             Text(act, color = pour.acc, style = MaterialTheme.typography.labelLarge)

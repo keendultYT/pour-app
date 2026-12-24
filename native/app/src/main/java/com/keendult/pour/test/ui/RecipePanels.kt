@@ -138,7 +138,7 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
 }
 
 @Composable
-private fun PickLine(a: String, b: String, fav: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, f: () -> Unit) = Surface(f, Modifier.fillMaxWidth(), color = pour.card, contentColor = pour.txt) {
+private fun PickLine(a: String, b: String, fav: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, f: () -> Unit) = PressBox(f, Modifier.fillMaxWidth(), color = pour.card, contentColor = pour.txt) {
     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(a, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -144,7 +144,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     BottomPanel(p != null, { vm.picker = null }) {
         (kept[1] as? Picker)?.let { x ->
             if (x.water) WaterPickPanel(vm, x, waters)
-            else BeanPickPanel(vm, x, beans) { vm.scan(ctx, false) { b, q -> vm.picker = null; x.onPick(b.id, q.no); vm.say("${q.no}번 봉지 · ${b.label}") } }
+            else BeanPickPanel(vm, x, beans) { vm.scan(ctx, false) { b, q -> vm.picker = null; x.onPick(b.id, q.no); vm.say("${q.no}번 소분 · ${b.label}") } }
         }
     }
 }

@@ -281,9 +281,9 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
             } else {
                 Text(b.label, style = bold); if (b.sub.isNotEmpty()) Text(b.sub, color = pour.t2, style = small)
                 if (k.x == null && b.left > 0) AgeBar(b, Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                Text(k.x?.let { "얼린 봉지 ${it.no}번 · ${it.g.n()}g · 끝나면 이 봉지가 빠져요" } ?: ("${b.days()} · ${b.left.n()}g 남음" + if (b.status() == St.RESTING) " · 디개싱 중이라 물이 조금 늦게 빠질 수 있어요" else ""), color = pour.sub, style = small)
+                Text(k.x?.let { "얼린 소분 ${it.no}번 · ${it.g.n()}g · 끝나면 이 소분이 빠져요" } ?: ("${b.days()} · ${b.left.n()}g 남음" + if (b.status() == St.RESTING) " · 디개싱 중이라 물이 조금 늦게 빠질 수 있어요" else ""), color = pour.sub, style = small)
                 val ice = b.live("f").size
-                if (k.x == null && ice > 0) LineButton("얼린 봉지에서 꺼내기 · ${ice}봉 남음", picks.bean, Modifier.fillMaxWidth().padding(top = 8.dp))
+                if (k.x == null && ice > 0) LineButton("얼린 소분에서 꺼내기 · ${ice}개 남음", picks.bean, Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (k.short > 0) PickRow(k.mix?.let { "섞을 원두 · ${it.label}" } ?: "섞을 원두 고르기", if (k.mix == null) "${k.short.n()}g 모자라요 · 안 섞으면 있는 만큼만 빠져요" else "모자란 ${k.short.n()}g을 여기서 빼요", k.mix == null, { picks.mix(k.short) }, Modifier.padding(top = 8.dp))
             }
         }

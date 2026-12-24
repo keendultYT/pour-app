@@ -12,6 +12,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +76,7 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
 private fun Head(t: String, top: Int = 16) = Text(t, Modifier.padding(top = top.dp, bottom = 8.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall)
 
 @Composable
-internal fun LinkRow(t: String, sub: String, f: () -> Unit) = Surface(f, color = pour.card, contentColor = pour.txt) {
+internal fun LinkRow(t: String, sub: String, f: () -> Unit) = PressBox(f, color = pour.card, contentColor = pour.txt) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.titleSmall); Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         Glyph(Ico.next, null, tint = pour.sub)
@@ -81,8 +84,8 @@ internal fun LinkRow(t: String, sub: String, f: () -> Unit) = Surface(f, color =
 }
 
 @Composable
-private fun Option(on: Boolean, f: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) = Surface(
-    modifier.clip(RoundedCornerShape(12.dp)).selectable(on, role = Role.RadioButton, onClick = f), RoundedCornerShape(12.dp),
+private fun Option(on: Boolean, f: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) = PressBox(
+    f, modifier.semantics { selected = on; role = Role.RadioButton }, shape = RoundedCornerShape(12.dp),
     color = if (on) MaterialTheme.colorScheme.secondaryContainer else pour.card, contentColor = if (on) pour.acc else pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
 ) { Box(contentAlignment = Alignment.Center) { content() } }
 

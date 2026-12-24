@@ -166,7 +166,7 @@ private fun CupHistory(l: List<Cupping>, on: String? = null, edge: Dp = EDGE, on
     HintList(Modifier.fillMaxSize(), PaddingValues(edge, 4.dp, edge, 20.dp), Arrangement.spacedBy(10.dp)) {
         items(l.size, { l[it].id }) { j ->
             val c = l[j]; val top = c.rank().first()
-            Surface({ onOpen(c.id) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = if (c.id == on) BorderStroke(1.5.dp, pour.acc) else BorderStroke(1.dp, pour.line)) {
+            PressBox({ onOpen(c.id) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = if (c.id == on) BorderStroke(1.5.dp, pour.acc) else BorderStroke(1.dp, pour.line)) {
                 Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                         Text(c.short(top), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

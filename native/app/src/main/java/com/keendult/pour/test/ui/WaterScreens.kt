@@ -107,7 +107,7 @@ fun WaterList(vm: ShelfViewModel, waters: List<Water>, records: List<Record>, se
     }
     items(waters, key = { it.id }) { w ->
         val i = w.info(waters); val used = records.filter { it.waterId == w.id }; val rated = used.filter { it.rating > 0 }
-        Surface({ onOpen(w.id) }, Modifier.fillMaxWidth().animateItem(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (w.id == selected) 1.5.dp else 1.dp, if (w.id == selected) pour.acc else pour.line)) {
+        PressBox({ onOpen(w.id) }, Modifier.fillMaxWidth().animateItem(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (w.id == selected) 1.5.dp else 1.dp, if (w.id == selected) pour.acc else pour.line)) {
             Column(Modifier.padding(14.dp), Arrangement.spacedBy(4.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(w.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -174,7 +174,7 @@ fun AddWaterPanel(vm: ShelfViewModel) {
     Text("한 줄이 수원지(공장) 하나예요. 병 라벨의 제조원과 수원지를 보고 골라요.", Modifier.padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     BOTTLED.filter { (it.brand + it.source).contains(q.trim(), true) }.forEach { b ->
         val i = Water("", b.brand, parts = listOf(b.id to 100.0)).info(emptyList())
-        Surface({ vm.addBottled(b.id, b.brand) }, color = androidx.compose.ui.graphics.Color.Transparent, contentColor = pour.txt) {
+        PressBox({ vm.addBottled(b.id, b.brand) }, color = androidx.compose.ui.graphics.Color.Transparent, contentColor = pour.txt) {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { Text(b.brand, style = MaterialTheme.typography.bodyLarge); Text(b.source, color = pour.sub, style = MaterialTheme.typography.bodySmall); HardBar(i); HardLine(i) }
         }
     }

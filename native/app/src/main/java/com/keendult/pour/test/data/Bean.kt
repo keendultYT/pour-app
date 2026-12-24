@@ -167,12 +167,12 @@ fun packQr(b: Bean, x: Pack) = "POUR1:${b.id}:${x.no}:${x.g.n()}"
 sealed interface QrHit { data class Ok(val bean: Bean, val pack: Pack) : QrHit; data class No(val why: String) : QrHit }
 /** [used]: 이미 쓴 봉지도 돌려줌 (소분 탭에서 찾아볼 때) */
 fun findPack(text: String, beans: List<Bean>, used: Boolean): QrHit {
-    val m = Regex("^POUR1:([^:]+):(\\d+):").find(text) ?: return QrHit.No("봉지 라벨의 QR이 아니에요")
+    val m = Regex("^POUR1:([^:]+):(\\d+):").find(text) ?: return QrHit.No("소분 라벨의 QR이 아니에요")
     if (m.groupValues[1] == SAMPLE) return QrHit.No("예시 라벨이에요 · QR이 잘 읽혀요")
     val b = beans.find { it.id == m.groupValues[1] } ?: return QrHit.No("이 폰에 없는 원두예요 · 다른 기기에서 담았다면 백업을 먼저 불러와 주세요")
-    val no = m.groupValues[2].toIntOrNull() ?: return QrHit.No("봉지 라벨의 QR이 아니에요")
-    val x = b.packs.find { it.no == no } ?: return QrHit.No("${no}번 봉지는 기록이 지워졌어요")
-    if (x.used != null && !used) return QrHit.No("이미 쓴 봉지예요 · ${x.no}번 · ${md(x.used)}")
+    val no = m.groupValues[2].toIntOrNull() ?: return QrHit.No("소분 라벨의 QR이 아니에요")
+    val x = b.packs.find { it.no == no } ?: return QrHit.No("${no}번 소분은 기록이 지워졌어요")
+    if (x.used != null && !used) return QrHit.No("이미 쓴 소분이에요 · ${x.no}번 · ${md(x.used)}")
     return QrHit.Ok(b, x)
 }
 

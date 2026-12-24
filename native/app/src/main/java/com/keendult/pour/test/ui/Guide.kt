@@ -95,7 +95,7 @@ internal fun MovingGuide(scenes: List<Step>, modifier: Modifier = Modifier) {
                 val k = minOf(size.width / W, size.height / H)
                 withTransform({ translate((size.width - W * k) / 2, (size.height - H * k) / 2); scale(k, k, Offset.Zero) }) { val p = if (still) 1f else (t.floatValue / s.ms).coerceIn(0f, 1f); clipRect(0f, 0f, W, H) { s.paint(Art(this, tm, label, c), p) } }
             }
-            if (end) Surface({ go(0) }, Modifier.align(Alignment.BottomEnd).padding(10.dp).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line)) {
+            if (end) PressBox({ go(0) }, Modifier.align(Alignment.BottomEnd).padding(10.dp).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line)) {
                 Box(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Alignment.Center) { Text("다시 보기", style = MaterialTheme.typography.titleSmall) }
             }
         }

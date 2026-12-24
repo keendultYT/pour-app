@@ -240,18 +240,18 @@ class ShelfScreenTest {
         vm().shelf.edit("b1") { it.copy(price = 22000, priceG = 200.0) }; vm().showPart(0); pass(1.0); tap("콜롬비아 핑크 버번"); snap("bean_price"); rule.onNodeWithText("110원").assertExists()
     }
 
-    /** 예시 봉지: 라벨까지 되고, 저장되지 않고, 첫 소분을 기록하면 사라짐 */
+    /** 예시 소분: 라벨까지 되고, 저장되지 않고, 첫 소분을 기록하면 사라짐 */
     @Test fun sample() {
-        go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) } }; pass(1.0); rule.onNodeWithText("예시 봉지").assertExists(); snap("sample")
+        go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) } }; pass(1.0); rule.onNodeWithText("예시 소분").assertExists(); snap("sample")
         rule.onNodeWithText("라벨 프린트").performScrollTo().performClick(); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_label")
         val l = vm().sheet as Sheet.Label; assertEquals(SAMPLE, l.bean); assertEquals(1, vm().specs(l).size); assertEquals(1, vm().specs(l, Mm(40, 12)).size)
         vm().sheet = l.copy(size = Mm.LONG); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_tall"); tap("넣을 것"); snap("sample_items"); rule.onNodeWithText("V60 네 번 붓기").assertExists(); assertEquals(SAMPLE, vm().spec(vm().sheet as Sheet.Label, vm().packs(l)[0])!!.record!!.id)
         assertTrue(ViewModelProvider(rule.activity)[ScaleViewModel::class.java].records.list.value.none { it.id == SAMPLE }); vm().sheet = null; pass(1.0)
         assertTrue(vm().shelf.beans.value.isEmpty())
         val x = sampleBean().packs[0]; assertTrue((findPack(packQr(sampleBean(), x), emptyList(), true) as QrHit.No).why.startsWith("예시 라벨"))
-        vm().shelf.put(beans()[0]); pass(1.0); rule.onNodeWithText("예시 봉지").assertExists()
-        vm().portionNoScale(Sheet.Setup("b1", "f", 18.0, 1)); vm().sheet = null; pass(1.0); assertEquals(0, rule.onAllNodesWithText("예시 봉지").fetchSemanticsNodes().size)
-        vm().packUse("b1", 1, true); pass(1.0); assertEquals(0, rule.onAllNodesWithText("예시 봉지").fetchSemanticsNodes().size)      // 다 써도 다시 안 나옴
+        vm().shelf.put(beans()[0]); pass(1.0); rule.onNodeWithText("예시 소분").assertExists()
+        vm().portionNoScale(Sheet.Setup("b1", "f", 18.0, 1)); vm().sheet = null; pass(1.0); assertEquals(0, rule.onAllNodesWithText("예시 소분").fetchSemanticsNodes().size)
+        vm().packUse("b1", 1, true); pass(1.0); assertEquals(0, rule.onAllNodesWithText("예시 소분").fetchSemanticsNodes().size)      // 다 써도 다시 안 나옴
         vm().shelf.removeBean("b1")
     }
 
