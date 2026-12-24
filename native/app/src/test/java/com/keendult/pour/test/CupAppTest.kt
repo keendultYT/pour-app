@@ -98,7 +98,7 @@ class CupAppTest {
     /** 저울 없이, 간단히, 버튼으로 */
     @Test fun withoutScale() {
         begin(); menu("커핑"); cv.set { it.copy(pro = false).cups(3) }; pass(.5); tap("마른 향부터 시작"); see("물 붓기 시작"); assertFalse(rule.onAllNodesWithText("가루").fetchSemanticsNodes().isNotEmpty()); snap("n_dry")
-        tap("물 붓기 시작"); see("물 붓기"); snap("n_water"); pass(150.0); see("젖은 향"); until("break") { cv.stages(cv.now!!)[0] == CupStage.BREAK }; pass(.5); snap("n_break")
+        tap("물 붓기 시작"); see("물 붓기"); snap("n_water"); until("crust") { cv.minutes(cv.now!!) >= 2.8 }; see("젖은 향"); until("break") { cv.stages(cv.now!!)[0] == CupStage.BREAK }; pass(.5); snap("n_break")
         until("taste", 400) { cv.stages(cv.now!!)[0] == CupStage.TASTE }; pass(.5); tap("좋아요"); assertEquals("good", cv.now!!.samples[0].like); snap("n_taste")
         tap("결과 보기"); see("좋았던 순서"); snap("n_result"); tap("고치기"); assertEquals(Cupping.RUN, cv.now!!.step)
         cv.discard(); pass(1.0); assertFalse(cv.open); assertEquals(Cupping.SETUP, cv.now!!.step); see("무엇을 비교할까요?")
