@@ -344,24 +344,10 @@ fun CommunityPanels(vm: CommunityViewModel, records: List<Record>, acts: CmActs)
             text = { Column(Modifier.scrolls()) { Field("이름과 숫자", t, { t = it }, hint = "예: 느긋한케틀#1234", max = 24); Note("올릴 때 쓰던 이름과 숫자 네 자리를 적으면 그 이름으로 올린 기록을 다시 불러오고, 앞으로도 그 이름을 써요.") } },
             confirmButton = { TextButton({ vm.restore(t) }, enabled = !vm.busy) { Text("되찾기", color = pour.acc) } }, dismissButton = { TextButton(vm::closeSheet) { Text("취소", color = pour.t2) } })
     }
-    val won = vm.won
-    var last by remember { mutableStateOf(won) }; if (won != null) last = won
-    last?.let { w -> pop(CmSheet.WON, "지난주 챌린지") {
-        PanelBody {
-            Box(Modifier.fillMaxWidth(), Alignment.Center) {
-                Confetti(sh == CmSheet.WON, Modifier.matchParentSize())
-                Column(Modifier.padding(vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) {
-                    Glyph(Ico.trophy, null, 88.dp, pour.acc); Text("1위예요, 축하해요", color = pour.txt, style = MaterialTheme.typography.titleLarge); Text("${w.entry.score}점", color = pour.acc, style = MaterialTheme.typography.displaySmall)
-                    Text(if (w.of > 1) "${w.recipe}\n${w.of}명 가운데 가장 높은 점수였어요." else "${w.recipe}\n지난주에 이 레시피를 내린 유일한 사람이에요.", Modifier.padding(top = 4.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                }
-            }
-        }
-        val ink = pour
-        PanelFoot {
-            LineButton("자랑하기", { send(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, vm.brag(bragPicture(ctx, w, ink))).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기") }, Modifier.weight(1f))
-            MainButton("이번 주도 도전", { vm.closeSheet(); vm.tab = "rank"; vm.onList++ }, Modifier.weight(1f))
-        }
-    } }
+    val won = vm.won; val ink = pour
+    if (sh == CmSheet.WON && won != null) WinnerScene(won,
+        { send(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, vm.brag(bragPicture(ctx, won, ink))).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기") },
+        { vm.closeSheet(); vm.tab = "rank"; vm.onList++ }, vm::closeSheet)
     pop(CmSheet.GRIND, "내 분쇄도 기록 올리기") {
         val l = remember(Measured.all, vm.sent) { vm.uploads() }; val left = l.count { !vm.isSent(it) }
         PanelBody {
@@ -380,18 +366,6 @@ internal fun grindHint(e: Entry, records: List<Record>, shares: List<GrindShare>
     val g = mine.firstOrNull() ?: return null; val um = sizeOf(shares.orEmpty(), e.grinder, e.setting)
     val at = um?.let { Calib(records, g).set(it) }?.takeIf { it > 0 }
     return if (at == null) "그라인더가 달라요. 내 ${g}에서는 평소 쓰는 분쇄도에서 시작해 보세요." else "그라인더가 달라요. 내 ${g}로는 ${setText(Math.round(at * 2) / 2.0)}번쯤부터 시작해 보세요."
-}
-
-/** 한 번 흩날리고 멈추는 종이 */
-@Composable
-private fun Confetti(on: Boolean, modifier: Modifier) {
-    val p = remember { Animatable(0f) }; LaunchedEffect(on) { p.snapTo(0f); if (on) p.animateTo(1f, tween(2600, 250, LinearEasing)) }
-    val cs = listOf(pour.btn, pour.green, pour.water, pour.amber)
-    Canvas(modifier) { if (p.value > 0f && p.value < 1f) repeat(26) { i ->
-        val x = ((i * 61) % 100) / 100f; val late = (i * 37 % 40) / 100f; val k = ((p.value - late) / (1 - late)).coerceIn(0f, 1f); if (k <= 0f || k >= 1f) return@repeat
-        val o = Offset(x * size.width + 14.dp.toPx() * kotlin.math.sin(k * 9 + i), k * size.height)
-        rotate(k * 540 + i * 40, o) { drawRect(cs[i % 4], o, Size(6.dp.toPx(), 10.dp.toPx()), alpha = if (k > .85f) (1 - k) / .15f else 1f) }
-    } }
 }
 
 /** 1위 자랑 그림: 이름, 점수, 그래프 */

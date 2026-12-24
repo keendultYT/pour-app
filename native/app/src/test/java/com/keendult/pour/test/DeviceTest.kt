@@ -45,7 +45,7 @@ abstract class DeviceWalk {
     private inline fun <reified T : androidx.lifecycle.ViewModel> of() = ViewModelProvider(rule.activity)[T::class.java]
     private val app get() = of<ShelfViewModel>().getApplication<PourApp>()
     private var safe = Rect.Zero; private var dev = ""; private val found = LinkedHashMap<String, MutableSet<String>>(); private var under = emptySet<Int>(); private var pages = 0
-    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
+    private fun pass(sec: Double) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); repeat((sec * 10).toInt()) { androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(100) } }
     private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(5); pass(.1) }; error("$dev $what") }
     @After fun back() = appFont(1f)
 
@@ -167,7 +167,7 @@ abstract class DeviceWalk {
         panel("book", { rc.reading = lance }, { rc.reading = null })
         tap("커뮤니티"); page("community"); panel("community_one", { cm.open(cm.week!!.ranks[0]) }, { cm.close() }); over { cm.register(app.records.list.value[0]) }; page("community_name"); cm.named(); pass(1.0); page("community_up"); shut { cm.close() }
         over { br.start(lance) }; page("brew_guide"); br.grind("코만단테", "24"); br.pickBean("d1", 0); pass(.5); page("brew_guide_set"); var k = 0; while (br.ui == null && k++ < 12) { br.next(); pass(1.0); page("brew_prep$k") }; pass(1.0); page("brew_ready"); shut { br.close() }
-        over { app.scale.startDemo(); br.start(lance) }; until("pour") { br.active }; pass(5.0); page("brew_pour"); for (n in 0..500) { if (br.result != null) break; pass(1.0) }; until("done") { br.result != null }; pass(1.5); page("brew_result"); shut { br.close(); app.scale.disconnect() }
+        over { app.scale.startDemo(); br.start(lance) }; until("pour") { br.active }; pass(5.0); page("brew_pour"); for (n in 0..500) { if (br.result != null) break; pass(1.0) }; until("done") { br.result != null }; pass(4.0); page("brew_result"); shut { br.close(); app.scale.disconnect() }
 
         val od = sh.order; val net = app.net; app.net = OrderNet(); over { od.show(listOf(cap(1080, 2300), cap(720, 500))) }; od.caps[0].cut(true, .2f); pass(.5); page("order_cut"); od.read(); until("order") { od.at == OrderDesk.At.LIST }; pass(1.0); page("order_list"); app.net = net
         for ((n, k) in listOf("grams" to OrderAsk.Grams(2), "roaster" to OrderAsk.Roaster(0), "roast" to OrderAsk.Roast(0), "level" to OrderAsk.Level(0), "fix" to OrderAsk.Fix(1))) { val keep = under; over { od.ask = k }; page("order_$n"); od.ask = null; pass(1.0); under = keep }
@@ -186,6 +186,9 @@ abstract class DeviceWalk {
             val t = br.ui!!.seconds; val n = br.ui!!.samples.size; fold(false); pass(1.0); check(br.active && br.ui!!.seconds > t && br.ui!!.samples.size > n) { "펴는 동안 추출이 끊김" }
             fold(true); pass(1.0); check(br.active && br.ui!!.seconds > t + 1) { "접는 동안 추출이 끊김" }
         }; br.close(); app.scale.disconnect(); pass(1.0) }
+        val tr = of<TriedViewModel>(); over { vm.result = "r1" }; pass(3.0); page("scene_result"); shut { vm.closeResult() }; over { pr.up = 3 to 74 }; pass(3.0); page("scene_up"); shut { pr.up = null }
+        cm.week!!.ranks.let { l -> over { cm.won = Won("랜스 더블블룸 · 15g", 1, 5, l[0], (l + l + l).take(5)); cm.sheet = CmSheet.WON }; pass(.7); page("scene_ranks"); pass(5.5); page("scene_won"); shut { cm.closeSheet() } }
+        panel("scene_tried", { tr.page = true }, { tr.page = false }); over { tr.note = Feat.COMPARE }; pass(1.0); under = emptySet(); rule.onRoot().captureRoboImage("build/shots/dev_scene_note_$dev.png"); tr.note = null; pass(.5); over { tr.openCard() }; pass(6.0); page("scene_finish"); shut { tr.closeCard() }
         panel("backup", { of<BackupViewModel>().open = true }, { of<BackupViewModel>().close() })
     }
     protected val GEST = Triple(24, 24, 0); protected val KEYS = Triple(24, 48, 0); protected val DOCK = Triple(24, 56, 0)

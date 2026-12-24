@@ -1,5 +1,7 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -421,6 +423,7 @@ fun StepTable(l: List<Step>, modifier: Modifier = Modifier) = Column(modifier.fi
 fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Modifier) = com.keendult.pour.test.Capped(com.keendult.pour.test.tight(230)) { Row(
     modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(vertical = 12.dp),
 ) {
+    val land = LocalLanding.current
     val items = listOf(
         "시간" to if (seconds > 0) clock(seconds) else "-", "부은 물" to "${water.g()}g",
         "평균 유량" to if (seconds > 0) "${(water / seconds).g()}g/s" else "-", "비율" to (dose?.let { "1:${(water / it).g()}" } ?: "-"),
@@ -428,7 +431,8 @@ fun Stats(seconds: Double, water: Double, dose: Double?, modifier: Modifier = Mo
     items.forEach { (k, v) ->
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            Text(v, color = pour.txt, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+            val i = items.indexOfFirst { it.first == k }; val on = i < 2 && land?.second != null
+            Text(v, if (on) Modifier.onGloballyPositioned { land!!.second!!.cells[i] = it.boundsInWindow() }.graphicsLayer { alpha = if (land!!.first.t >= .65f) 1f else 0f } else Modifier, color = pour.txt, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
         }
     }
 } }

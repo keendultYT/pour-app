@@ -27,7 +27,7 @@ sealed interface CmStep {
     data class Up(val record: String) : CmStep
     data class Done(val e: Entry, val rank: Int?, val reason: String) : CmStep
 }
-class Won(val recipe: String, val rank: Int, val of: Int, val entry: Entry)
+class Won(val recipe: String, val rank: Int, val of: Int, val entry: Entry, /** 위에서부터 */ val ranks: List<Entry> = listOf(entry))
 
 class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     private val pour = app as PourApp
@@ -42,7 +42,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     var mix by mutableStateOf(true)
     var steps by mutableStateOf<List<CmStep>>(emptyList()); private set
     val step get() = steps.lastOrNull()
-    var sheet by mutableStateOf<CmSheet?>(null); private set
+    var sheet by mutableStateOf<CmSheet?>(null); internal set
     var from by mutableStateOf<Rect?>(null); private set
     /** 올라가면 커뮤니티 탭을 열라는 뜻 */
     var onList by mutableStateOf(0)
@@ -55,7 +55,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
     private var quiet = false
     var withBean by mutableStateOf(true)
     var withBrew by mutableStateOf(true)
-    var won by mutableStateOf<Won?>(null); private set
+    var won by mutableStateOf<Won?>(null); internal set
     /** 올려 둔 것의 열쇠: 기록 번호 → {week, key, beta} */
     private var keys = JSONObject()
     var shares by mutableStateOf<List<GrindShare>?>(null); private set
@@ -102,7 +102,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
         val i = old?.ranks?.indexOfFirst { it.who == me.who } ?: -1
         flags { put("cmSeen", w.prev) }
         if (i < 0) return
-        val r = Won(old!!.recipe ?: old.ranks[i].name, i + 1, old.ranks.size, old.ranks[i])
+        val r = Won(old!!.recipe ?: old.ranks[i].name, i + 1, old.ranks.size, old.ranks[i], old.ranks.take(5))
         com.keendult.pour.test.data.WinnerAlert.clear(pour)
         if (i == 0) { won = r; from = null; sheet = CmSheet.WON } else say("지난주 챌린지는 ${r.of}명 가운데 ${r.rank}위였어요")
     }

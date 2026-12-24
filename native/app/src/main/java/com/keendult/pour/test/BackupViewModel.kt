@@ -21,6 +21,8 @@ import java.util.Locale
 class BackupViewModel(app: Application) : AndroidViewModel(app) {
     private val pour = app as PourApp
     val kept = pour.backup.kept
+    /** 방금 불러왔으면 그 안의 것은 새로 해본 것으로 치지 않음 */
+    var appliedAt by mutableStateOf(0L); private set
     var open by mutableStateOf(false)
     var busy by mutableStateOf(false); private set
     /** 읽은 파일. 확인을 누르면 합침 */
@@ -43,7 +45,7 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
 
     fun apply() = work("불러오지 못했어요") {
         val n = incoming ?: return@work
-        val fresh = pour.backup.apply(n, keepMine)
+        appliedAt = System.currentTimeMillis(); val fresh = pour.backup.apply(n, keepMine); appliedAt = System.currentTimeMillis()
         incoming = null; open = false
         pour.scale.say(if (fresh > 0) "기록 ${fresh}개를 새로 가져왔어요" else "모두 최신이에요 · 새 기록은 없어요")
         updateWidgets(pour)

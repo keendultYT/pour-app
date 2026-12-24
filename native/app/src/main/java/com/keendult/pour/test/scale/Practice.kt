@@ -111,12 +111,15 @@ class Practice(val game: Game) {
 }
 
 /** 실력: 연습마다 최근 다섯 번의 가운데 점수를 평균. 레시피로 내린 최근 점수도 하나로 침. 횟수는 넣지 않음 */
-class Skill(val games: Map<Game, List<Int>>, brews: List<Int>, top: Int = 0) {
+class Skill(val games: Map<Game, List<Int>>, brews: List<Int>, top: Int = 0, /** 화면에 보일 단계. 점수가 넘었어도 레벨업을 보기 전까지는 그대로 */ at: Int? = null) {
     val score: Double? = (games.values + listOf(brews)).filter { it.isNotEmpty() }.map { l -> median(l.takeLast(5).map(Int::toDouble)) }.takeIf { it.isNotEmpty() }?.average()
     private val now = score?.let { ((it - 40) / 10).toInt().coerceIn(0, NAMES.lastIndex).takeIf { _ -> it >= 40 } } ?: 0
     /** 한번 오른 단계는 내려가지 않음 */
-    val level = max(now, top); val name = NAMES[level]
+    val level = at ?: max(now, top); val name = NAMES[level]
     val next = if (level >= NAMES.lastIndex) null else 40 + (level + 1) * 10
     val part = if (next == null) 1f else (((score ?: 0.0) - (next - 10)) / 10).toFloat().coerceIn(0f, 1f)
+    /** 다음 단계까지 남은 점수 */
+    val left = if (next == null) 0 else max(0, kotlin.math.ceil(next - (score ?: 0.0) - .01).toInt())
+    val word get() = if (next == null) "마지막 단계" else if (left == 0) "다음은 ${NAMES[level + 1]}" else "${NAMES[level + 1]}까지 ${left}점"
     companion object { val NAMES = listOf("씨앗", "새싹", "꽃", "체리", "생두", "원두") }
 }

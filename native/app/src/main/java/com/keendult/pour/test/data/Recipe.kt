@@ -248,12 +248,27 @@ data class Step(val name: String, val target: Double, val targetMax: Double?, va
 }
 
 /** 100점: 목표 g 40 · 타이밍 30 · 고른 유량 20 · 끝난 시간 10. 없는 항목은 빼고 셈 (웹 scoreOf) */
-fun scoreOf(steps: List<Step>, samples: List<com.keendult.pour.test.scale.Sample>, t: Double, endMin: Double?, endMax: Double?): Int? {
+fun scoreOf(steps: List<Step>, samples: List<com.keendult.pour.test.scale.Sample>, t: Double, endMin: Double?, endMax: Double?): Int? =
+    partsOf(steps, samples, t, endMin, endMax)?.let { l -> Math.round(l.sumOf { it.max * it.got } / l.sumOf { it.max } * 100).toInt() }
+
+/** 점수의 한 항목. [got] = 0~1 */
+class Mark(val name: String, val max: Double, val got: Double)
+
+/** 항목마다 몇 점인지. 모두 더하면 [score]가 되게 나눔 */
+fun Record.points(): List<Pair<String, Int>>? {
+    val sc = score ?: return null; val l = partsOf(steps, samples, seconds, span?.first, span?.second) ?: return null
+    val sum = l.sumOf { it.max }; val v = l.map { it.max * it.got / sum * 100 }; val n = v.map { it.toInt() }.toIntArray(); val rest = sc - n.sum()
+    if (rest !in 0..l.size) return l.mapIndexed { i, p -> p.name to n[i] }
+    v.indices.sortedByDescending { v[it] - n[it] }.take(rest).forEach { n[it]++ }
+    return l.mapIndexed { i, p -> p.name to n[i] }
+}
+
+fun partsOf(steps: List<Step>, samples: List<com.keendult.pour.test.scale.Sample>, t: Double, endMin: Double?, endMax: Double?): List<Mark>? {
     if (steps.isEmpty() || steps.any { it.at == null }) return null
-    val parts = ArrayList<Pair<Double, Double>>()
-    parts += 40.0 to steps.sumOf { s -> s.off?.let { max(0.0, 1 - max(0.0, abs(it) - 5) / 9) } ?: 0.0 } / steps.size
+    val parts = ArrayList<Mark>()
+    parts += Mark("목표 g", 40.0, steps.sumOf { s -> s.off?.let { max(0.0, 1 - max(0.0, abs(it) - 5) / 9) } ?: 0.0 } / steps.size)
     val tm = steps.drop(1)
-    if (tm.isNotEmpty()) parts += 30.0 to tm.sumOf { s -> s.late?.let { max(0.0, 1 - max(0.0, abs(it) - 3) / 12) } ?: 0.0 } / tm.size
+    if (tm.isNotEmpty()) parts += Mark("타이밍", 30.0, tm.sumOf { s -> s.late?.let { max(0.0, 1 - max(0.0, abs(it) - 3) / 12) } ?: 0.0 } / tm.size)
     if (samples.size > 4 && steps.any { it.endT != null }) {
         val fl = samples.mapIndexed { i, p -> var j = i; while (j > 0 && p.t - samples[j].t < 1) j--; val dt = p.t - samples[j].t; if (dt > 0) max(0.0, (p.w - samples[j].w) / dt) else 0.0 }
         val even = steps.mapNotNull { s ->
@@ -263,8 +278,8 @@ fun scoreOf(steps: List<Step>, samples: List<com.keendult.pour.test.scale.Sample
             val m = v.average(); if (m < .5) return@mapNotNull null
             max(0.0, 1 - sqrt(v.sumOf { (it - m) * (it - m) } / v.size) / m / .6)
         }
-        if (even.isNotEmpty()) parts += 20.0 to even.average()
+        if (even.isNotEmpty()) parts += Mark("고른 유량", 20.0, even.average())
     }
-    if (endMin != null && endMax != null) parts += 10.0 to max(0.0, 1 - (if (t < endMin) endMin - t else if (t > endMax) t - endMax else 0.0) / 30)
-    return Math.round(parts.sumOf { it.first * it.second } / parts.sumOf { it.first } * 100).toInt()
+    if (endMin != null && endMax != null) parts += Mark("끝난 시간", 10.0, max(0.0, 1 - (if (t < endMin) endMin - t else if (t > endMax) t - endMax else 0.0) / 30))
+    return parts
 }

@@ -22,6 +22,9 @@ data class Guide(
     /** 저울이 둘이면 원 안에 글자가 없어 원 아래 둘째 줄에 */ val duo: String = "",
 )
 
+/** 푸어 하나가 끝남. [id]가 바뀌면 새것 · [streak] = 이어서 딱 맞힌 수 (0이면 못 맞힘) */
+data class Hit(val id: Int, val streak: Int, val over: Boolean)
+
 /**
  * 레시피 따라 내리기 (웹 저울 화면의 레시피 모드와 같은 규칙). 시간은 밖에서 초로 넣어 줌 → 기기 없이 시험할 수 있음.
  * 준비(가루) → 붓기 준비 → 푸어 ↔ 대기 → 드로다운 → (가수) → 끝
@@ -92,6 +95,10 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     private var bypLast = 0.0
     private var bypMoving = false
     private val bypAdd get() = if (byCup) (if (bypLast >= bypBase - 5) max(0.0, bypLast - bypBase) else 0.0) else weight - bypBase
+
+    /** 방금 끝낸 푸어 */
+    var hit: Hit? = null; private set
+    private val rung = HashSet<Int>()
 
     private class Log(var startT: Double? = null, var endT: Double? = null, var endW: Double? = null, var crossT: Double? = null, var crossW: Double = 0.0)
     private val log = ArrayList<Log>()
@@ -208,7 +215,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
         if (w > .8 && w < max(8.0, p[0].top) && !rate.settling && (armAt != null || abs(rate.slope) < 25)) {
             val a = armAt ?: now.also { armAt = it }
             if (now - a >= .3) {
-                samples.clear(); gaps.clear(); samples.add(Sample(0.0, 0.0)); lastSample = 0.0; peak = 0.0; log.clear(); clearCup()
+                samples.clear(); gaps.clear(); samples.add(Sample(0.0, 0.0)); lastSample = 0.0; peak = 0.0; log.clear(); clearCup(); rung.clear(); hit = null
                 begin(0); t = now - a; log[0].startT = 0.0; armAt = null
             }
         } else armAt = null
@@ -224,7 +231,10 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
     private fun end(w: Double) {
         val l = log[pi]; l.endT = t; l.endW = w
         val d = p[pi].off(w); val hit = abs(d) <= 5
-        flash = Triple(if (hit) "딱 맞아요" else if (d > 0) "${d.g()}g 넘었어요" else "${(-d).g()}g 모자라요", if (hit) Tone.GOOD else Tone.WARN, now + 1.8)
+        val streak = log.indices.reversed().takeWhile { i -> log[i].endW?.let { abs(p[i].off(it)) <= 5 } == true }.size
+        // 조금 더 부어 다시 끝난 푸어는 한 번만 축하
+        if (hit && rung.add(pi) || !hit && d > 0) this.hit = Hit((this.hit?.id ?: 0) + 1, streak, !hit)
+        flash = Triple(if (hit && streak >= 3) "${streak}번 연속 딱 맞아요" else if (hit) "딱 맞아요" else if (d > 0) "${d.g()}g 넘었어요" else "${(-d).g()}g 모자라요", if (hit) Tone.GOOD else Tone.WARN, now + 1.8)
         buzz++
         if (pi < p.lastIndex) { waitFrom = t; phase = Phase.WAIT } else { drawFrom = t; dropT = null; dropHold = 0.0; phase = Phase.DRAW }
     }

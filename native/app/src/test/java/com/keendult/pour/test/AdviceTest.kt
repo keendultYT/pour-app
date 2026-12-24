@@ -34,15 +34,16 @@ internal class FakeAi : AutoCloseable {
     @Volatile var models = """{"object":"list","data":[{"id":"gemma3:27b"},{"id":"qwen3:8b"},{"id":"nomic-embed-text"}]}"""
     @Volatile var say = TIP; @Volatile var code = 200; @Volatile var extra = ""; @Volatile var hold = 0L; @Volatile var gone = 0
     @Volatile var wrap: (String) -> String = { JSONObject().put("choices", JSONArray().put(JSONObject().put("message", JSONObject().put("role", "assistant").put("content", it)))).toString() }
-    init { thread(isDaemon = true) { while (!s.isClosed) { val c = try { s.accept() } catch (_: Exception) { break }; thread(isDaemon = true) { try { c.use {
+    private val door = thread(isDaemon = true) { while (!s.isClosed) { val c = try { s.accept() } catch (_: Exception) { break }; thread(isDaemon = true) { try { c.use {
         val i = c.getInputStream().buffered(); fun line(): String { val b = StringBuilder(); while (true) { val x = i.read(); if (x < 0 || x == 10) break; if (x != 13) b.append(x.toChar()) }; return b.toString() }
         val path = line().split(' ').getOrElse(1) { "" }; val h = HashMap<String, String>(); while (true) { val l = line(); if (l.isEmpty()) break; h[l.substringBefore(':').lowercase()] = l.substringAfter(':').trim() }
         val body = i.readNBytes(h["content-length"]?.toInt() ?: 0).decodeToString(); asks += Ask(path, h, body)
         if (hold > 0 && body.isNotEmpty()) { c.soTimeout = hold.toInt(); try { if (i.read() < 0) gone++ } catch (_: java.net.SocketTimeoutException) { } }
         val out = (if ("/models" in path) models else if (code == 200) wrap(say) else say).toByteArray()
         c.getOutputStream().run { write("HTTP/1.1 $code X\r\n${extra}Content-Type: application/json\r\nContent-Length: ${out.size}\r\nConnection: close\r\n\r\n".toByteArray()); write(out); flush() }
-    } } catch (_: Exception) { } } } } }
-    override fun close() = s.close()
+    } } catch (_: Exception) { } } } }
+    /** 받던 줄이 끝날 때까지 기다려야 다음 연결이 확실히 거절됨 */
+    override fun close() { s.close(); door.join(3000) }
 }
 
 @RunWith(RobolectricTestRunner::class)

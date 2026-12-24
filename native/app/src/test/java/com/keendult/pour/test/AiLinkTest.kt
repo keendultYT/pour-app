@@ -64,7 +64,7 @@ class AiLinkTest {
     @Test fun offByDefaultAndOnlyWhileSeen() {
         val l = link(); l.home(InetAddress.getLoopbackAddress()); l.visible(true); Thread.sleep(100); assertNull("처음에는 꺼짐", l.state.value.addr)
         val pc = l.up(); val port = pc.addr.substringAfter(':').toInt(); assertEquals(200, pc.send("/", null).code)
-        l.visible(false); until { l.state.value.addr == null }; assertTrue("안 보이면 닫힘", runCatching { Socket("127.0.0.1", port).close() }.isFailure)
+        l.visible(false); until { l.state.value.addr == null }; until { runCatching { Socket("127.0.0.1", port).close() }.isFailure }   // 받던 줄이 깨어나 닫을 때까지 몇 ms 걸릴 수 있음
         l.visible(true); until { l.state.value.addr != null }; l.home(null); until { l.state.value.addr == null && !l.state.value.wifi }
     }
 

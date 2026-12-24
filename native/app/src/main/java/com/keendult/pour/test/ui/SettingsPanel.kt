@@ -23,7 +23,7 @@ import com.keendult.pour.test.Looks
 
 /** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
 @Composable
-fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, /** AI 연결: 지금 상태 · 확인할 제안 수 */ link: String = "", offers: Int = 0, onLink: () -> Unit = {}, onOffers: () -> Unit = {}, onClose: () -> Unit) = BottomPanel(open, onClose) {
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, /** AI 연결: 지금 상태 · 확인할 제안 수 */ link: String = "", offers: Int = 0, /** 해본 것: 지금 상태 */ tried: String = "", onTried: () -> Unit = {}, onLink: () -> Unit = {}, onOffers: () -> Unit = {}, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
     PanelTitle("설정")
     if (offers > 0) OfferBox(offers, onOffers, Modifier.padding(top = 10.dp))
@@ -46,12 +46,17 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     Options(listOf("" to "폰 설정대로", "light" to "밝게", "dark" to "어둡게"), Looks.light) { Looks.light(ctx, it) }
     Head("처음 여는 화면")
     Options(listOf(false to "저울", true to "레시피북"), bookFirst, onBookFirst)
+    Head("소리")
+    Options(com.keendult.pour.test.Sounds.LEVELS, com.keendult.pour.test.Sounds.level) { com.keendult.pour.test.Sounds.set(ctx, it); com.keendult.pour.test.Sounds.play(com.keendult.pour.test.Cue.HIT) }
+    Text("폰이 무음이나 진동이면 소리가 나지 않아요.", Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     HorizontalDivider(Modifier.padding(top = 18.dp), color = pour.line)
     AlertRow("챌린지가 끝난 월요일 아침에 한 번 알려요", onAlert)
     HorizontalDivider(color = pour.line)
     BrewNoteRow()
     HorizontalDivider(color = pour.line)
     LinkRow("사용 안내", "움직이는 그림으로 다시 보기", onGuides)
+    HorizontalDivider(color = pour.line)
+    LinkRow("해본 것", tried, onTried)
     HorizontalDivider(color = pour.line)
     LinkRow("AI 연결", link, onLink)
     HorizontalDivider(color = pour.line)

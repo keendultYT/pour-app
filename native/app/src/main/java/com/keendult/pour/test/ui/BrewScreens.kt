@@ -137,6 +137,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
     var guide by rememberSaveable { mutableStateOf(false) }; var typing by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }; var part by rememberSaveable { mutableStateOf("bean") }; var from by remember { mutableStateOf<Rect?>(null) }
     fun open(a: String, at: Rect?) { part = a; from = at; sheet = a }
+    val carry = LocalCarry.current; SideEffect { carry.weight = if (p.alive) p.weight.toFloat() else 0f; carry.turn = s.turn.toFloat(); carry.at = android.os.SystemClock.uptimeMillis() }
     val duo = scale.mug?.link == Link.ON
     val dial = @Composable { m: Modifier -> NumberDial("", if (p.alive) shown(p.weight) else "-", s.unit, s.under, s.turn, p.alive, m) }
     val say = @Composable {
@@ -391,18 +392,20 @@ private fun StepCard(c: Card, badge: String, modifier: Modifier = Modifier, on: 
 fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -> Double, act: PourActions, hinge: Hinge? = LocalHinge.current, temp: Double? = null, /** 고른 것 한 줄 */ line: String = "") {
     val r = ui.recipe ?: return; val cards = remember(r) { cardsOf(r) }
     var graph by rememberSaveable { mutableStateOf(false) }
+    // 준비에서 넘어오면 원은 그대로 있고 아래가 차례로 떠오름
+    val come = rememberScene("come", 1f, ui.guide?.phase == Phase.READY)
     val head = @Composable { StageHead(r.name, listOf("원두 ${r.dose.n()}g", "물 ${r.pourWater.n()}g", temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · "), act.close) { ScaleChip(scale, act.scale, Modifier.widthIn(max = 170.dp)) } }
     val bar = @Composable { StepBar(r.pours.mapIndexed { i, p -> p.name.removeSuffix("푸어").trim().ifEmpty { "${i + 1}차" } } + "드로다운" + listOfNotNull("가수".takeIf { r.bypass != null }), at.first - 1) }
     val swap = @Composable { m: Modifier ->
-        Column(m) {
+        Column(m.rise(come, .35f, .9f, 18f)) {
             Row { SubTabs(listOf(false to "단계 설명", true to "그래프"), graph) { graph = it } }
             if (graph) CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) else StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
         }
     }
     val den = LocalDensity.current; val tall = LocalWindowInfo.current.containerSize.height / den.density
     StageFrame(
-        head, bar, { Dial(ui, time, it) }, { Hint(ui, scale) },
-        { t -> PourControls(ui, act, if (t) den.fontScale < 1.2f else den.fontScale < 1.2f || tall > 880); if (!t && line.isNotEmpty() && (den.fontScale < 1.4f || tall > 780)) Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        head, bar, { Dial(ui, time, it) }, { Hint(ui, scale, Modifier.rise(come, .15f, .55f, 14f)) },
+        { t -> PourControls(ui, act, come, if (t) den.fontScale < 1.2f else den.fontScale < 1.2f || tall > 880); if (!t && line.isNotEmpty() && (den.fontScale < 1.4f || tall > 780)) Text(line, color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         { m, t -> if (t) StepList(cards, at, m) else if (tall >= 700) Column(m, Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1.1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) } else swap(m) },
         hinge = hinge,
     ) {
@@ -412,20 +415,20 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
                         Dial(ui, time, Modifier.fillMaxHeight().align(Alignment.CenterVertically))
                         Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                             head(); StepList(cards, at, Modifier.fillMaxWidth().weight(1f))
-                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); PourControls(ui, act, false) }
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f).rise(come, .15f, .55f, 14f)); PourControls(ui, act, come, false) }
                         }
             }
             h < 460.dp && w >= 340.dp -> Column(Modifier.fillMaxSize().padding(horizontal = pad, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
                 head()
                 Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Dial(ui, time, Modifier.size(min(w * .46f, h - 80.dp))); Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale); PourControls(ui, act, false) }
+                    Dial(ui, time, Modifier.size(min(w * .46f, h - 80.dp))); Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale, Modifier.rise(come, .15f, .55f, 14f)); PourControls(ui, act, come, false) }
                 }
                 if (h > 370.dp) StepList(cards, at, Modifier.fillMaxWidth().height(h - 270.dp))
             }
             else -> Column(Modifier.fillMaxSize().padding(horizontal = pad).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 head(); bar(); Stand {
             Spacer(Modifier.height(STAGE_GAP)); Dial(ui, time, Modifier.size(stageDial())); Spacer(Modifier.height(10.dp))
-                Hint(ui, scale); Spacer(Modifier.height(10.dp)); PourControls(ui, act, h > 700.dp && den.fontScale < 1.4f); Spacer(Modifier.height(4.dp))
+                Hint(ui, scale, Modifier.rise(come, .15f, .55f, 14f)); Spacer(Modifier.height(10.dp)); PourControls(ui, act, come, h > 700.dp && den.fontScale < 1.4f); Spacer(Modifier.height(4.dp))
                 if (h > 820.dp && w >= 600.dp) Column(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(12.dp)) { StepList(cards, at, Modifier.fillMaxWidth().weight(1f)); CurveCard(ui.samples, Modifier.fillMaxWidth().weight(1f), r, ui.dual?.duo, gaps = ui.gaps) }
                 else swap(Modifier.fillMaxWidth().weight(1f))
                 if (line.isNotEmpty() && h > 620.dp) Text(line, Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -435,7 +438,7 @@ fun PourScreen(ui: ScaleUi, scale: ScaleState, at: Pair<Int, String>, time: () -
 }
 
 @Composable
-private fun PourControls(ui: ScaleUi, act: PourActions, labels: Boolean = true) = Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = if (labels) Alignment.Bottom else Alignment.CenterVertically) {
+private fun PourControls(ui: ScaleUi, act: PourActions, come: Reel, labels: Boolean = true) = Row(Modifier.rise(come, .25f, .7f, 14f), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = if (labels) Alignment.Bottom else Alignment.CenterVertically) {
     val ph = ui.guide?.phase
     if (ph == Phase.READY) { RoundButton(Ico.back, "준비로", 52.dp, true, labels, act.back); RoundButton(Ico.tare, "영점", 60.dp, ui.connected, labels, act.zero) }
     else { RoundButton(if (ui.paused) Ico.play else Ico.pause, if (ui.paused) "이어서" else "일시정지", 60.dp, ph != Phase.BYPASS && ph != Phase.DONE, labels, act.pause); RoundButton(Ico.stop, "끝내기", 60.dp, ph != Phase.DONE, labels, act.stop) }

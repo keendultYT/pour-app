@@ -218,7 +218,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
         val s = ui?.samples?.takeIf { it.size == b.samples.size && !still } ?: b.shownSamples
         ui = ScaleUi(
             on, if (on) b.shownWeight else 0.0, b.flowShown, b.time(), b.active && !b.paused, b.phase == Phase.READY, signalLost = on && !live && b.active, samples = s,
-            gaps = b.gaps.toList(), finished = b.finished, recipe = b.recipe, guide = b.guide(live), canTare = b.canTare, paused = b.paused,
+            gaps = b.gaps.toList(), finished = b.finished, recipe = b.recipe, guide = b.guide(live), canTare = b.canTare, paused = b.paused, hit = b.hit,
             count = b.left?.takeIf { it > 0 && it <= 5 && !b.paused && live }?.let { ceil(it).toInt() } ?: 0,
             dual = mug?.let { m ->
                 val w = shelf.water(setup.water)

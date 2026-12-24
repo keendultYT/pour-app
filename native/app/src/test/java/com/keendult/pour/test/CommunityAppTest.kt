@@ -122,7 +122,7 @@ class CommunityAppTest {
 
     @Test fun lastWeekWinner() {
         begin(); runBlocking { app.backup.edit { it.put("flags", JSONObject().put("nick", "향긋한시다모").put("tag", "5190").put("nickFixed", true)) } }; until("me") { cm.me.fixed }
-        net.prev = listOf(net.e("p1", "향긋한시다모", "5190", 95), net.e("p2", "느긋한게이샤", "1107", 90)); cm.refresh(true); until("won") { cm.won != null }; pass(.9); see("1위예요, 축하해요", "95점", "2명 가운데"); snap("won"); pass(3.0)
+        net.prev = listOf(net.e("p1", "향긋한시다모", "5190", 95), net.e("p2", "느긋한게이샤", "1107", 90)); cm.refresh(true); until("won") { cm.won != null }; pass(.9); assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("지난주 챌린지 1위", true)).fetchSemanticsNodes().single().config.toString().let { "95점" in it && "2명 가운데" in it }); snap("won"); for (i in 0..200) { if (has("이번 주도 도전")) break; pass(.1) }
         tap("자랑하기"); val i = shadowOf(rule.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!; assertEquals("image/png", i.type); java.io.File(app.cacheDir, "out/pour-winner.png").copyTo(java.io.File("build/shots/cm_brag.png"), true)
         tap("이번 주도 도전"); see("뜸들이는케틀#4821"); cm.refresh(true); until("again") { !cm.busy }; pass(1.0); assertNull(cm.won)   // 한 번만
         // 1위가 아니면 한 줄로

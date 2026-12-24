@@ -287,7 +287,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 라벨 QR을 넣으려고 공유하러 갔다 오면 라벨 창으로 돌아옴
     var qrFor by remember { mutableStateOf<Pair<Sheet.RecordLabel, Int>?>(null) }
     LaunchedEffect(qrFor, cm.step == null) { val q = qrFor; if (q != null && cm.step == null) { if (cm.onList == q.second) sh.sheet = q.first.copy(qr = true); qrFor = null } }
-    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who)
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, growth = pr::growth)
     fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
     fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
@@ -303,6 +303,27 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun fromBook(r: com.keendult.pour.test.data.Recipe) { val off = scale.link == Link.OFF; cook(r); if (off && br.open) openScale() }
     LaunchedEffect(cv.buzz) { if (cv.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
     val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else if (scale.demo || cv.saved.isNotEmpty()) cv.start() else sh.learn(Guide.CUP, cv::start) }, { sh.showGuide(Guide.CUP) }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
+
+    // 소리, 레벨업, 해본 것
+    com.keendult.pour.test.ui.BrewSounds(if (br.open) br.ui else vm.ui)
+    val tr: TriedViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val all by bk.kept.collectAsStateWithLifecycle(); val shelfBeans by sh.shelf.beans.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pr.settle() }
+    LaunchedEffect(bk.appliedAt) { if (bk.appliedAt > 0) pr.settle(true) }
+    LaunchedEffect(records, shelfBeans, rc.ready, rc.book.all.size, all.grinds, all.cuppings) {
+        if (!rc.ready) return@LaunchedEffect
+        vm.records.load(); sh.shelf.load(); app.backup.load(); val k = app.backup.kept.value
+        tr.see(com.keendult.pour.test.data.Feat.from(vm.records.list.value, sh.shelf.beans.value, rc.book.all.any { it.own }, k.grinds > 0, k.cuppings > 0), System.currentTimeMillis() - bk.appliedAt < 5000)
+    }
+    LaunchedEffect(cmpB != null, bookPart == 2 && tab == 1, pr.revealed) {
+        val f = buildSet { if (cmpB != null) add(com.keendult.pour.test.data.Feat.COMPARE); if (tab == 1 && bookPart == 2) add(com.keendult.pour.test.data.Feat.PEOPLE); if (pr.revealed > 0) add(com.keendult.pour.test.data.Feat.NOTES) }
+        if (f.isNotEmpty() && rc.ready) tr.see(f)
+    }
+    val shown = br.result ?: vm.result
+    LaunchedEffect(shown) { if (shown != null) { kotlinx.coroutines.delay(3000); pr.climb() } }
+    /** 하는 중에는 아무것도 띄우지 않음 */
+    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || bk.open || pr.up != null || cm.won != null || tr.page || tr.card
+    LaunchedEffect(busy, tr.queue) { if (!busy && tr.queue.isNotEmpty() && tr.note == null) { kotlinx.coroutines.delay(if (shown != null) 3400 else 900); tr.note = tr.queue.first() } }
 
     val info = currentWindowAdaptiveInfoV2()
     val hinge = hingeOf(info); val edge = remember { StageEdge() }
@@ -322,6 +343,21 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         { sh.picker = Picker(false, "원두 고르기", gv.meta.beanId, none = "원두 적지 않기") { id, _ -> gv.meta = gv.meta.copy(beanId = id, bean = id?.let { sh.shelf.bean(it)?.name }.orEmpty()) } },
         { gv.leave(); openRecord(it.id) },
     )
+    fun tryIt(f: com.keendult.pour.test.data.Feat) {
+        tr.page = false; if (br.open) br.close(); vm.closeResult(); cmpB = null; rc.sheet = null; settings = false
+        when (f) {
+            com.keendult.pour.test.data.Feat.RECIPE, com.keendult.pour.test.data.Feat.BOOK -> { tab = 1; bookPart = 0; vm.scale.say(if (f == com.keendult.pour.test.data.Feat.BOOK) "레시피를 열고 책처럼 보기를 눌러요" else "내릴 레시피를 골라요") }
+            com.keendult.pour.test.data.Feat.TASTE, com.keendult.pour.test.data.Feat.COMPARE -> { val r = records.maxByOrNull { it.date }; if (r == null) { tab = 1; bookPart = 0; vm.scale.say("한 잔 내린 뒤에 할 수 있어요") } else if (f == com.keendult.pour.test.data.Feat.COMPARE) compare(r) else openRecord(r.id) }
+            com.keendult.pour.test.data.Feat.BEAN -> { tab = 2; sh.showPart(0); sh.form() }
+            com.keendult.pour.test.data.Feat.WATER -> { tab = 2; sh.showPart(2) }
+            com.keendult.pour.test.data.Feat.PORTION -> { tab = 2; sh.showPart(1) }
+            com.keendult.pour.test.data.Feat.GRIND -> tab = 3
+            com.keendult.pour.test.data.Feat.NOTES -> { tab = 0; part = 2 }
+            com.keendult.pour.test.data.Feat.MINE -> { tab = 1; bookPart = 0; rc.sheet = RecipeSheet.Form(null, false) }
+            com.keendult.pour.test.data.Feat.PEOPLE -> { tab = 1; bookPart = 2 }
+            com.keendult.pour.test.data.Feat.CUPPING -> tab = 4
+        }
+    }
     val linkable = scale.link == Link.OFF && vm.scale.known().isEmpty()
     androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }, LocalHinge provides hinge, LocalStageEdge provides edge) { Box(Modifier.fillMaxSize().background(c.bg)) {
         Shell(tab, { tab = it }) {
@@ -371,7 +407,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult(); vm.scale.say(SAVED) }
             Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who), fresh = true)
+                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, growth = pr::growth), fresh = true)
             }
         }
         CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
@@ -390,7 +426,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
-        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, ai.word, ai.state.offers.size, { settings = false; ai.page = LinkPage.Home }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
+        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, ai.word, ai.state.offers.size, tr.word, { settings = false; tr.page = true }, { settings = false; ai.page = LinkPage.Home }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
         com.keendult.pour.test.ui.LinkScreens(ai, beans = sh.shelf.beans.collectAsStateWithLifecycle().value, rc::save, rc::newId)
         if (first != First.OFF) {
             val hi = HelloActs(
@@ -426,9 +462,16 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, false) } else { tab = 0; part = 0; vm.resume(k, false) } },
             { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, true) } else { tab = 0; part = 0; vm.resume(k, true) } },
         ) { left = null; app.holding = false; app.running.clear(); vm.scale.say("내리던 것을 버렸어요") }
+        com.keendult.pour.test.ui.TriedScreen(tr, ::tryIt)
+        val cheer = pr.up
+        cheer?.let { (n, sc) -> com.keendult.pour.test.ui.LevelUp(n, sc, if (shown != null) "결과 보기" else "계속") { pr.up = null } }
+        com.keendult.pour.test.ui.FinishScene(tr, if (cm.me.fixed) cm.me.who else "") { b -> try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, tr.picture(b)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기")) } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요") } }
         // 넓은 화면은 제목 줄 오른쪽 빈자리에, 폰은 제목 줄 바로 아래에. 어느 쪽이든 본문을 되도록 안 가림
         val roomy = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 880.dp
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) Modifier.padding(start = 440.dp, end = 110.dp) else Modifier.padding(top = 56.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) { SnackbarHost(snack, Modifier.widthIn(max = 460.dp)) }
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) Modifier.padding(start = 440.dp, end = 110.dp) else Modifier.padding(top = 56.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) {
+            SnackbarHost(snack, Modifier.widthIn(max = 460.dp))
+            tr.note?.let { f -> androidx.compose.runtime.key(f) { com.keendult.pour.test.ui.FirstNote(f, tr.count(f), tr.next, Modifier.padding(horizontal = 14.dp), { val n = tr.next; tr.told(f); if (n == null) tr.openCard() else tryIt(n) }) { tr.told(f) } } }
+        }
     } }
 }
 

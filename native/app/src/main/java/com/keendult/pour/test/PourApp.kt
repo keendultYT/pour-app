@@ -12,7 +12,7 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
 
     /** 앱 사용 로그. 폰에만 두고 의견을 보낼 때만 같이 감 */
     val trail by lazy { com.keendult.pour.test.data.Trail(filesDir) }
-    override fun onCreate() { super.onCreate(); com.keendult.pour.test.data.Trail.watch(trail) }
+    override fun onCreate() { super.onCreate(); com.keendult.pour.test.data.Trail.watch(trail); Sounds.load(this, greets) }
 
     /** 글꼴은 앱 전체의 설정에서도 굵기를 읽으므로 여기서도 폰의 글씨 굵게를 뺌 */
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(base.createConfigurationContext(Looks.plain()))
@@ -22,6 +22,16 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     val guard by lazy { Guard(this) }
     /** 처음 연 사람에게 첫 안내를 보여 줌. 화면 시험에서는 끔 */
     open val greets get() = true
+
+    /** 레벨업과 '처음 해봤어요' 알림을 띄움. 다른 화면 시험에서는 끔 */
+    open val cheers get() = true
+    /** 첫 완주자를 찾는 중인지: 우리 사이트의 작은 파일 하나를 읽음. 보내는 것은 없음 */
+    open suspend fun finisherOpen(): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val c = java.net.URL(if (com.keendult.pour.test.data.BETA) "https://beta.keendult.com/app.json" else "https://pour.keendult.com/app.json").openConnection() as java.net.HttpURLConnection
+            try { c.connectTimeout = 6000; c.readTimeout = 6000; c.useCaches = false; org.json.JSONObject(c.inputStream.use { it.readBytes().decodeToString() }).optBoolean("finisher") } finally { c.disconnect() }
+        } catch (_: java.io.IOException) { false } catch (_: org.json.JSONException) { false }
+    }
 
     /** 내리다 만 것을 이어 갈지 묻는 중: 그동안 저울 화면이 새 추출을 시작하지 않게 */
     var holding = false

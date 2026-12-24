@@ -48,6 +48,8 @@ data class ScaleUi(
     val recipe: Recipe? = null, val guide: Guide? = null, val canTare: Boolean = true, val paused: Boolean = false,
     /** 다음 푸어까지 5초 안이면 남은 초 */
     val count: Int = 0,
+    /** 방금 끝낸 푸어 */
+    val hit: com.keendult.pour.test.scale.Hit? = null,
     /** 컵 저울을 같이 쓰면 */
     val dual: DualUi? = null,
     /** 따라 내리는 기록 */
@@ -87,7 +89,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     /** 따라 내릴 기록 */
     val ghost get() = meter.ghost
     /** 끝나서 저장한 레시피 추출 → 자세한 결과를 보여 줌 */
-    var result by mutableStateOf<String?>(null); private set
+    var result by mutableStateOf<String?>(null); internal set
     /** 목표 커피액에 닿음 (길게 진동) */
     var alarm by mutableStateOf(0); private set
     /** 컵 저울 확인 창이 열려 있음 */
@@ -210,7 +212,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             ui = ScaleUi(
                 scale.isConnected, if (scale.isConnected) b.shownWeight else 0.0, b.flowShown, b.time(), b.active, b.phase == Phase.PREP || b.phase == Phase.READY,
                 meter.autoStart, scale.isConnected && !live && b.active, s, b.finished, b.recipe, b.guide(live), b.canTare,
-                dual = mug?.let { b.dualUi(it) }, gaps = b.gaps.toList(),
+                dual = mug?.let { b.dualUi(it) }, hit = b.hit, gaps = b.gaps.toList(),
             )
             return
         }

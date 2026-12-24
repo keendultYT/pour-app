@@ -1,5 +1,8 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import com.keendult.pour.test.Cue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,6 +110,7 @@ class RecordActs(
     val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
     val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "저장하고 닫기", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
     val label: ((Record) -> Unit)? = null, val compare: ((Record) -> Unit)? = null,
+    /** 이번 추출로 바뀐 실력 (결과 화면에서만) */ val growth: ((Record) -> Growth?)? = null,
     /** 내 AI에게 추출 조언 받기 (AI 이름) */ val advise: ((Record) -> Unit)? = null, val adviser: String = "",
 )
 
@@ -121,6 +125,10 @@ fun RecordDetail(
     var edit by rememberSaveable(r.id) { mutableStateOf("") }
     val set = acts.change?.let { f -> { g: (Record) -> Record -> f(r, g) } }
     val two = fresh && twoUp()
+    // 방금 끝난 결과: 원의 점이 그래프로, 숫자가 요약으로 옮겨 가고 나머지가 차례로 떠오름
+    val flight = LocalFlight.current; val land = remember(r.id) { if (fresh) flight.take()?.let { Landing(it, r.poured.g() + "g", clock(r.seconds)) } else null }
+    val scene = if (fresh) rememberScene("end ${r.id}", 2.3f, true, .3f to Cue.END, .82f to Cue.GRAPH, 2f to Cue.BAR) else null
+    val grown = if (fresh) remember(r, acts.all) { acts.growth?.invoke(r) } else null
     val tall = if (two) with(androidx.compose.ui.platform.LocalDensity.current) { (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() * .42f).coerceIn(200.dp, 420.dp) } else 260.dp
     val title = @Composable { m: Modifier ->
         Column(m) {
@@ -132,15 +140,16 @@ fun RecordDetail(
     val score = @Composable {
                 r.score?.let { sc ->
                     Column(horizontalAlignment = Alignment.End) {
-                        Score(sc)
+                        if (scene == null) Score(sc) else { val v by remember(sc) { derivedStateOf { Math.round(sc * part01(scene.t, .4f, 1f, ::easeOut)) } }; Score(v) }
                         acts.all.filter { it.name == r.name && it.id != r.id }.mapNotNull { it.score }.maxOrNull()?.let { best -> Text(if (sc > best) "최고 기록" else "최고 ${best}점", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
                     }
                 }
     }
     val nums = @Composable {
-        Stats(r.seconds, r.poured, r.dose)
+        Stats(r.seconds, r.poured, r.dose, Modifier.rise(scene, .12f, .45f, 0f))
                 r.span?.takeIf { r.seconds > 0 && !r.halted }?.let { (a, b) -> if (r.atCup) Text("목표 커피액에서 끝냈어요. 시간으로는 판단하지 않아요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium) else EndNote(r.seconds, a, b) }
-                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(tall), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null, gaps = r.gaps)
+                if (r.samples.size > 2) CurveCard(r.samples, Modifier.fillMaxWidth().height(tall).rise(scene, .12f, .45f, 0f), duo = if (r.dual && r.cs.size > 1) Duo(r.cs, r.realDose * (r.ret ?: 2.0), r.beansIn, r.cupTg?.let { it to it }, r.openT) else null, gaps = r.gaps)
+                grown?.let { SkillCard(it, scene, Modifier.rise(scene, .5f, .85f)) }
                 if (r.broken) BrokenCard(r)
                 if (r.ending.isNotEmpty()) Text(r.ending, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
                 r.follow?.let { (n, v) -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(v); Text("기록과 비슷한 정도 · $n", color = pour.t2, style = MaterialTheme.typography.bodyMedium) } }
@@ -203,20 +212,23 @@ fun RecordDetail(
                 LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth(), pour.red)
     }
     val foot = @Composable { m: Modifier -> Row(m, Arrangement.spacedBy(10.dp)) { LineButton("다시 해보기", { acts.again?.invoke(r) }, Modifier.weight(1f)); MainButton(acts.back, onBack, Modifier.weight(1.4f)) } }
-    if (two) TwoPage(modifier.fillMaxSize().background(pour.bg), { Column(Modifier.fillMaxSize().scrolls().padding(vertical = 16.dp), Arrangement.spacedBy(14.dp)) { title(Modifier.fillMaxWidth()); nums() } }) {
-        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(vertical = 16.dp), Arrangement.spacedBy(14.dp)) { if (r.score != null) Row(Modifier.fillMaxWidth(), Arrangement.End) { score() }; taste(); rest() }
-        foot(Modifier.fillMaxWidth().padding(vertical = 10.dp))
+    CompositionLocalProvider(LocalLanding provides scene?.let { it to land }) { Box(Modifier.fillMaxSize()) {
+    if (two) TwoPage(modifier.fillMaxSize().background(pour.bg), { Column(Modifier.fillMaxSize().scrolls().padding(vertical = 16.dp), Arrangement.spacedBy(14.dp)) { title(Modifier.fillMaxWidth().rise(scene, .15f, .5f, 8f)); nums() } }) {
+        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(vertical = 16.dp), Arrangement.spacedBy(14.dp)) { if (r.score != null) Row(Modifier.fillMaxWidth(), Arrangement.End) { score() }; Column(Modifier.fillMaxWidth().rise(scene, .48f, .88f), Arrangement.spacedBy(14.dp)) { taste() }; Column(Modifier.fillMaxWidth().rise(scene, .56f, .96f), Arrangement.spacedBy(14.dp)) { rest() } }
+        foot(Modifier.fillMaxWidth().padding(vertical = 10.dp).rise(scene, .64f, 1.04f))
     } else Column(modifier.fillMaxSize().background(pour.bg)) {
         Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             val one = Modifier.widthIn(max = 640.dp).fillMaxWidth()
             Row(one, verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-                title(Modifier.weight(1f)); score()
+                title(Modifier.weight(1f).rise(scene, .15f, .5f, 8f)); score()
             }
-            Column(one, Arrangement.spacedBy(14.dp)) { nums(); taste(); rest() }
+            Column(one, Arrangement.spacedBy(14.dp)) { nums(); if (scene == null) { taste(); rest() } else { Column(Modifier.rise(scene, .48f, .88f), Arrangement.spacedBy(14.dp)) { taste() }; Column(Modifier.rise(scene, .56f, .96f), Arrangement.spacedBy(14.dp)) { rest() } } }
         }
-        if (fresh) foot(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 640.dp))
+        if (fresh) foot(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 640.dp).rise(scene, .64f, 1.04f))
     }
+    } }
+    if (scene != null && land != null) FinishFlight(scene, land)
     if (ask) AlertDialog(
         { ask = false }, containerColor = pour.card, title = { Text("이 기록을 지울까요?") }, text = { Text("지우면 되돌릴 수 없어요." + (if (r.uses.isNotEmpty()) " 이 추출에 쓴 원두는 남은 양에 다시 더해요." else "") + if (r.shared != null) " 커뮤니티에 등록한 것은 그대로 남아 있어요." else "") },
         confirmButton = { TextButton({ ask = false; onDelete(r.id) }) { Text("지우기", color = pour.red) } },

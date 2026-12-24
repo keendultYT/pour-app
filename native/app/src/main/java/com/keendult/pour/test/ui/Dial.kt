@@ -1,6 +1,16 @@
 package com.keendult.pour.test.ui
 
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.keendult.pour.test.scale.Phase
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -65,28 +75,40 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     if (!ui.running) t = ui.seconds
 
     val guide = ui.guide
+    // 준비 화면의 숫자와 고리를 이어받아 0으로 내림
+    val carry = LocalCarry.current; val old = remember { if (guide?.phase == Phase.READY) carry.take() else null }
+    val fall = remember { Animatable(if (old == null) 1f else 0f) }; LaunchedEffect(Unit) { fall.animateTo(1f, tween(500, easing = LinearEasing)) }
+    val drop = if (old == null || guide?.phase != Phase.READY) 0f else 1 - easeIo(fall.value)
+    // 푸어를 맞히면 물결이 번지고 점이 차례로 부풂
+    val hit = ui.hit; val seen = remember { intArrayOf(hit?.id ?: 0) }; val wave = remember { Animatable(1f) }
+    LaunchedEffect(hit?.id) { if (hit != null && hit.id != seen[0]) { seen[0] = hit.id; if (!hit.over) { wave.snapTo(0f); wave.animateTo(1f, tween(900, easing = LinearEasing)) } } else seen[0] = hit?.id ?: 0 }
+    val combo = (hit?.streak ?: 0) >= 3; val flight = LocalFlight.current
     val ring by animateFloatAsState((guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
     BoxWithConstraints(
-        modifier.aspectRatio(1f).clearAndSetSemantics {
+        modifier.aspectRatio(1f).onGloballyPositioned { if (ui.recipe != null) { flight.dial = it.boundsInWindow(); flight.at = SystemClock.uptimeMillis() } }.clearAndSetSemantics {
             testTag = "dial"; contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "") + (ui.dual?.let { ", 커피액 ${shown(it.cup)}그램" } ?: "")
         },
         contentAlignment = Alignment.Center,
     ) {
         val d = maxWidth
+        if (ui.recipe != null) SideEffect { flight.at = SystemClock.uptimeMillis() }
         Canvas(Modifier.fillMaxSize()) {
-            val k = size.width / 300f
+            val k = size.width / 300f; val q = wave.value * .9f; val big = if (combo) 2.6f else 1.3f
             val o = center
             drawCircle(c.ring, 149 * k)
-            val turn = guide?.let { if (it.phase == com.keendult.pour.test.scale.Phase.READY) 0.0 else ring.toDouble() } ?: if (ui.idle) 0.0 else t % 60 / 60
+            val turn = guide?.let { if (it.phase == Phase.READY) (old?.second ?: 0f) * drop.toDouble() else ring.toDouble() } ?: if (ui.idle) 0.0 else t % 60 / 60
             val lit = floor(turn * N).toInt()
             for (i in 0 until N) {
                 val a = i.toDouble() / N * 2 * PI - PI / 2
                 val p = o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat())
-                val r = (if (i % 6 == 0) 2.6f else 1.7f) * k
+                val up = if (q < .75f) sin(PI * clamp((q / .7f - i / 72f * .45f) / .45f)).toFloat() else 0f
+                val r = ((if (i % 6 == 0) 2.6f else 1.7f) + big * up) * k
                 drawCircle(c.dotOff, r, p)
                 val on = if (i < lit) 1f else if (i == lit && (guide != null || !ui.idle)) (turn * N - lit).toFloat() else 0f
                 if (on > 0.02f) drawCircle(c.dotOn, r, p, alpha = on)
+                if (up > .02f) drawCircle(c.acc, r, p, alpha = up)
             }
+            if (q < .9f) for (late in if (combo) listOf(0f, .18f) else listOf(0f)) { val u = clamp((q - late) / .7f); if (u > 0 && u < 1) drawCircle(c.acc, mix(137f, if (combo) 163f else 157f, easeOut(u)) * k, alpha = (1 - u) * if (combo) .8f else .55f, style = Stroke(mix(if (combo) 9f else 4f, .5f, u) * k)) }
             if (turn > 0.003) {
                 val a = turn * 2 * PI - PI / 2
                 drawCircle(if (guide?.over == true) c.red else c.acc, 6.5f * k, o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat()))
@@ -109,7 +131,9 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             Rule(d, .19f, .568f, .81f, .568f)
         } else {
             if (guide != null) Spot(guide.lab, d, .5f, .275f, .05f, c.dialText2, FontWeight.SemiBold)
-            Spot(if (ui.count > 0) "${ui.count}" else shown(ui.weight), d, .5f, .475f, .215f, if (ui.count > 0) c.acc else num, FontWeight.SemiBold)
+            Box(Modifier.fillMaxSize().graphicsLayer { val z = 1 + sin(PI * clamp(wave.value * .9f / .35f)).toFloat() * if (combo) .1f else .045f; scaleX = z; scaleY = z; transformOrigin = TransformOrigin(.5f, .42f) }) {
+                Spot(if (ui.count > 0) "${ui.count}" else shown(if (drop > 0) old!!.first * drop.toDouble() else ui.weight), d, .5f, .475f, .215f, if (ui.count > 0) c.acc else if (guide?.over == true) c.red else num, FontWeight.SemiBold)
+            }
             Spot(if (ui.count > 0) "초 뒤에 부어요" else guide?.unit ?: "무게(g)", d, .5f, .545f, .052f, c.dialText2)
             Spot(clock2(ui.seconds), d, .315f, .69f, .105f, num, FontWeight.SemiBold)
             Spot("시간", d, .315f, .755f, .05f, c.dialText2)

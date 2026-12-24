@@ -30,6 +30,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.keendult.pour.test.data.clock
@@ -80,13 +84,17 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
             fun go(px: Float) { val l = 34.dp.toPx(); onAt(((px - l) / (size.width - l - 26.dp.toPx()) * tTo).toDouble().coerceIn(0.0, last)) }
             awaitEachGesture { val d = awaitFirstDown(); go(d.position.x); val m = awaitHorizontalTouchSlopOrCancellation(d.id) { x, _ -> x.consume(); go(x.position.x) }; if (m != null) horizontalDrag(m.id) { go(it.position.x); it.consume() } }
         }
-        Canvas(Modifier.fillMaxSize().then(touch)) {
+        // 방금 끝난 결과에서는 원의 점들이 선으로 바뀐 다음에 선이 나타남
+        val land = LocalLanding.current; val den = LocalDensity.current
+        val spot = land?.second?.let { x -> Modifier.onGloballyPositioned { val q = it.boundsInWindow(); x.tTo = tTo; x.wTo = wTo; x.line = s; x.plot = with(den) { Rect(q.left + 34.dp.toPx(), q.top + 8.dp.toPx(), q.right - 26.dp.toPx(), q.bottom - 20.dp.toPx()) } } } ?: Modifier
+        Canvas(Modifier.fillMaxSize().then(touch).then(spot)) {
+            val lineOn = land?.first?.let { part01(it.t, .72f, .95f) } ?: 1f; val flowUp = land?.first?.let { part01(it.t, .6f, 1f, ::easeOut) } ?: 1f
             val l = 34.dp.toPx(); val r = 26.dp.toPx(); val top = 8.dp.toPx(); val b = 20.dp.toPx()
             val pw = size.width - l - r; val ph = size.height - top - b
             if (pw <= 0 || ph <= 0) return@Canvas
             fun x(t: Double) = l + (t / tMax).toFloat() * pw
             fun y(w: Double) = top + ph - (w / wMax).toFloat() * ph
-            fun yf(v: Double) = top + ph - (v / fMax).toFloat() * ph
+            fun yf(v: Double) = top + ph - (v / fMax).toFloat() * ph * flowUp
             for (i in 0..2) {
                 val gy = top + ph * i / 2
                 drawLine(c.line, Offset(l, gy), Offset(l + pw, gy), 1.dp.toPx())
@@ -121,16 +129,16 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
             for (i in 1 until s.size) if (cut(s, i)) drawLine(c.water, Offset(x(s[i - 1].t), y(s[i - 1].w)), Offset(x(s[i].t), y(s[i].w)), 2.4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 5.dp.toPx())))
             if (held != null) {
                 drawPath(Path().apply { moveTo(x(s[0].t), y(0.0)); s.forEachIndexed { i, p -> lineTo(x(p.t), y(held[i])) }; lineTo(x(last), y(0.0)); close() }, c.txt.copy(alpha = .2f))
-                drawPath(path(s), c.water, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path(s), c.water, lineOn, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawPath(path(duo!!.cs), c.amber, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 return@Canvas
             }
             val area = Path().apply { moveTo(x(s[0].t), yf(0.0)); s.forEachIndexed { i, p -> if (cut(s, i)) { lineTo(x(s[i - 1].t), yf(0.0)); lineTo(x(p.t), yf(0.0)) } else lineTo(x(p.t), yf(f[i])) }; lineTo(x(last), yf(0.0)); close() }
             drawPath(area, c.flow.copy(alpha = .15f))
-            fun line(col: Color, w: Float, v: (Int) -> Float) =
-                drawPath(Path().apply { s.forEachIndexed { i, p -> if (i == 0 || cut(s, i)) moveTo(x(p.t), v(i)) else lineTo(x(p.t), v(i)) } }, col, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            fun line(col: Color, w: Float, a: Float = 1f, v: (Int) -> Float) =
+                drawPath(Path().apply { s.forEachIndexed { i, p -> if (i == 0 || cut(s, i)) moveTo(x(p.t), v(i)) else lineTo(x(p.t), v(i)) } }, col, a, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             line(c.flow, 1.5.dp.toPx()) { yf(f[it]) }
-            line(c.water, 2.4.dp.toPx()) { y(s[it].w) }
+            line(c.water, 2.4.dp.toPx(), lineOn) { y(s[it].w) }
             if (at != null) { drawLine(c.txt, Offset(x(at), top), Offset(x(at), top + ph), 1.dp.toPx()); drawCircle(c.txt, 4.5.dp.toPx(), Offset(x(at), y(weightAt(s, at)))) }
         }
     }
