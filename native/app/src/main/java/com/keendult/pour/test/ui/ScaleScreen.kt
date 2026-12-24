@@ -478,8 +478,7 @@ fun ScalePanel(
     var list by rememberSaveable { mutableStateOf(false) }
     TextButton({ list = !list }, Modifier.fillMaxWidth()) { Text(if (list) "지원 저울 접기" else "지원 저울 보기", color = pour.t2) }
     if (list) {
-        Text("실제로 써 본 저울", color = pour.txt, style = MaterialTheme.typography.titleSmall); Note(com.keendult.pour.test.scale.TRIED.joinToString(" · "))
-        Text("넣어 뒀지만 아직 못 써 본 저울", Modifier.padding(top = 12.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall); Note(com.keendult.pour.test.scale.UNTRIED.joinToString(" · "))
+        Note(com.keendult.pour.test.scale.SUPPORTED.joinToString(" · "))
     }
     if (book && !forCup) Row(Modifier.fillMaxWidth().toggleable(true, role = Role.Switch, onValueChange = onBook).padding(top = 8.dp).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("앱을 열면 레시피북부터", color = pour.t2, style = MaterialTheme.typography.bodyMedium)

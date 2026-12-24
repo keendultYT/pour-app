@@ -44,6 +44,7 @@ import com.keendult.pour.test.Capped
 import com.keendult.pour.test.ailink.AiKind
 import com.keendult.pour.test.ailink.Change
 import com.keendult.pour.test.ailink.Counsel
+import com.keendult.pour.test.ailink.LinkState
 import com.keendult.pour.test.ailink.base
 import com.keendult.pour.test.ailink.brief
 import com.keendult.pour.test.ailink.counsel
@@ -55,20 +56,21 @@ import com.keendult.pour.test.data.n
 
 /** 추출 조언: 내 AI 정하기 → 묻기 → 답. [onTell] = 이상한 답을 의견 보내기에 채움 */
 @Composable
-fun AdviceScreens(vm: AdviceViewModel, records: List<Record>, beans: List<Bean>, book: List<Recipe>, onRecipe: (Recipe) -> Unit, newId: () -> String, onTell: (String) -> Unit) {
+fun AdviceScreens(vm: AdviceViewModel, /** PC의 AI 연결 */ link: LinkState, onOffers: () -> Unit, onTurn: () -> Unit, records: List<Record>, beans: List<Bean>, book: List<Recipe>, onRecipe: (Recipe) -> Unit, newId: () -> String, onTell: (String) -> Unit) {
     val p = vm.page; val r = records.find { it.id == vm.id }; val base = remember(r, book) { r?.base(book) }
-    LaunchedEffect(p, vm.asking, r == null) { if (r == null && (p != null || vm.asking)) vm.close() }   // 그 사이 기록을 지움
+    LaunchedEffect(p, vm.asking, r == null) { if (r == null && !vm.setting && (p != null || vm.asking)) vm.close() }   // 그 사이 기록을 지움
     TopBack(p != null, vm::back)
-    if (p != null && r != null) Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
+    if (p != null && (r != null || vm.setting)) Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(vm::back) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Capped { Text(when (p) { AdvicePage.Pick -> "조언에 쓸 내 AI"; is AdvicePage.Join -> p.kind.label; else -> "AI 조언" }, Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
+            Capped { Text(when (p) { AdvicePage.Ways -> "AI 조언 받기"; AdvicePage.Pick -> "조언해 줄 AI"; is AdvicePage.Join -> if (p.kind == AiKind.PC) "내 PC에서 돌리는 AI" else p.kind.label; else -> "AI 조언" }, Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
         }
         when (p) {
-            AdvicePage.Pick -> PickAi(vm)
+            AdvicePage.Ways -> if (r != null) Ways(vm, r, link, onOffers, onTurn)
+            AdvicePage.Pick -> PickAi(vm, link)
             is AdvicePage.Join -> JoinAi(vm, p.kind)
             AdvicePage.Wait -> Waiting(vm)
-            AdvicePage.Show -> Answer(vm, r, base, { c -> c.recipe(r, base!!, newId(), book.map { it.name })?.let { onRecipe(it); vm.saved(r, it) } }, onTell)
+            AdvicePage.Show -> if (r != null) Answer(vm, r, base, { c -> c.recipe(r, base!!, newId(), book.map { it.name })?.let { onRecipe(it); vm.saved(r, it) } }, onTell)
         }
     }
     BottomPanel(vm.asking && r != null, vm::shut) { if (r != null) Ask(vm, r, base, remember(r, base, beans, records) { brief(r, base, beans.find { it.id == r.beanId }, records) }) }
@@ -92,9 +94,38 @@ private fun Under(yes: String?, onYes: () -> Unit, on: Boolean = true, no: Strin
     else Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = EDGE, vertical = 10.dp), Arrangement.spacedBy(8.dp)) { if (no != null) a(Modifier.weight(1f)); if (yes != null) b(Modifier.weight(if (no == null) 1f else 1.4f)) }
 }
 
+// ---------- 어디서 물을지 ----------
+/** PC의 AI에 할 말. 제안을 막아 둔 AI면 말로만 */
+internal fun askLine(r: Record, propose: Boolean) = "Pour에서 ${java.text.SimpleDateFormat("M월 d일", java.util.Locale.KOREA).format(java.util.Date(r.date))}에 내린 '${r.name}' 기록을 보고, " + if (propose) "다음 레시피를 제안해 줘." else "다음에 무엇을 바꾸면 좋을지 알려 줘."
+
+@Composable
+private fun ColumnScope.Ways(vm: AdviceViewModel, r: Record, link: LinkState, onOffers: () -> Unit, onTurn: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current; var copied by remember(r.id) { mutableStateOf(false) }
+    val who = link.pals.map { it.name }.distinct().joinToString(", "); val line = askLine(r, link.pals.any { it.propose })
+    Pages(Modifier.weight(1f), {
+        if (link.offers.isNotEmpty()) Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { OfferBox(link.offers.size, onOffers) }
+        Slab(16) {
+            Text("${who}에 물어보기", style = MaterialTheme.typography.titleMedium)
+            Dim("PC에서 아래처럼 말해 주세요. 앱이 먼저 말을 걸 수는 없어서 PC에서 시작해요.", Modifier.padding(top = 4.dp))
+            SelectionContainer(Modifier.padding(vertical = 12.dp).fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp)) { Text(line, style = MaterialTheme.typography.bodyLarge) }
+            if (!link.on) { Dim("PC와의 연결이 꺼져 있어요.", Modifier.padding(bottom = 8.dp)); LineButton("연결 켜기", onTurn, Modifier.fillMaxWidth()) }
+            else {
+                LineButton(if (copied) "복사했어요" else "문장 복사", { ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Pour", line)); copied = true }, Modifier.fillMaxWidth())
+                Dim(if (!link.wifi) "폰을 PC와 같은 와이파이에 연결해 주세요." else if (link.pals.any { it.propose }) "물어보는 동안 이 화면을 켜 두세요. 제안이 오면 여기에 나와요." else "물어보는 동안 이 화면을 켜 두세요. 답은 PC에 나와요.", Modifier.padding(top = 12.dp))
+            }
+        }
+    }) {
+        Slab(16) {
+            Text("앱에서 바로 답 받기", style = MaterialTheme.typography.titleMedium)
+            Dim("조언해 줄 AI를 한 번 정하면 다음부터는 누르기만 하면 돼요.", Modifier.padding(top = 4.dp, bottom = 14.dp))
+            LineButton("AI 정하기", vm::toPick, Modifier.fillMaxWidth())
+        }
+    }
+}
+
 // ---------- 내 AI 정하기 ----------
 @Composable
-private fun ColumnScope.PickAi(vm: AdviceViewModel) {
+private fun ColumnScope.PickAi(vm: AdviceViewModel, link: LinkState) {
     val one = @Composable { k: AiKind ->
         Surface({ vm.join(k) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
             Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -110,10 +141,12 @@ private fun ColumnScope.PickAi(vm: AdviceViewModel) {
             Cap("지금 쓰는 AI")
             Slab(10) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(a.kind.label, style = MaterialTheme.typography.titleSmall); Dim(a.model.removePrefix("models/")) }; LineButton("연결 지우기", vm::forget) } }
         }
-        Cap("집 PC에서"); one(AiKind.PC); Dim("요금 없이 쓸 수 있어요. PC가 켜져 있고 같은 와이파이일 때만 돼요.", Modifier.padding(horizontal = 2.dp))
+        Cap("API 키로"); Dim("어디서나 돼요. 쓴 만큼 그 회사에 요금을 내고, ChatGPT 같은 앱의 구독과는 별개예요.", Modifier.padding(horizontal = 2.dp))
+        listOf(AiKind.GPT, AiKind.GEMINI, AiKind.CLAUDE).forEach { one(it) }
     }) {
-        Cap("API 키로"); listOf(AiKind.GPT, AiKind.GEMINI, AiKind.CLAUDE).forEach { one(it) }
-        Dim("ChatGPT 같은 앱의 구독과는 별개예요. 쓴 만큼 그 회사에 요금을 내요.", Modifier.padding(horizontal = 2.dp)); one(AiKind.OTHER)
+        Cap("내 PC에서 돌리는 AI로"); Dim("Ollama나 LM Studio를 깔아 둔 PC가 같은 와이파이에 켜져 있을 때만 돼요. 요금은 없어요.", Modifier.padding(horizontal = 2.dp)); one(AiKind.PC)
+        if (link.pals.isNotEmpty()) Tip("PC에 연결해 둔 AI(${link.pals.map { it.name }.distinct().joinToString(", ")})는 여기서 고를 수 없어요. PC에서 물어볼 때만 답해요.")
+        Cap("그 밖에"); one(AiKind.OTHER)
     }
 }
 
@@ -132,17 +165,24 @@ private fun Typed(label: String, v: String, f: (String) -> Unit, hint: String, s
 private fun ColumnScope.JoinAi(vm: AdviceViewModel, k: AiKind) {
     val pc = k == AiKind.PC
     Pages(Modifier.weight(1f), {
-        if (k.typed) Typed("주소", vm.addr, vm::addr, if (pc) "192.168.0.10" else "https://")
-        if (pc) Slab {
-            Text("PC에서 한 번만", style = MaterialTheme.typography.titleSmall)
-            Dim("1. AI 프로그램 설정에서 같은 네트워크에서 쓰기를 켜요. 처음에는 그 PC 안에서만 열려 있어요.", Modifier.padding(top = 8.dp))
-            Dim("2. PC의 와이파이 주소를 위에 넣어요. Ollama와 LM Studio는 뒤의 포트 번호를 안 적어도 찾아봐요.", Modifier.padding(top = 6.dp))
+        if (pc) {
+            Options(listOf(false to "Ollama", true to "LM Studio"), vm.lm, vm::program)
+            Slab {
+                Text("PC에서 한 번만", Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+                (if (vm.lm) listOf("LM Studio에서 모델을 받고 서버를 켜요.", "서버 설정(Server Settings)에서 Serve on Local Network를 켜요.") else listOf("Ollama에서 모델을 받고 설정(Settings)을 열어요.", "Expose Ollama to the network를 켜요."))
+                    .plus("PC와 폰을 같은 와이파이에 연결해요.").forEachIndexed { i, t -> Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp)) { Text("${i + 1}", color = pour.sub, style = MaterialTheme.typography.titleSmall); Text(t, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium) } }
+            }
+            if (vm.manual) { Typed("PC의 와이파이 주소", vm.addr, vm::addr, "192.168.0.10"); Dim("윈도우는 설정의 네트워크 및 인터넷에서 연결된 Wi-Fi의 IPv4 주소예요.", Modifier.padding(horizontal = 2.dp)) }
+            if (vm.locked) { Typed("API 키", vm.key, vm::key, "키 붙여 넣기", true); Dim("이 PC의 프로그램이 키를 확인하게 돼 있어요. 키는 이 폰에만 암호로 바꿔 저장해요.", Modifier.padding(horizontal = 2.dp)) }
         } else {
+            if (k.typed) Typed("주소", vm.addr, vm::addr, "https://")
             Typed(if (k == AiKind.OTHER) "API 키 (없으면 비워 둬요)" else "API 키", vm.key, vm::key, "키 붙여 넣기", true)
+            if (k.desk.isNotEmpty()) Dim("API 키는 ${k.desk}에서 만들어요. ${k.who} 앱 구독과는 별개라, 유료 모델은 거기서 따로 충전해야 해요.", Modifier.padding(horizontal = 2.dp))
             Dim("키는 이 폰에만 암호로 바꿔 저장해요. 백업 파일에는 넣지 않아요.", Modifier.padding(horizontal = 2.dp))
         }
         if (vm.error.isNotEmpty()) Text(vm.error, Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, color = pour.red, style = MaterialTheme.typography.bodyMedium)
     }) {
+        if (vm.models.isEmpty() && vm.found.size > 1) { Cap("찾았어요. 내 PC를 골라 주세요"); vm.found.forEach { a -> LineButton(a.substringBefore(':'), { vm.take(a) }, Modifier.fillMaxWidth()) } }
         if (vm.models.isNotEmpty()) {
             Cap("연결됐어요. 모델을 골라 주세요")
             Slab(0) { vm.models.forEachIndexed { i, (_, name) ->
@@ -152,7 +192,8 @@ private fun ColumnScope.JoinAi(vm: AdviceViewModel, k: AiKind) {
             Dim(if (pc) "작은 모델은 엉뚱한 답을 할 때가 더 많아요." else "모델마다 요금이 달라요.", Modifier.padding(horizontal = 2.dp))
         }
     }
-    if (vm.models.isEmpty()) Under(if (vm.busy) "확인하고 있어요" else "연결 확인", vm::check, !vm.busy) else Under("이 AI로 정하기", vm::use)
+    val seek = pc && !vm.manual && !(vm.locked && vm.addr.isNotEmpty())
+    if (vm.models.isEmpty()) Under(if (vm.busy) (if (seek) "찾고 있어요" else "확인하고 있어요") else if (!seek) "연결 확인" else if (vm.error.isEmpty() && vm.found.isEmpty()) "내 PC 찾기" else "다시 찾기", if (seek) vm::find else vm::check, !vm.busy, if (seek) "주소 직접 넣기" else if (pc) "내 PC 찾기" else null, if (seek) vm::byHand else vm::find) else Under("이 AI로 정하기", vm::use)
 }
 
 // ---------- 묻기 ----------

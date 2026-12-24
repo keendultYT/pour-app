@@ -216,7 +216,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     if (sh.sheet is Sheet.Print) { val at = sh.desk.at; LaunchedEffect(at) { trail.add("프린터 · ${sh.desk.printer?.model?.name ?: "고르기"} · $at") } }
 
     LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full && !pr.open && cm.step == null) tab = 0 }
-    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open || pr.open || ai.awake || adv.waiting }
+    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open || pr.open || ai.awake || adv.waiting || adv.page == com.keendult.pour.test.AdvicePage.Ways }
+    SideEffect { ai.waited = adv.page == com.keendult.pour.test.AdvicePage.Ways }
     // 읽었다고 표시하면 scale.message가 비면서 이 효과가 끊기므로, 띄우는 일은 따로 돌림
     val notices = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(scale.message) { scale.message?.let { m -> snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); notices.launch { snack.showSnackbar(m) } } }
@@ -287,7 +288,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 라벨 QR을 넣으려고 공유하러 갔다 오면 라벨 창으로 돌아옴
     var qrFor by remember { mutableStateOf<Pair<Sheet.RecordLabel, Int>?>(null) }
     LaunchedEffect(qrFor, cm.step == null) { val q = qrFor; if (q != null && cm.step == null) { if (cm.onList == q.second) sh.sheet = q.first.copy(qr = true); qrFor = null } }
-    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, growth = pr::growth)
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, growth = pr::growth)
     fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
     fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
@@ -407,7 +408,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult(); vm.scale.say(SAVED) }
             Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, growth = pr::growth), fresh = true)
+                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, growth = pr::growth), fresh = true)
             }
         }
         CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
@@ -426,8 +427,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
-        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, ai.word, ai.state.offers.size, tr.word, { settings = false; tr.page = true }, { settings = false; ai.page = LinkPage.Home }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
-        com.keendult.pour.test.ui.LinkScreens(ai, beans = sh.shelf.beans.collectAsStateWithLifecycle().value, rc::save, rc::newId)
+        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, listOf(adv.who, if (ai.pals.isEmpty()) "" else "PC의 ${ai.pals}").filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "조언 받기, PC의 AI와 함께 보기" }, ai.state.offers.size, tr.word, { settings = false; tr.page = true }, { settings = false; ai.page = LinkPage.Hub }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
+        com.keendult.pour.test.ui.LinkScreens(ai, adv.ai, adv::choose, beans = sh.shelf.beans.collectAsStateWithLifecycle().value, rc::save, rc::newId)
         if (first != First.OFF) {
             val hi = HelloActs(
                 { if (allowed()) vm.scale.wake(); first = First.SCALE }, { val on = scale.link == Link.ON; greeted(); if (!on) vm.startWithBook(true); tab = 1; bookPart = 0 }, { bk.open = true }, { first = First.HELLO },
@@ -456,7 +457,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         val hap = LocalHapticFeedback.current
         ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
-        com.keendult.pour.test.ui.AdviceScreens(adv, records, beans, rc.book.all, rc::save, rc::newId) { fb.tell("기록", it) }
+        com.keendult.pour.test.ui.AdviceScreens(adv, ai.state, { adv.close(); ai.page = LinkPage.Box }, { ai.link.turn(true) }, records, beans, rc.book.all, rc::save, rc::newId) { fb.tell("기록", it) }
         com.keendult.pour.test.ui.FeedbackPanel(fb)
         ResumePanel(left, { if (vm.scale.live) vm.scale.raw else null },
             { k -> left = null; if (k.kind == Kept.BOOK) { tab = 1; bookPart = 0; br.resume(k, false) } else { tab = 0; part = 0; vm.resume(k, false) } },

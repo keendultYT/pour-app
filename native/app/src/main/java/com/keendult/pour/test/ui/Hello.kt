@@ -140,7 +140,7 @@ fun FirstScale(s: ScaleState, ui: ScaleUi, time: () -> Double, /** 권한 */ ok:
         }
         BottomPanel(list, { list = false }) {
             PanelTitle("지원 저울")
-            Label("실제로 써 본 저울"); Note(com.keendult.pour.test.scale.TRIED.joinToString(" · ")); Label("넣어 뒀지만 아직 못 써 본 저울"); Note(com.keendult.pour.test.scale.UNTRIED.joinToString(" · "))
+            Note(com.keendult.pour.test.scale.SUPPORTED.joinToString(" · "))
         }
     }
 }

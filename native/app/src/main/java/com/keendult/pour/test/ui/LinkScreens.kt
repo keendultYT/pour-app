@@ -29,6 +29,7 @@ import com.keendult.pour.test.LinkPage
 import com.keendult.pour.test.LinkViewModel
 import com.keendult.pour.test.ailink.Knock
 import com.keendult.pour.test.ailink.LinkState
+import com.keendult.pour.test.ailink.MyAi
 import com.keendult.pour.test.ailink.Offer
 import com.keendult.pour.test.ailink.beans
 import com.keendult.pour.test.ailink.recipe
@@ -77,7 +78,7 @@ private fun Small(t: String, modifier: Modifier = Modifier) = Text(t, modifier, 
 private fun ago(t: Long, now: Long) = when { now - t < 60_000 -> "방금"; now - t < 3_600_000 -> "${(now - t) / 60_000}분 전"; t >= today0(now) -> SimpleDateFormat("H:mm", Locale.US).format(Date(t)); else -> md(t) }
 
 @Composable
-fun LinkScreens(vm: LinkViewModel, beans: List<Bean>, onRecipe: (Recipe) -> Unit, newId: () -> String) {
+fun LinkScreens(vm: LinkViewModel, /** 앱에서 바로 답하는 AI */ mine: MyAi?, onPick: () -> Unit, beans: List<Bean>, onRecipe: (Recipe) -> Unit, newId: () -> String) {
     val p = vm.page; val s = vm.state
     TopBack(p != null, vm::back)
     if (p != null) {
@@ -85,9 +86,10 @@ fun LinkScreens(vm: LinkViewModel, beans: List<Bean>, onRecipe: (Recipe) -> Unit
         Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(vm::back) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-                Capped { Text(when { p is LinkPage.One && o?.kind == "beans" -> "새 원두"; p is LinkPage.One -> "새 레시피"; p == LinkPage.Box -> "AI가 보낸 제안"; else -> "AI 연결" }, Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
+                Capped { Text(when { p is LinkPage.One && o?.kind == "beans" -> "새 원두"; p is LinkPage.One -> "새 레시피"; p == LinkPage.Box -> "AI가 보낸 제안"; p == LinkPage.Home -> "PC의 AI와 함께 보기"; else -> "AI 연결" }, Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
             }
             when {
+                p == LinkPage.Hub -> Hub(vm, s, mine, onPick)
                 p == LinkPage.Home -> Home(vm, s)
                 o == null -> Offers(vm, s)
                 o.kind == "beans" -> Beans(o, beans, Modifier.weight(1f)).also { Foot("원두 저장하기", { vm.drop(o) }) { vm.keepBeans(o) } }
@@ -103,6 +105,31 @@ fun LinkScreens(vm: LinkViewModel, beans: List<Bean>, onRecipe: (Recipe) -> Unit
 internal fun Pages(modifier: Modifier, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
     if (twoUp()) TwoPage(modifier, { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), content = left) }) { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), content = right) }
     else BoxWithConstraints(modifier.fillMaxWidth(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 640.dp).fillMaxSize().scrolls().padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) { left(); right() } }
+}
+
+/** 할 일 하나: 제목과 설명, 지금 상태, 단추 */
+@Composable
+private fun Job(t: String, sub: String, now: String, more: String, button: String, first: Boolean, f: () -> Unit) = Plate {
+    Column(Modifier.padding(vertical = 14.dp)) {
+        Text(t, style = MaterialTheme.typography.titleMedium); Small(sub, Modifier.padding(top = 4.dp))
+        HorizontalDivider(Modifier.padding(top = 14.dp, bottom = 12.dp), color = pour.line)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Text(now, style = MaterialTheme.typography.titleSmall); if (more.isNotEmpty()) Small(more) }
+            LineButton(button, f, color = if (first) pour.acc else pour.txt)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Hub(vm: LinkViewModel, s: LinkState, mine: MyAi?, onPick: () -> Unit) {
+    val now = remember(s) { System.currentTimeMillis() }; val pal = s.pals.maxByOrNull { it.at }
+    Pages(Modifier.weight(1f), {
+        if (s.offers.isNotEmpty()) OfferBox(s.offers.size, { vm.page = LinkPage.Box })
+        Job("앱에서 조언 받기", "추출 기록에서 누르면 답이 앱에 바로 나와요.", mine?.kind?.who ?: "아직 안 정했어요", mine?.model?.removePrefix("models/").orEmpty(), if (mine == null) "AI 정하기" else "바꾸기", mine == null, onPick)
+    }) {
+        Job("PC의 AI와 함께 보기", "PC에서 물어보면 그 AI가 내 기록을 읽고 답해요. 새 레시피와 원두도 보내 줘요.", if (pal == null) "아직 연결 안 했어요" else vm.pals,
+            if (pal == null) "" else if (!s.on) "지금은 꺼져 있어요" else "${pal.place} · ${ago(pal.at, now)}", if (pal == null) "PC 연결하기" else "관리", pal == null) { vm.page = LinkPage.Home }
+    }
 }
 
 @Composable

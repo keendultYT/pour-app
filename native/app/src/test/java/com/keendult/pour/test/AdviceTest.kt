@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.ui.askLine
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -85,6 +86,9 @@ class AdviceTest {
         val s = ai(); val g = MyAi(AiKind.GEMINI, s.base, "m", "비밀키"); val pc = MyAi(AiKind.PC, s.base, "m")
         fun said(code: Int, body: String, a: MyAi = g): String { s.code = code; s.say = body; return failure { call.ask(a, "", "") }.message!! }
         assertTrue("제미나이는 틀린 키에 400", "API 키가" in said(400, """{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}"""))
+        val auth = """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"""; val c = MyAi(AiKind.CLAUDE, s.base, "m", "sk-ant-oat01-x")
+        said(403, auth, c).let { assertTrue(it, "sk-ant-api로 시작" in it && it.endsWith("(403 authentication_error)")) }; assertTrue("맞지 않거나" in said(401, auth, c.copy(key = "sk-ant-api03-x")))
+        said(400, """{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}""", c).let { assertTrue(it, "요금" in it && "(400 invalid_request_error)" in it) }
         assertTrue("API 키가" in said(401, "{}")); assertTrue("요금" in said(429, """{"error":{"code":"insufficient_quota","message":"x"}}""")); assertTrue("조금 뒤" in said(429, "{}")); assertTrue("조금 뒤" in said(503, "x")); assertTrue("모델" in said(404, """{"error":{"message":"model not found"}}""", pc))
         s.extra = "Location: http://127.0.0.1:1/\r\n"; assertTrue("다른 곳" in said(302, "")); s.extra = ""
         s.code = 200; s.wrap = { "<html>" }; assertTrue("AI가 없는" in failure { call.ask(pc, "", "") }.message!!); s.wrap = { """{"choices":[{"message":{"content":null}}]}""" }; assertTrue("비워" in failure { call.ask(pc, "", "") }.message!!)
@@ -156,8 +160,8 @@ class AdviceAppTest {
         fun rec() = app.records.list.value.first { it.id == "q1" }
         app.ai = s.base; pass(1.0); shot("a")
         tap("기록"); tap("테스트 15g"); seen("내 AI를 연결해 물어봐요"); rule.onAllNodes(hasText("AI 조언 받기") and hasClickAction()).onLast().performScrollTo(); pass(.5); shot("0"); tap("AI 조언 받기"); shot("1"); seen("Pour 서버는 거치지 않아요")
-        // 집 PC: 포트까지 적음
-        tap("집 PC의 AI"); shot("2"); type("주소", "127.0.0.1:${s.port}"); tap("연결 확인"); until { vm.models.isNotEmpty() }; tap("qwen3:8b"); shot("3"); tap("이 AI로 정하기"); seen("맛을 아직 안 골랐어요"); tap("보내는 것"); seen("사진, 닉네임, 메모는"); shot("4")
+        // 내 PC: 주소와 포트를 직접 적음
+        tap("Ollama · LM Studio"); shot("2"); seen("Expose Ollama to the network"); tap("주소 직접 넣기"); type("PC의 와이파이 주소", "127.0.0.1:${s.port}"); tap("연결 확인"); until { vm.models.isNotEmpty() }; tap("qwen3:8b"); shot("3"); tap("이 AI로 정하기"); seen("맛을 아직 안 골랐어요"); tap("보내는 것"); seen("사진, 닉네임, 메모는"); shot("4")
         assertTrue("고르기만 해서는 기록이 안 나감", s.asks.none { "비밀원두" in it.body })
         s.hold = 9000; tap("조언 받기"); until { vm.waiting && s.asks.any { "비밀원두" in it.body } }; shot("5"); tap("그만두기"); assertTrue(vm.asking); until { s.gone > 0 }; s.hold = 0
         tap("조언 받기"); until { vm.page == AdvicePage.Show }; seen("조금 곱게 갈고"); seen("23클릭"); shot("6"); assertNotNull(rec().counsel)
@@ -170,9 +174,34 @@ class AdviceAppTest {
         // PC가 꺼짐 → 다시 켜짐
         s.close(); tap("다시 묻기"); tap("조언 받기"); until { vm.fail != null }; seen("같은 와이파이인지"); shot("9"); tap("연결 설정"); seen("PC에서 한 번만"); assertTrue(":${s.port}" in vm.addr); back(); back(); assertTrue(vm.asking); vm.shut(); pass(1.0)
         // API 키로 바꿈
-        FakeAi().use { g -> app.ai = g.base; g.models = """{"data":[{"id":"gpt-6","created":3}]}"""; vm.begin(); pass(1.0); assertNull("창에서 바꾸기", vm.page); tap("다른 AI로 바꾸기"); seen("지금 쓰는 AI"); shot("10"); tap("ChatGPT API"); type("API 키", " sk-test-비밀 "); tap("연결 확인"); seen("API 키를 다시 확인해 주세요"); type("API 키", " sk-test-secret\n"); tap("연결 확인"); until { vm.models.isNotEmpty() }; shot("11"); assertTrue("키는 가려서", rule.onAllNodes(hasContentDescription("API 키") and hasSetTextAction()).onLast().fetchSemanticsNode().config.let { androidx.compose.ui.semantics.SemanticsProperties.Password in it && "sk-" !in it[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text }); tap("이 AI로 정하기"); tap("조언 받기"); until { vm.page == AdvicePage.Show && rec().counsel!!.who == "ChatGPT" }; assertEquals("Bearer sk-test-secret", g.asks.last().head["authorization"]) }
+        FakeAi().use { g -> app.ai = g.base; g.models = """{"data":[{"id":"gpt-6","created":3}]}"""; vm.begin(); pass(1.0); assertNull("창에서 바꾸기", vm.page); tap("다른 AI로 바꾸기"); seen("지금 쓰는 AI"); shot("10"); tap("ChatGPT API"); type("API 키", " sk-test-비밀 "); tap("연결 확인"); seen("API 키를 다시 확인해 주세요"); type("API 키", " sk-test-\u200bsecret\n"); tap("연결 확인"); until { vm.models.isNotEmpty() }; shot("11"); assertTrue("키는 가려서", rule.onAllNodes(hasContentDescription("API 키") and hasSetTextAction()).onLast().fetchSemanticsNode().config.let { androidx.compose.ui.semantics.SemanticsProperties.Password in it && "sk-" !in it[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text }); tap("이 AI로 정하기"); tap("조언 받기"); until { vm.page == AdvicePage.Show && rec().counsel!!.who == "ChatGPT" }; assertEquals("Bearer sk-test-secret", g.asks.last().head["authorization"]) }
         val f = File(app.noBackupFilesDir, "myai.json"); until { f.exists() && "GPT" in f.readText() }; assertFalse("파일에 키가 그대로 없음", "sk-test-secret" in f.readText()); assertEquals("sk-test-secret", app.myAi.read()!!.key)
         assertFalse("내 백업에 키가 없음", "sk-test" in rec().more || app.filesDir.walk().filter { it.isFile }.any { "sk-test" in it.readText() }); app.trail.text().let { t -> assertFalse("로그에 키·원두·답이 없음", "sk-test" in t || "비밀원두" in t || "23클릭" in t) }
         tap("다시 묻기"); tap("다른 AI로 바꾸기"); tap("연결 지우기"); until { !f.exists() }; assertNull(vm.ai)
+    }
+
+    /** 설정에서 AI 정하기: 와이파이에서 내 PC를 찾음 */
+    @Test fun fromSettings() = FakeAi().use { s ->
+        rule.mainClock.autoAdvance = false; pass(.5); until { of<RecipeViewModel>().ready && app.shelf.ready.value }; val ln = of<LinkViewModel>()
+        tap(hasContentDescription("설정")); seen("조언 받기, PC의 AI와 함께 보기"); tap("AI 연결"); tap("AI 정하기"); shot("s1"); tap("Ollama · LM Studio"); app.home = null; tap("내 PC 찾기"); seen("와이파이에 연결한 뒤")
+        app.home = java.net.InetAddress.getByName("127.0.0.2"); tap("다시 찾기"); until { !vm.busy }; seen("Ollama를 찾지 못했어요"); shot("s2"); tap("LM Studio"); seen("Serve on Local Network"); assertFalse(has("찾지 못했어요")); shot("s3")
+        app.pcPorts = 9 to s.port; tap("내 PC 찾기"); until { vm.models.isNotEmpty() }; assertTrue("찾을 때는 기록을 안 보냄", s.asks.all { it.body.isEmpty() && it.path in listOf("", "/v1/models") }); tap("qwen3:8b"); tap("이 AI로 정하기")
+        assertNull(vm.page); assertFalse("묻는 창은 안 뜸", vm.asking); assertEquals(LinkPage.Hub, ln.page); seen("내 PC의 AI"); seen("qwen3:8b"); shot("s4"); tap("바꾸기"); seen("지금 쓰는 AI"); back(); assertNull(vm.page); assertEquals(LinkPage.Hub, ln.page); back(); assertNull(ln.page)
+        // 두 대면 고르게 하고, 키를 달라면 칸을 보여 줌. 저장한 키는 다른 PC로 안 감
+        java.net.ServerSocket(s.port, 5, java.net.InetAddress.getByName("127.0.0.3")).use { app.pcPorts = s.port to s.port; vm.choose(); pass(1.0); tap("Ollama · LM Studio"); tap("내 PC 찾기"); until { vm.found.size == 2 }; seen("내 PC를 골라 주세요"); shot("s5"); s.code = 200; tap("127.0.0.1"); until { vm.models.isNotEmpty() } }
+        vm.key("sk-old"); vm.take("127.0.0.1:${s.port + 0}"); pass(.3); until { !vm.busy }; assertEquals("같은 PC면 그대로", "sk-old", vm.key); vm.take("127.0.0.4:${s.port}"); assertEquals("", vm.key); vm.close(); vm.forget(); pass(1.0)
+    }
+
+    /** PC의 AI만 연결돼 있으면 거기에 물을 말을 알려 주고, 온 제안을 그 자리에서 보여 줌 */
+    @Test fun onlyPc() {
+        rule.mainClock.autoAdvance = false; pass(.5); until { of<RecipeViewModel>().ready && app.shelf.ready.value }; val ln = of<LinkViewModel>()
+        runBlocking { app.records.load(); app.records.add(recordFrom(JSONObject("""{"id":"q2","via":"scm","date":1799900000000,"name":"테스트 15g","t":100,"w":240,"dose":15,"endKind":"cup"}"""))) }
+        app.link.home(InetAddress.getLoopbackAddress()); app.link.turn(true); until { ln.state.addr != null }; val pc = AiPc(app); app.link.watching = true; pc.pair { app.link.answer(true) }; pc.hello(); app.link.watching = false; until { ln.state.pals.isNotEmpty() }
+        fun rec() = app.records.list.value.first { it.id == "q2" }
+        vm.open(rec()); pass(1.0); assertEquals(AdvicePage.Ways, vm.page); val who = ln.pals; seen("${who}에 물어보기"); seen("테스트 15g"); seen("다음 레시피를 제안해 줘"); shot("w1"); tap("문장 복사"); seen("복사했어요")
+        assertTrue("'테스트 15g'" in app.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text)
+        pc.tool("propose_recipe", AI_RECIPE); until { ln.state.offers.size == 1 }; seen("AI가 보낸 제안 1개"); shot("w2"); tap("AI가 보낸 제안 1개"); assertNull(vm.page); assertEquals(LinkPage.Box, ln.page); back(); assertNull(ln.page)
+        vm.open(rec()); pass(1.0); app.link.turn(false); until { !ln.state.on }; seen("PC와의 연결이 꺼져 있어요"); shot("w3"); tap("연결 켜기"); until { ln.state.on }; tap("AI 정하기"); seen("여기서 고를 수 없어요"); shot("w4"); back(); assertEquals(AdvicePage.Ways, vm.page); back(); assertNull(vm.page)
+        assertTrue(askLine(rec(), false).endsWith("알려 줘.")); app.link.turn(false)
     }
 }

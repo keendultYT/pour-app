@@ -12,6 +12,7 @@ private val NoNet = com.keendult.pour.test.data.Net { _, _, _ -> throw com.keend
 class QuietApp : PourApp() {
     /** 시험 환경에는 폰의 보안 저장소가 없어서 뒤집어 두기만 함 */
     override val locker get() = object : com.keendult.pour.test.ailink.Locker { override fun seal(b: ByteArray) = b.reversedArray(); override fun open(b: ByteArray) = b.reversedArray() }
+    var pcPorts = 9 to 9; override fun pcPort(lm: Boolean) = if (lm) pcPorts.second else pcPorts.first
     var ai: String? = null; override fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = ai ?: error("시험은 진짜 AI에 묻지 않음")
     override val cheers get() = false; override suspend fun finisherOpen() = false
     override val greets get() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }

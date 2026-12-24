@@ -2,7 +2,10 @@ package com.keendult.pour.test.ailink
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,11 +23,11 @@ import kotlin.concurrent.thread
 import kotlin.coroutines.resumeWithException
 
 /** 추출 조언을 물어볼 사용자의 AI. Pour 서버를 거치지 않고 폰에서 바로 감 */
-enum class AiKind(val label: String, val sub: String, val who: String, val base: String) {
-    PC("집 PC의 AI", "Ollama, LM Studio 같은 프로그램", "집 PC의 AI", ""),
-    GPT("ChatGPT API", "", "ChatGPT", "https://api.openai.com/v1"),
-    GEMINI("제미나이 API", "", "제미나이", "https://generativelanguage.googleapis.com/v1beta/openai"),
-    CLAUDE("클로드 API", "", "클로드", "https://api.anthropic.com/v1"),
+enum class AiKind(val label: String, val sub: String, val who: String, val base: String, /** 키를 만드는 곳 */ val desk: String = "") {
+    PC("Ollama · LM Studio", "", "내 PC의 AI", ""),
+    GPT("ChatGPT API", "", "ChatGPT", "https://api.openai.com/v1", "platform.openai.com"),
+    GEMINI("제미나이 API", "", "제미나이", "https://generativelanguage.googleapis.com/v1beta/openai", "aistudio.google.com"),
+    CLAUDE("클로드 API", "", "클로드", "https://api.anthropic.com/v1", "platform.claude.com"),
     OTHER("다른 주소", "OpenAI 호환 주소를 직접 넣기", "내 AI", "");
     val typed get() = base.isEmpty()
 }
@@ -32,7 +35,7 @@ enum class AiKind(val label: String, val sub: String, val who: String, val base:
 data class MyAi(val kind: AiKind, val base: String, val model: String, val key: String = "") { override fun toString() = "MyAi($kind, $model)" }   // 키가 로그에 찍히지 않게
 
 /** [away] = 그 AI에 닿지 못함 */
-class AiFail(message: String, val away: Boolean = false) : Exception(message)
+class AiFail(message: String, val away: Boolean = false, /** 키가 있어야 하거나 틀림 */ val locked: Boolean = false) : Exception(message)
 
 /** API 키를 잠그고 여는 곳. 시험에서는 가짜로 바꿈 */
 interface Locker { fun seal(b: ByteArray): ByteArray; fun open(b: ByteArray): ByteArray }
@@ -78,6 +81,18 @@ internal fun places(kind: AiKind, text: String): List<String> {
     return if (kind == AiKind.PC && u.port < 0 && u.scheme.equals("http", true)) listOf(at(11434), at(1234)) else listOf(at(u.port))
 }
 
+/** 같은 와이파이(앞 세 자리가 같은 주소)에서 [port]가 열린 PC 주소들. 연결해 보기만 하고 아무것도 보내지 않음 */
+internal suspend fun findPc(home: InetAddress, port: Int): List<String> = kotlinx.coroutines.coroutineScope {
+    val me = home.address; if (me.size != 4) return@coroutineScope emptyList()
+    val gate = kotlinx.coroutines.sync.Semaphore(48)
+    (1..254).filter { it != me[3].toInt() and 255 }.map { n -> async(kotlinx.coroutines.Dispatchers.IO) {
+        gate.withPermit {
+            val a = InetAddress.getByAddress(byteArrayOf(me[0], me[1], me[2], n.toByte()))
+            try { java.net.Socket().use { it.connect(java.net.InetSocketAddress(a, port), 700) }; a.hostAddress } catch (_: java.io.IOException) { null }
+        }
+    } }.awaitAll().filterNotNull()
+}
+
 /** OpenAI 호환 형식으로 묻고, 클로드만 자기 형식으로 */
 class AiCaller(private val log: (String) -> Unit = {}) {
     /** 쓸 수 있는 모델 (이름, 보여 줄 이름) */
@@ -115,17 +130,20 @@ class AiCaller(private val log: (String) -> Unit = {}) {
         }
         val o = try { JSONObject(text) } catch (_: org.json.JSONException) { null }
         if (code in 200..299) return o ?: throw AiFail("이 주소에는 AI가 없는 것 같아요")
-        log("거절 $code")
+        // 문의할 때 알려 줄 수 있게 거절한 종류를 붙임. 회사가 보낸 글은 키 일부가 섞일 수 있어 안 보여 줌
+        val why = o?.optJSONObject("error")?.let { e -> listOf(e.optString("type"), e.optString("code")).firstOrNull { it.matches(Regex("[a-z_]{4,40}")) } }; val tag = " (" + listOfNotNull("$code", why).joinToString(" ") + ")"
+        log("거절$tag")
         val m = (o?.optJSONObject("error")?.let { "${it.optString("message")} ${it.optString("code")} ${it.optString("type")}" } ?: text.take(600)).lowercase()
-        throw AiFail(when {
+        val locked = code == 401 || code == 403 || code == 400 && "api key" in m
+        throw AiFail(locked = locked, message = tag.let { t -> (when {
             code == 402 || listOf("credit", "quota", "billing").any { it in m } -> "남은 요금이나 한도가 없어요. 그 회사의 API 화면에서 확인해 주세요"
-            code == 401 || code == 403 || code == 400 && "api key" in m -> if (ai.key.isEmpty()) "이 AI는 API 키가 있어야 해요" else "API 키가 맞지 않거나 쓸 수 없는 키예요"
+            locked -> if (ai.key.isEmpty()) "이 AI는 API 키가 있어야 해요" else if (ai.kind == AiKind.CLAUDE && !ai.key.startsWith("sk-ant-api")) "클로드 API 키가 아닌 것 같아요. API 키는 보통 sk-ant-api로 시작해요" else "API 키가 맞지 않거나 쓸 수 없는 키예요"
             code == 429 -> "지금은 물어본 사람이 많거나 한도를 넘었어요. 조금 뒤에 다시 해 주세요"
             code in 300..399 -> "주소가 다른 곳으로 넘어가요. 주소를 다시 확인해 주세요"
             code >= 500 -> "그 AI가 지금은 답하지 못해요. 조금 뒤에 다시 해 주세요"
             body == null -> "이 주소에는 AI가 없는 것 같아요"
             else -> "이 모델로는 물어볼 수 없어요. 다른 모델을 골라 주세요"
-        })
+        }) + t })
     }
 
     private suspend fun send(ai: MyAi, path: String, body: JSONObject?, wait: Int): Pair<Int, String> = suspendCancellableCoroutine { k ->

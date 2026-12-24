@@ -64,9 +64,9 @@ fun surelyScale(name: String?, services: Collection<UUID>) =
 /** 만타브루 웨이마스터(ECS-02). 디센트와 통로 번호(FFF0·FFF4)가 같아 이름으로 먼저 가름 */
 fun isManta(name: String?) = name.orEmpty().lowercase().let { "weighmaster" in it || "mantabrew" in it }
 
-/** 지원 저울 보기: 실제로 써 본 것 · 규격대로 넣었지만 아직 못 써 본 것 */
-val TRIED = listOf("타임모어 닷", "타임모어 베이직 3 링크", "타임모어 BM-ESP", "부쿠", "DiFluid Microbalance", "히로이아 지미", "펠리시타 아크")
-val UNTRIED = listOf(
+/** 지원 저울 보기. 화면에서는 나누지 않음 (2026-12-24 사용자). 실제 기기로 확인한 것은 펠리시타 아크까지 */
+val SUPPORTED = listOf(
+    "타임모어 닷", "타임모어 베이직 3 링크", "타임모어 BM-ESP", "부쿠", "DiFluid Microbalance", "히로이아 지미", "펠리시타 아크",
     "타임모어 블랙미러 듀오", "만타브루 웨이마스터", "아카이아 (루나 · 펄 · 픽시스 · 움브라)",
     "디센트", "에스프레시스케일", "유레카 프리시사", "바리아 AKU", "Eclair", "WeighMyBru", "MyScale",
 )

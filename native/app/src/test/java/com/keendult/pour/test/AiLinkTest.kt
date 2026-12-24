@@ -153,7 +153,7 @@ class AiLinkAppTest {
 
     @Test fun wholeWay() {
         rule.mainClock.autoAdvance = false; pass(.5); val rc = of<RecipeViewModel>(); until { rc.ready && app.shelf.ready.value }
-        tap(hasContentDescription("설정")); shot("0"); tap(hasText("AI 연결")); shot("1"); app.link.home(InetAddress.getLoopbackAddress())
+        tap(hasContentDescription("설정")); shot("0"); tap(hasText("AI 연결")); shot("hub"); seen("앱에서 조언 받기"); seen("아직 연결 안 했어요"); tap(hasText("PC 연결하기")); shot("1"); app.link.home(InetAddress.getLoopbackAddress())
         rule.onAllNodes(hasText("같은 와이파이의 AI 허용")).onLast().performSemanticsAction(SemanticsActions.OnClick); until { ai.state.addr != null }; seen(ai.state.addr!!); shot("2")
         val pc = AiPc(app); app.link.watching.let(::assertTrue); pc.ask(); until { ai.state.knock != null }; seen(pc.code.take(3) + " " + pc.code.drop(3)); seen("AI를 만든 회사로 전송돼요"); shot("3")
         tap(hasText("동의하고 연결")); pc.token = pc.poll().getString("token"); pc.hello(); pc.tool("list_records"); pc.tool("propose_beans", AI_BEANS); pc.tool("propose_recipe", AI_RECIPE); until { ai.state.offers.size == 2 }; shot("4")

@@ -111,7 +111,7 @@ class RecordActs(
     val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "저장하고 닫기", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
     val label: ((Record) -> Unit)? = null, val compare: ((Record) -> Unit)? = null,
     /** 이번 추출로 바뀐 실력 (결과 화면에서만) */ val growth: ((Record) -> Growth?)? = null,
-    /** 내 AI에게 추출 조언 받기 (AI 이름) */ val advise: ((Record) -> Unit)? = null, val adviser: String = "",
+    /** 내 AI에게 추출 조언 받기 (AI 이름) */ val advise: ((Record) -> Unit)? = null, val adviser: String = "", /** 연결된 PC의 AI */ val helper: String = "",
 )
 
 /** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
@@ -178,7 +178,7 @@ fun RecordDetail(
                     Text(t.ifEmpty { "고르면 다음에 어떻게 바꿀지 알려 드려요" }, Modifier.padding(top = 10.dp), color = if (t.isEmpty()) pour.sub else pour.txt, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (set != null && acts.advise != null && r.askable) { val c = remember(r) { r.counsel }
-                    PickRow(if (c == null) "AI 조언 받기" else "AI 조언 보기", if (c != null) "${c.who} · ${c.head}" else if (acts.adviser.isEmpty()) "내 AI를 연결해 물어봐요" else "${acts.adviser}에 물어봐요", c == null, { acts.advise!!(r) })
+                    PickRow(if (c == null) "AI 조언 받기" else "AI 조언 보기", if (c != null) "${c.who} · ${c.head}" else if (acts.adviser.isEmpty()) (if (acts.helper.isEmpty()) "내 AI를 연결해 물어봐요" else "PC의 ${acts.helper}에 물어봐요") else "${acts.adviser}에 물어봐요", c == null, { acts.advise!!(r) })
                 }
                 if (set != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PickRow(r.bean ?: "원두 고르기", if (r.bean == null) "" else "원두", r.bean == null, { onBean(r) })

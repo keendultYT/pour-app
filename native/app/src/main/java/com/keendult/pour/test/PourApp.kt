@@ -53,6 +53,8 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     @Volatile var recipes: List<com.keendult.pour.test.data.Recipe> = emptyList()
     /** 지금 와이파이에서 이 폰의 주소. 시험에서는 가짜로 바꿈 */
     var house: com.keendult.pour.test.ailink.House = com.keendult.pour.test.ailink.WifiHouse(this)
+    /** 와이파이에서 이 폰의 주소. 와이파이가 아니면 없음 */
+    @Volatile var home: java.net.InetAddress? = null
     /** AI 연결. 열쇠가 들어 있어 폰 백업에 안 담기는 자리에 둠 */
     val link by lazy { com.keendult.pour.test.ailink.AiLink(java.io.File(noBackupFilesDir, "ailink.json"), com.keendult.pour.test.ailink.Desk({ shelf.beans.value }, { records.list.value }, { recipes })) }
     /** 추출 조언을 물어볼 사용자의 AI. 키가 들어 있어 폰 백업에 안 담기는 자리에 잠가 둠 */
@@ -60,6 +62,8 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     /** 시험에서는 가짜로 바꿈 */
     open val locker: com.keendult.pour.test.ailink.Locker get() = com.keendult.pour.test.ailink.PhoneLocker()
     val caller by lazy { com.keendult.pour.test.ailink.AiCaller { trail.add("추출 조언 · $it") } }
+    /** Ollama · LM Studio의 기본 포트 */
+    open fun pcPort(lm: Boolean) = if (lm) 1234 else 11434
     open fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = k.base
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
