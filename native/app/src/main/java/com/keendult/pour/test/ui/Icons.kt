@@ -73,6 +73,7 @@ object Ico {
         "M4 15a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12 16a4 4 0 1 0 8 0a4 4 0 1 0-8 0M8 11c1-4 4-6 7-7c0 4 1 6 1 8",
         "M6 12a6 8 0 1 0 12 0a6 8 0 1 0-12 0M12 4v16", "M6 12a6 8 0 1 0 12 0a6 8 0 1 0-12 0M12 4c-3 5 3 11 0 16",
     ).mapIndexed { i, d -> line("level$i", d, 1.4f) }
+    val inbox = line("inbox", "M4 13h4l1.5 3h5L16 13h4M4 13l3-8h10l3 8v6H4z")
     val stop = line("stop", "M8.5 7h7A1.5 1.5 0 0 1 17 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5v-7A1.5 1.5 0 0 1 8.5 7z", fill = true)
 }
 

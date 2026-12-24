@@ -119,6 +119,12 @@ abstract class DeviceWalk {
         assertTrue(l.entries.joinToString("\n", "$dev\n") { "${it.key}: ${it.value.joinToString(" / ")}" }, l.isEmpty())
     }
 
+    private fun aiFill(app: PourApp) {
+        of<LinkViewModel>(); app.link.home(java.net.InetAddress.getLoopbackAddress()); app.link.turn(true); until("ai") { app.link.state.value.addr != null }
+        AiPc(app).run { app.link.watching = true; pair { app.link.answer(true) }; hello(); tool("propose_beans", AI_BEANS); tool("propose_recipe", AI_RECIPE); app.link.watching = false }; until("offers") { of<LinkViewModel>().state.offers.size >= 2 }
+    }
+    private fun aiKnock(app: PourApp, ai: LinkViewModel) { over { AiPc(app).ask(); until("knock") { ai.state.knock != null } } }
+
     /** 반쯤 접음 · 다 폄 */
     private fun fold(half: Boolean) = folds.overrideWindowLayoutInfo(androidx.window.testing.layout.TestWindowLayoutInfo(listOf(androidx.window.testing.layout.FoldingFeature(rule.activity,
         state = if (half) androidx.window.layout.FoldingFeature.State.HALF_OPENED else androidx.window.layout.FoldingFeature.State.FLAT,
@@ -142,6 +148,9 @@ abstract class DeviceWalk {
 
         menu("저울"); page("scale"); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("창 닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
         val fb = of<FeedbackViewModel>(); panel("tell", { fb.open() }, { fb.close() }); panel("tell_scale", { fb.open(FeedbackViewModel.SCALE); fb.text = "닷을 켰는데 목록에 안 나와요"; fb.details = true }, { fb.close() })
+        val ai = of<LinkViewModel>(); aiFill(app); over { ai.page = LinkPage.Home }; page("ai"); aiKnock(app, ai); page("ai_knock"); shut { ai.link.answer(null); ai.page = null }
+        panel("ai_box", { ai.page = LinkPage.Box }, { ai.page = null }); app.link.state.value.offers.let { l -> panel("ai_beans", { ai.page = LinkPage.One(l.first { it.kind == "beans" }.id) }, { ai.page = null }); panel("ai_recipe", { ai.page = LinkPage.One(l.first { it.kind == "recipe" }.id) }, { ai.page = null }) }
+        app.link.turn(false)
         tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
         panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", com.keendult.pour.test.data.Mm.LONG) }, { sh.sheet = null })
         over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }

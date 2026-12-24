@@ -39,6 +39,12 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     var net: com.keendult.pour.test.data.Net = com.keendult.pour.test.data.HttpNet { trail.add("서버 · $it") }
     /** 라벨 프린터 블루투스. 시험에서는 가짜로 바꿈 */
     var radio: com.keendult.pour.test.label.Radio = com.keendult.pour.test.label.BleRadio(this)
+    /** 레시피북에 보이는 레시피 (AI 연결이 읽음) */
+    @Volatile var recipes: List<com.keendult.pour.test.data.Recipe> = emptyList()
+    /** 지금 와이파이에서 이 폰의 주소. 시험에서는 가짜로 바꿈 */
+    var house: com.keendult.pour.test.ailink.House = com.keendult.pour.test.ailink.WifiHouse(this)
+    /** AI 연결. 열쇠가 들어 있어 폰 백업에 안 담기는 자리에 둠 */
+    val link by lazy { com.keendult.pour.test.ailink.AiLink(java.io.File(noBackupFilesDir, "ailink.json"), com.keendult.pour.test.ailink.Desk({ shelf.beans.value }, { records.list.value }, { recipes })) }
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
     val records by lazy { Records(this) }

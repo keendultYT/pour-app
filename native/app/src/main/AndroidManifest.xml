@@ -3,6 +3,7 @@
     <!-- 커뮤니티: 이번 주 챌린지와 기록을 주고받음 -->
     <uses-permission android:name="android.permission.VIBRATE" />   <!-- 책 보기 타이머: 부을 때 알림 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />   <!-- AI 연결: 지금 와이파이의 주소를 알려고 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />   <!-- 챌린지 1위 알림: 사용자가 켤 때만 물음 -->
     <!-- 저울로 내리는 동안만: 다른 앱을 봐도 재기가 멈추지 않게 (BrewService) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

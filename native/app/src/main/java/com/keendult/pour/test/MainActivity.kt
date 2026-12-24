@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private val cm by viewModels<CommunityViewModel>()
     private val pr by viewModels<PracticeViewModel>()
     private val fb by viewModels<FeedbackViewModel>()
+    private val ai by viewModels<LinkViewModel>()
     private var opened by mutableIntStateOf(0)   // 위젯에서 열면 저울 화면으로
 
     /** 폰의 글자 크기 · 글씨 굵게 대신 앱에서 고른 것으로 */
@@ -152,7 +153,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 위젯에서 연 것. 화면을 돌리거나 최근 앱에서 다시 열었을 때는 되풀이하지 않음
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) go.value = Go.of(intent)
-        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, opened, go) } }
+        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, ai, opened, go) } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(com.keendult.pour.test.data.WinnerAlert.WON, false)) cm.refresh(true) else Go.of(intent)?.let { go.value = it } ?: opened++ }
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, fb: FeedbackViewModel, opened: Int, go: androidx.compose.runtime.MutableState<Go?> = remember { mutableStateOf(null) }) {
+fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, fb: FeedbackViewModel, ai: LinkViewModel, opened: Int, go: androidx.compose.runtime.MutableState<Go?> = remember { mutableStateOf(null) }) {
     var settings by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
@@ -198,6 +199,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 앱 사용 로그: 연 화면과 추출 시작·끝만. 원두·닉네임·기록 내용은 적지 않음
     val trail = remember { (ctx.applicationContext as PourApp).trail }
     val here = when {
+        ai.page != null -> "AI 연결"
         br.open -> if (br.active) "레시피 추출 · 붓기" else if (br.result != null) "레시피 추출 · 결과" else "레시피 추출 · 준비"
         cv.open -> "커핑 중"; pr.open -> "연습 중"; sh.portion != null -> "소분 저울"; cm.step != null -> "커뮤니티 창"; rc.reading != null -> "책 보기"; gv.full -> "입자 분석 결과"
         tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 연습")[part.coerceIn(0, 2)]
@@ -210,7 +212,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     if (sh.sheet is Sheet.Print) { val at = sh.desk.at; LaunchedEffect(at) { trail.add("프린터 · ${sh.desk.printer?.model?.name ?: "고르기"} · $at") } }
 
     LaunchedEffect(opened) { if (opened > 0 && !br.open && !cv.open && !gv.full && !pr.open && cm.step == null) tab = 0 }
-    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open || pr.open }
+    SideEffect { view.keepScreenOn = scale.link == Link.ON || rc.reading != null || cv.open || pr.open || ai.awake }
     // 읽었다고 표시하면 scale.message가 비면서 이 효과가 끊기므로, 띄우는 일은 따로 돌림
     val notices = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(scale.message) { scale.message?.let { m -> snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); notices.launch { snack.showSnackbar(m) } } }
@@ -218,6 +220,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 더 닫을 것이 없을 때의 뒤로가기: 한 번 알리고, 바로 한 번 더 누르면 나감. 다른 BackHandler보다 먼저 등록해야 맨 나중 차례가 됨 (아래로 옮기지 말 것)
     var leaving by remember { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(!leaving) { leaving = true; vm.scale.say(if (vm.ui.idle) LEAVE else "추출 중이에요 · $LEAVE") }
+    LaunchedEffect(ai.page, ai.state.knock?.id) { if (ai.page != null) snack.currentSnackbarData?.dismiss() }   // 연결 번호를 알림이 가리지 않게
     LaunchedEffect(leaving) { if (leaving) { kotlinx.coroutines.delay(2500); leaving = false; snack.currentSnackbarData?.let { if (it.visuals.message.endsWith(LEAVE)) it.dismiss() } } }
 
     val turnOn = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -233,12 +236,12 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun addCup() { if (scale.demo) { cup.startDemo(); return }; forCup = true; picking = true; if (allowed()) search() else ask.launch(BLE_PERMS) }
     fun openScale() { forCup = false; picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } }
     LifecycleStartEffect(Unit) {
-        vm.visible = true; fb.visible(true)
+        vm.visible = true; fb.visible(true); ai.visible(true)
         vm.scale.active = true
         may = allowed(); blue = vm.scale.bluetoothOn
         if (allowed()) vm.scale.wake()
         else if (first == First.OFF) ctx.getSharedPreferences("scale", 0).let { p -> if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) } } // 처음 한 번만 물음
-        onStopOrDispose { vm.visible = false; fb.visible(false); vm.scale.rest(); trail.add("앱이 화면에서 내려감"); kotlin.concurrent.thread { trail.save() } }
+        onStopOrDispose { vm.visible = false; fb.visible(false); ai.visible(false); vm.scale.rest(); trail.add("앱이 화면에서 내려감"); kotlin.concurrent.thread { trail.save() } }
     }
 
     // 첫 연결 화면을 보는 동안 블루투스를 켜거나 권한을 주면 바로 찾음
@@ -263,7 +266,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         if (left != null) return@LaunchedEffect
         trail.add("위젯에서 열기")
         if (br.open || cv.open || gv.full || pr.open || cm.step != null || sh.portion != null || !vm.ui.idle) { if (g.at != Go.SCALE) vm.scale.say("하던 것을 끝내고 다시 눌러 주세요"); return@LaunchedEffect }
-        rc.sheet = null; rc.reading = null; settings = false; sh.sheet = null; vm.closeResult()
+        rc.sheet = null; rc.reading = null; settings = false; sh.sheet = null; ai.page = null; vm.closeResult()
         when (g.at) {
             Go.BEANS -> { tab = 2; sh.showPart(0); sh.shelf.bean(g.id)?.let { sh.goTo = BeanKey(it.id) } }
             Go.RECIPES -> { tab = 1; bookPart = 0 }
@@ -383,7 +386,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
-        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan) { settings = false }
+        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, ai.word, ai.state.offers.size, { settings = false; ai.page = LinkPage.Home }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
+        com.keendult.pour.test.ui.LinkScreens(ai, beans = sh.shelf.beans.collectAsStateWithLifecycle().value, rc::save, rc::newId)
         if (first != First.OFF) {
             val hi = HelloActs(
                 { if (allowed()) vm.scale.wake(); first = First.SCALE }, { val on = scale.link == Link.ON; greeted(); if (!on) vm.startWithBook(true); tab = 1; bookPart = 0 }, { bk.open = true }, { first = First.HELLO },

@@ -55,7 +55,7 @@ class RecipeViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val lib = withContext(Dispatchers.IO) { Book.library(app) }
-            backup.rev.collect { book = backup.book { Book.from(it, lib) }; ready = true }
+            backup.rev.collect { book = backup.book { Book.from(it, lib) }; pour.recipes = book.shown.filter { !it.ratio }; ready = true }
         }
     }
 

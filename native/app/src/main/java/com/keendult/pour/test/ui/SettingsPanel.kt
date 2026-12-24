@@ -23,10 +23,11 @@ import com.keendult.pour.test.Looks
 
 /** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
 @Composable
-fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, onClose: () -> Unit) = BottomPanel(open, onClose) {
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, /** AI 연결: 지금 상태 · 확인할 제안 수 */ link: String = "", offers: Int = 0, onLink: () -> Unit = {}, onOffers: () -> Unit = {}, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
     PanelTitle("설정")
-    Head("글씨 크기", 6)
+    if (offers > 0) OfferBox(offers, onOffers, Modifier.padding(top = 10.dp))
+    Head("글씨 크기", if (offers > 0) 16 else 6)
     val den = LocalDensity.current
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
         Looks.SIZES.forEach { (f, name) ->
@@ -51,6 +52,8 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     BrewNoteRow()
     HorizontalDivider(color = pour.line)
     LinkRow("사용 안내", "움직이는 그림으로 다시 보기", onGuides)
+    HorizontalDivider(color = pour.line)
+    LinkRow("AI 연결", link, onLink)
     HorizontalDivider(color = pour.line)
     LinkRow("백업", "저장하기와 불러오기", onBackup)
     HorizontalDivider(color = pour.line)
