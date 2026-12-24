@@ -57,8 +57,6 @@ internal fun easeOut(v: Float) = 1 - (1 - v) * (1 - v) * (1 - v)
 internal fun easeIo(v: Float) = if (v < .5f) 4 * v * v * v else 1 - (2 - 2 * v).let { it * it * it } / 2
 /** 시각 [t]가 [a]~[b]의 어디쯤인지 */
 internal fun part01(t: Float, a: Float, b: Float, f: (Float) -> Float = ::easeIo) = f(clamp((t - a) / (b - a)))
-/** 살짝 넘쳤다가 돌아오는 튀어나옴 */
-internal fun popUp(v: Float): Float { val x = clamp(v) - 1; return if (v >= 1) 1f else 1 + 2.2f * x * x * x + 1.2f * x * x }
 
 /** 0초에서 [len]초까지 가는 시계. 폰에서 애니메이션을 끄면 바로 끝으로 감 (Compose가 폰 설정을 따름) */
 class Reel(val len: Float, internal val clock: Animatable<Float, AnimationVector1D>) {

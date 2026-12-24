@@ -8,7 +8,7 @@ data class Ghost(val id: String, val name: String, val rid: String?, val t: Doub
     fun at(x: Double) = weightAt(s, x)
 }
 
-internal fun weightAt(a: List<Sample>, x: Double): Double {
+fun weightAt(a: List<Sample>, x: Double): Double {
     if (a.isEmpty()) return 0.0
     if (x <= a[0].t) return if (a[0].t > 0) a[0].w * max(0.0, x) / a[0].t else a[0].w
     for (i in 1..a.lastIndex) if (a[i].t >= x) { val p = a[i - 1]; val q = a[i]; return p.w + (q.w - p.w) * (if (q.t > p.t) (x - p.t) / (q.t - p.t) else 0.0) }

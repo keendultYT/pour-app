@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 
-private fun lance(): Recipe { val a = JSONArray(File("src/main/assets/recipes.json").readText()); return (0 until a.length()).firstNotNullOf { recipeFrom(a.getJSONObject(it))?.takeIf { r -> r.name == "랜스 더블블룸 · 15g" } } }
+private fun lance(): Recipe { val a = JSONArray(File("../core/src/main/assets/recipes.json").readText()); return (0 until a.length()).firstNotNullOf { recipeFrom(a.getJSONObject(it))?.takeIf { r -> r.name == "랜스 더블블룸 · 15g" } } }
 
 /** 앱이 꺼졌다 켜져도 이어지는지: 계산 */
 @RunWith(RobolectricTestRunner::class)

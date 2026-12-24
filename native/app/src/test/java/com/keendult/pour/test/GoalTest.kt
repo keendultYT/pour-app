@@ -38,7 +38,7 @@ class GoalTest {
     private fun tap(s: String) { rule.onAllNodes(hasText(s, substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(.6) }
     private fun snap(n: String) = rule.onRoot().captureRoboImage("build/shots/goal_$n.png")
 
-    private val recipe = Recipe::class.let { val a = JSONArray(java.io.File("src/main/assets/recipes.json").readText()); (0 until a.length()).firstNotNullOf { recipeFrom(a.getJSONObject(it))?.takeIf { r -> r.name == "랜스 더블블룸 · 15g" } } }.copy(name = "시험", pours = listOf(45.0 to 0.0, 135.0 to 40.0, 225.0 to 80.0).map { (g, at) -> Pour("", g, at) }, bypass = null)
+    private val recipe = Recipe::class.let { val a = JSONArray(java.io.File("../core/src/main/assets/recipes.json").readText()); (0 until a.length()).firstNotNullOf { recipeFrom(a.getJSONObject(it))?.takeIf { r -> r.name == "랜스 더블블룸 · 15g" } } }.copy(name = "시험", pours = listOf(45.0 to 0.0, 135.0 to 40.0, 225.0 to 80.0).map { (g, at) -> Pour("", g, at) }, bypass = null)
     /** [off] = 푸어마다 넘친 g · [late] = 푸어마다 늦은 초 · [bumpy] = 물줄기가 들쭉날쭉 */
     private fun rec(id: String, at: Long, off: List<Double> = listOf(0.0, 0.0, 0.0), late: List<Double> = listOf(0.0, 0.0, 0.0), bumpy: Boolean = false, goal: JSONObject? = null): Record {
         val p = recipe.pours; val st = p.mapIndexed { i, q -> q.at!! + late[i] }

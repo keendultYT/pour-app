@@ -1,4 +1,4 @@
-// 웹 앱(index.html)의 기본 레시피를 앱에 넣을 파일로: node tools/recipes.js <index.html> → app/src/main/assets/recipes.json
+// 웹 앱(index.html)의 기본 레시피를 앱에 넣을 파일로: node tools/recipes.js <index.html> → core/src/main/assets/recipes.json
 // 둘째로 같은 규칙인지 맞춰 볼 답안(묶음 · 점수 · 비율 레시피)도 웹 코드로 만들어 app/src/test/resources/web-recipes.json
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const s = fs.readFileSync(process.argv[2], 'utf8'), root = path.join(__dirname, '..');
@@ -6,7 +6,7 @@ const cut = (from, to) => { const i = s.indexOf(from); if (i < 0) throw Error(fr
 const line = from => cut(from, '\n'), fn = name => cut(`function ${name}(`, '\n}');
 const lib = vm.runInNewContext('(' + cut('const LIB=[', '\n];').replace('const LIB=', '').replace(/;$/, '') + ')');
 const out = lib.map((r, i) => { const o = { id: 'b' + i, ...r }; delete o.tagCls; return o; });
-fs.writeFileSync(path.join(root, 'app/src/main/assets/recipes.json'), '[\n' + out.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');
+fs.writeFileSync(path.join(root, 'core/src/main/assets/recipes.json'), '[\n' + out.map(r => JSON.stringify(r)).join(',\n') + '\n]\n');
 
 fs.writeFileSync(path.join(root, 'app/src/main/assets/flavors.json'), JSON.stringify(vm.runInNewContext(line('const FLAVORS=').replace('const FLAVORS=', '').trim().replace(/;$/, ''))));
 

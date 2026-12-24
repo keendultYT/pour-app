@@ -178,7 +178,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     fun forecast(dose: Double): Cup? {
         if (recipe == null) return null; val r = shaped(dose); val w = shelf.water(setup.water)
         val poured = r.total - r.beansIn
-        val add = r.bypass?.let { b -> if (b.total != null) (b.total - (poured - dose * 2)).coerceAtLeast(0.0) else (b.min + b.max) / 2 } ?: 0.0
+        val add = r.bypass?.let { b -> if (b.total != null) (b.total!! - (poured - dose * 2)).coerceAtLeast(0.0) else (b.min + b.max) / 2 } ?: 0.0
         return Cup(r.name, dose, poured, bypass = add, um = um()?.toDouble(), temp = setup.temp, level = shelf.bean(setup.bean)?.level, waterId = w?.id, ppm = w?.snap(shelf.waters.value)?.optDouble("ppm", 0.0) ?: 0.0)
     }
 

@@ -47,8 +47,6 @@ data class Record(
     /** 푸어 (시각 초 또는 null, 누적 g) */
     val pours: List<Pair<Double?, Double>> get() = x.optJSONArray("steps")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
         .filter { it.optDouble("target", 0.0) > 0 }.map { (if (it.isNull("at") || it.optBoolean("free")) null else it.optDouble("at")) to it.optDouble("target") }
-    /** 커뮤니티에 공유한 기록의 주소 */
-    val url get() = shared?.url
     fun with(f: JSONObject.() -> Unit) = copy(more = base().apply(f).toString())
     private fun d(k: String) = if (x.isNull(k)) null else x.optDouble(k).takeIf { !it.isNaN() }
     val grinder get() = s("grinder")
@@ -88,7 +86,7 @@ data class Record(
     /** 따라 내린 기록의 이름과 비슷한 정도 */
     val follow: Pair<String, Int>? get() = x.optJSONObject("follow")?.let { it.optString("name") to it.optInt("score") }
     fun ghost() = if (samples.size < 3) null else com.keendult.pour.test.scale.Ghost(id, name, rid, seconds, water, com.keendult.pour.test.scale.monotone(com.keendult.pour.test.scale.smooth(samples)))
-    internal fun extra(k: String): JSONObject? = x.optJSONObject(k)
+    fun extra(k: String): JSONObject? = x.optJSONObject(k)
     /** 체험 저울로 내렸으면 표시해 둠: 커뮤니티에 올리거나 실력에 넣지 않음 */
     fun tried(demo: Boolean) = if (demo) with { put("demo", true) } else this
     /** 저장하기 전에 레시피를 붙임 (웹 scSave) */
@@ -118,7 +116,7 @@ data class Record(
         if (b != null) { put("beanId", b.id); put("beanName", b.label); put("beanUse", JSONArray().apply { use.forEach { u -> put(JSONObject().put("id", u.id).put("g", u.g).apply { if (u.pack > 0) put("pack", u.pack) }) } }) }
     }
     fun withWater(w: Water?, all: List<Water>) = with { if (w == null) remove("water") else put("water", w.snap(all)) }
-    internal fun base() = if (more.isEmpty()) JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()) else JSONObject(more)
+    fun base() = if (more.isEmpty()) JSONObject().put("src", "scale").put("noScore", true).put("steps", JSONArray()) else JSONObject(more)
     val memo get() = s("memo")
     val rating get() = x.optJSONObject("taste")?.optInt("rating") ?: 0
     /** 상세에 보여 줄 줄들 */

@@ -50,6 +50,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))   // 저울 연결 · 추출 안내 · 레시피 · 기록: 워치 앱과 같이 씀
     val bom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(bom); testImplementation(bom)
     implementation("androidx.compose.ui:ui")

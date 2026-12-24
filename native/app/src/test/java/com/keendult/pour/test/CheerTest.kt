@@ -55,7 +55,7 @@ class CheerTest {
 
     /** 이어서 맞힌 수 · 못 맞히면 처음부터 · 같은 푸어는 한 번만 */
     @Test fun hits() {
-        val a = JSONArray(java.io.File("src/main/assets/recipes.json").readText()); val base = (0 until a.length()).firstNotNullOf { recipeFrom(a.getJSONObject(it))?.takeIf { r -> r.name == "랜스 더블블룸 · 15g" } }
+        val a = JSONArray(java.io.File("../core/src/main/assets/recipes.json").readText()); val base = (0 until a.length()).firstNotNullOf { recipeFrom(a.getJSONObject(it))?.takeIf { r -> r.name == "랜스 더블블룸 · 15g" } }
         val r = base.copy(pours = listOf(50.0 to 0.0, 100.0 to 20.0, 150.0 to 40.0, 200.0 to 60.0).map { (g, at) -> Pour("", g, at) }, bypass = null)
         val b = Brew(r, 0.0); b.tick(0.0, 0.0, true); b.ready(0.0, false); var x = 0.0; var w = 0.0; val got = ArrayList<Pair<Int, Boolean>>(); var last = 0
         fun go(to: Double, sec: Double) { val n = Math.round(sec * 10).toInt(); val from = w; for (i in 1..n) { x += .1; w = from + (to - from) * i / n; b.tick(x, w, true, x); b.hit?.let { if (it.id != last) { last = it.id; got += it.streak to it.over } } } }

@@ -349,7 +349,7 @@ fun ResultPanel(
             r.score?.let { Score(it) }
         }
         r.follow?.let { n -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Score(n); Text("기록과 비슷한 정도 · ${r.ghost?.name.orEmpty()}", color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 2) } }
-        if (re != null && re.endMin != null && re.endMax != null) EndNote(r.seconds, re.endMin, re.endMax)
+        if (re != null && re.endMin != null && re.endMax != null) EndNote(r.seconds, re.endMin!!, re.endMax!!)
         Stats(r.seconds, r.poured, d, Modifier.padding(top = 14.dp))
         if (LocalConfiguration.current.screenHeightDp >= 480) Curve(r.samples, Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp), recipe = re, duo = r.dual?.let { u -> Duo(u.cs, (d ?: 0.0) * 2) }, ghost = r.ghost, gaps = r.gaps)
         r.cup?.takeIf { r.cupReal }?.let { Note("컵 저울로 잰 커피 ${it.g()}g") }
@@ -411,9 +411,9 @@ fun StepTable(l: List<Step>, modifier: Modifier = Modifier) = Column(modifier.fi
     line("푸어", "무게", pour.sub, "시작", pour.sub, true)
     l.forEachIndexed { i, s ->
         val late = s.late; val prev = if (i > 0) l[i - 1].endW else 0.0
-        val rate = if (s.endW != null && prev != null && s.startT != null && s.endT != null && s.endT > s.startT + .5) "${((s.endW - prev) / (s.endT - s.startT)).coerceAtLeast(0.0).g()}g/s" else ""
+        val rate = if (s.endW != null && prev != null && s.startT != null && s.endT != null && s.endT!! > s.startT!! + .5) "${((s.endW!! - prev) / (s.endT!! - s.startT!!)).coerceAtLeast(0.0).g()}g/s" else ""
         line(
-            s.name.ifEmpty { "${i + 1}차" }, (s.endW?.let { "${it.g()} / " } ?: "- / ") + (if (s.targetMax != null) "${s.target.n()}~${s.targetMax.n()}" else s.target.n()), when (s.hit) { true -> pour.green; false -> pour.red; null -> pour.sub },
+            s.name.ifEmpty { "${i + 1}차" }, (s.endW?.let { "${it.g()} / " } ?: "- / ") + (if (s.targetMax != null) "${s.target.n()}~${s.targetMax!!.n()}" else s.target.n()), when (s.hit) { true -> pour.green; false -> pour.red; null -> pour.sub },
             (s.startT?.let(::clock) ?: "-") + (s.at?.let { " / ${clock(it)}" } ?: ""), if (late == null || i == 0) pour.txt else if (kotlin.math.abs(late) <= 3) pour.green else pour.red, sub = rate,
         )
     }

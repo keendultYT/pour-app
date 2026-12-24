@@ -82,7 +82,7 @@ fun RecipeDetail(vm: RecipeViewModel, r0: Recipe?, records: List<Record>, showBa
             Flow(2, if (r.pours.size == 1) "붓기" else "${times(r.pours.size).removeSuffix("에")} 붓기") {
                 r.pours.forEachIndexed { i, p ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp)) {
-                        Text((if (p.at == null) "물 빠지면 " else if (p.at > 0) "${clock(p.at)} " else "") + p.title(i), Modifier.weight(1f), color = c.t2, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)); Text("${p.goal}까지", color = c.txt, style = type.titleSmall.copy(fontFeatureSettings = TNUM))
+                        Text((if (p.at == null) "물 빠지면 " else if (p.at!! > 0) "${clock(p.at!!)} " else "") + p.title(i), Modifier.weight(1f), color = c.t2, style = type.bodyMedium.copy(fontFeatureSettings = TNUM)); Text("${p.goal}까지", color = c.txt, style = type.titleSmall.copy(fontFeatureSettings = TNUM))
                     }
                 }
             }
@@ -211,7 +211,7 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, now: () ->
                     }
                     i == n + 1 -> {
                         lab(r.end.ifEmpty { "드로다운" }); Text("물이 다 빠질 때까지\n기다려요", color = c.txt, style = head)
-                        if (r.endMin != null && r.endMax != null) { fact("${clock(r.endMin)}보다 빨리 끝나면", "다음엔 곱게"); fact("${clock(r.endMax)}보다 늦으면", "다음엔 굵게") }
+                        if (r.endMin != null && r.endMax != null) { fact("${clock(r.endMin!!)}보다 빨리 끝나면", "다음엔 곱게"); fact("${clock(r.endMax!!)}보다 늦으면", "다음엔 굵게") }
                         r.bypass?.let { Text("다 빠지면 드리퍼를 빼고, 서버에 뜨거운 물을 ${it.text} 더 부어요.", color = c.t2, style = body) }
                         if (r.drawNote.isNotEmpty()) Text(r.drawNote, color = c.t2, style = body)
                     }
@@ -283,7 +283,7 @@ private fun BookList(r: Recipe, now: Int, modifier: Modifier, onPick: (Int) -> U
             if (i <= n) HorizontalDivider(color = c.line)
         }
         r.pours.forEachIndexed { k, p -> line(k + 1, p.title(k), "${p.goal}까지", p.at?.let(::clock).orEmpty()) }
-        line(n + 1, "기다리기", if (r.endMin != null && r.endMax != null) "${clock(r.endMin)}~${clock(r.endMax)}에 끝" else "물이 다 빠질 때까지", "")
+        line(n + 1, "기다리기", if (r.endMin != null && r.endMax != null) "${clock(r.endMin!!)}~${clock(r.endMax!!)}에 끝" else "물이 다 빠질 때까지", "")
     }
 }
 

@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "pour-native"
-include(":app")
+include(":app", ":core", ":wear")

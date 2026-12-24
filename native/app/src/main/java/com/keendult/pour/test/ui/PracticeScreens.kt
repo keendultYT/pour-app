@@ -34,7 +34,7 @@ fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState,
                 Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                     Text(k.name, style = MaterialTheme.typography.titleLarge)
                     Bar(if (k.score == null) 0f else max(.04f, k.part))
-                    Text(if (k.score == null) "첫 연습을 하면 실력이 나와요" else if (k.next == null) "가장 높은 단계예요" else "평균 ${k.score.roundToInt()}점 · ${k.next}점이면 ${Skill.NAMES[k.level + 1]}", color = pour.sub, style = MaterialTheme.typography.bodySmall)
+                    Text(if (k.score == null) "첫 연습을 하면 실력이 나와요" else if (k.next == null) "가장 높은 단계예요" else "평균 ${k.score!!.roundToInt()}점 · ${k.next}점이면 ${Skill.NAMES[k.level + 1]}", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

@@ -1,0 +1,7 @@
+<resources>
+    <!-- 뒤로 밀기는 앱이 직접 처리함: 내리는 중에 실수로 밀려 꺼지지 않게 -->
+    <style name="Theme.Bloom" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

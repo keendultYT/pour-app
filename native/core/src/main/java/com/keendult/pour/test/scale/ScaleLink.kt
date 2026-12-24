@@ -133,7 +133,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     private fun missed() {
         val pick = picking; val wait = longArrayOf(2000, 5000, 10_000, 20_000, 30_000)[misses.coerceAtMost(4)]; misses++
         stopScan()
-        if (pick && misses == 3) say("폰이 블루투스 찾기를 시작하지 못하고 있어요 · 블루투스를 껐다 켜 주세요")
+        if (pick && misses == 3) say("블루투스 찾기를 시작하지 못하고 있어요 · 블루투스를 껐다 켜 주세요")
         again = scope.launch { delay(wait); again = null; if (picking) startScan(60_000) else if (active) autoConnect() }
     }
 
