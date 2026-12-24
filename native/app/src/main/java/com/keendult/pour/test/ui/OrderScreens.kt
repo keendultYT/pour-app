@@ -170,6 +170,8 @@ private fun Grip(c: Cap, upper: Boolean, h: Dp) {
 }
 
 // ---------- 고르기 ----------
+/** 카드에서 바로 고르는 한 봉지 무게 */
+private val GRAMS = listOf(100, 150, 200, 250, 500)
 @Composable
 private fun ColumnScope.Picks(d: OrderDesk) {
     val two = twoUp(); val l = d.items
@@ -180,10 +182,14 @@ private fun ColumnScope.Picks(d: OrderDesk) {
     }) { if (two) l.indices.filter { it % 2 == 1 }.forEach { one(it) } }
     HorizontalDivider(color = pour.line)
     val n = d.chosen.size; val lack = d.lack
-    val go = @Composable { m: Modifier -> MainButton(if (lack > 0) "${lack}가지의 무게를 골라 주세요" else if (n > 0) "원두 ${n}가지 등록" else "등록할 원두를 골라 주세요", d::save, m.fillMaxWidth(), n > 0 && lack == 0) }
+    val go = @Composable { m: Modifier -> MainButton(if (lack > 0) "무게를 골라 주세요" else if (n > 0) "등록하기" else "등록할 원두를 골라 주세요", { if (lack > 0) d.ask = OrderAsk.Grams(l.indexOfFirst { it.on && it.g == 0 }) else d.save() }, m.fillMaxWidth(), n > 0) }
     if (two) TwoPage(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(with(LocalDensity.current) { 52.sp.toDp() }.coerceAtLeast(52.dp)), {}) { go(Modifier) }
     else Box(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).padding(horizontal = EDGE, vertical = 10.dp)) { go(Modifier) }
 }
+
+/** 칩에 넣는 긴 이름. 큰 글씨나 좁은 폰에서만 더 짧게 */
+@Composable
+private fun short(t: String) = (if (LocalDensity.current.fontScale > 1.2f || com.keendult.pour.test.tight(300)) 10 else 20).let { n -> if (t.length > n) t.take(n - 1) + "…" else t }
 
 @Composable
 private fun Tick(on: Boolean) = Box(Modifier.size(24.dp).then(if (on) Modifier.background(pour.btn, RoundedCornerShape(7.dp)) else Modifier.border(1.5.dp, pour.sub, RoundedCornerShape(7.dp))), Alignment.Center) { if (on) Glyph(Ico.check, null, 18.dp, pour.btnInk) }
@@ -199,15 +205,23 @@ private fun ItemCard(x: OrderItem, onFlip: () -> Unit, d: OrderDesk, i: Int) = S
                 Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                     Text(x.name, style = MaterialTheme.typography.titleSmall)
                     Text(x.line, color = pour.sub, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM))
-                    val say = if (!x.on) x.why else if (x.need && x.g == 0) "캡처에서 무게를 못 읽었어요" else ""
+                    val say = if (!x.on) x.why else if (x.need && x.g == 0) "캡처에 무게가 안 보여요" else ""
                     if (say.isNotEmpty()) Text(say, color = pour.sub, style = MaterialTheme.typography.bodySmall)
                 }
             }
             IconButton({ d.ask = OrderAsk.Fix(i) }, Modifier.padding(4.dp)) { Glyph(Ico.pen, "${x.name} 고치기", 20.dp, pour.t2) }
         }
+        if (x.on && x.need) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp).fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+            val none = x.g == 0
+            Text(if (none) "무게를 골라 주세요" else "한 봉지 무게", color = if (none) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val own = !none && x.g !in GRAMS
+                GRAMS.forEach { g -> Chip("${g}g", x.g == g, { d.put(i, false) { it.copy(g = g) } }) }
+                Chip(if (own) "${x.g}g" else "직접 적기", own, { d.ask = OrderAsk.Grams(i) })
+            }
+        }
         if (x.on) FlowRow(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-            if (x.need) { if (x.g == 0) Surface({ d.ask = OrderAsk.Grams(i) }, Modifier.heightIn(min = 40.dp), shape = CircleShape, color = pour.btn, contentColor = pour.btnInk) { Box(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Alignment.Center) { Text("무게 고르기", style = MaterialTheme.typography.labelLarge, maxLines = 1) } } else Chip("${x.g}g", true, { d.ask = OrderAsk.Grams(i) }) }
-            Chip(x.roaster.ifEmpty { "로스터리" }.let { if (it.length > 10) it.take(9) + "…" else it }, x.roaster.isNotEmpty(), { d.ask = OrderAsk.Roaster(i) })
+            Chip(short(x.roaster.ifEmpty { "로스터리" }), x.roaster.isNotEmpty(), { d.ask = OrderAsk.Roaster(i) })
             Chip(x.roast?.let { "${md(it)} 로스팅" } ?: "로스팅 날짜", x.roast != null, { d.ask = OrderAsk.Roast(i) })
             Chip(x.levelName.ifEmpty { "로스팅 정도" }, x.level != null, { d.ask = OrderAsk.Level(i) })
         }
@@ -236,14 +250,14 @@ fun OrderAskPanel(d: OrderDesk, a: OrderAsk, beans: List<Bean>, say: (String) ->
     val same = @Composable { if (many) CheckLine("고른 원두에 모두 똑같이", "", all) { all = it } }
     when (a) {
         is OrderAsk.Grams -> { val x = d.items.getOrNull(a.i) ?: return; var v by remember(a) { mutableStateOf("") }
-            PanelTitle("한 봉지 무게"); Chips(listOf(100, 150, 200, 250, 500, 1000).map { it to if (it >= 1000) "${it / 1000}kg" else "${it}g" }, x.g, { g -> d.put(a.i, false) { it.copy(g = g) } }, Modifier.padding(top = 12.dp))
+            PanelTitle("한 봉지 무게"); Note(x.name); Chips((GRAMS + 1000).map { it to if (it >= 1000) "${it / 1000}kg" else "${it}g" }, x.g, { g -> d.put(a.i, false) { it.copy(g = g) } }, Modifier.padding(top = 12.dp))
             Field("", v, { v = it }, Modifier.padding(top = 12.dp), "직접 적기", "g", true)
             MainButton("넣기", { val g = v.num()?.toInt() ?: 0; if (g in 10..5000) d.put(a.i, false) { it.copy(g = g) } else say("10에서 5000 사이 숫자로 적어 주세요") }, Modifier.fillMaxWidth().padding(top = 12.dp), v.isNotEmpty())
         }
         is OrderAsk.Roaster -> { val x = d.items.getOrNull(a.i) ?: return; var v by remember(a) { mutableStateOf(x.roaster) }
             val seen = (d.items.map { it.roaster } + beans.map { it.roaster }).filter { it.isNotEmpty() }.distinct().take(12)
             fun put(s: String) = d.put(a.i, many && all) { it.copy(roaster = s) }
-            PanelTitle("로스터리"); if (seen.isNotEmpty()) Chips(seen.map { it to if (it.length > 10) it.take(9) + "…" else it }, x.roaster, { put(it) }, Modifier.padding(top = 12.dp))
+            PanelTitle("로스터리"); if (seen.isNotEmpty()) Chips(seen.map { it to short(it) }, x.roaster, { put(it) }, Modifier.padding(top = 12.dp))
             Field("", v, { v = it }, Modifier.padding(top = 12.dp), "로스터리 이름", max = 40); same()
             MainButton("넣기", { put(v.trim()) }, Modifier.fillMaxWidth().padding(top = 12.dp), v.isNotBlank())
         }

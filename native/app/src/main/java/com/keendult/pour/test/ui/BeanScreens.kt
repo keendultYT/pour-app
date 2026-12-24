@@ -192,7 +192,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
             }
         }
         val lack = beans.undated().size
-        if (lack > 0) item("dates") { WayIn(Ico.cal, "로스팅 날짜 적기", if (lack > 1) "날짜 없는 원두 ${lack}가지 · 한꺼번에 적을 수 있어요" else "날짜 없는 원두 1가지", { vm.order.ask = com.keendult.pour.test.OrderAsk.Dates(null) }) }
+        if (lack > 0) item("dates") { WayIn(Ico.cal, "로스팅 날짜 적기", if (lack > 1) "날짜 없는 원두 ${lack}개 · 한꺼번에 적을 수 있어요" else "날짜 없는 원두가 있어요", { vm.order.ask = com.keendult.pour.test.OrderAsk.Dates(null) }) }
         items(list, key = { it.id }) { b -> BeanCard(b, b.id == selected, { onOpen(b.id) }, Modifier.animateItem(), dose = doses[b.id]) }
         if (list.isEmpty()) item("none") { Text(if (q.isEmpty()) "이 상태의 원두가 없어요" else "찾는 원두가 없어요", Modifier.fillMaxWidth().padding(24.dp), color = pour.sub, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium) }
     }

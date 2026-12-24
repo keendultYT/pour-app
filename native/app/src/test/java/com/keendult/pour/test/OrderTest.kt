@@ -62,6 +62,7 @@ class OrderTest {
         assertEquals(listOf(true, true, true, false, false, false), l.map { it.on }); assertEquals("과테말라 안티구아 SHB 워시드 중강배전", l[1].name); assertEquals("200g × 2 = 400g · 32,000원", l[1].line); assertEquals("중강", l[1].level); assertEquals("에티오피아", l[0].origin)
         assertEquals("에티오피아 시다모 74158", l[2].name); assertTrue(l[2].need); assertTrue("이미" in l[3].why && "원두가 아닌" in l[4].why && "같은 것" in l[5].why)
         val b = orderBeans(l, 1000); assertEquals("무게를 모르면 안 만듦", 2, b.size); assertEquals(400.0, b[1].left, 0.0); assertEquals(80.0, b[1].perG!!, 0.0); assertNull(b[0].roast); assertNotEquals(b[0].id, b[1].id)
+        for ((a, c) in listOf("키헤이 6주년 블렌드(150g, 필터추천)" to "키헤이 6주년 블렌드(필터추천)", "콜롬비아 (200g) 워시드" to "콜롬비아 워시드", "케냐 AA (내추럴, 200g)" to "케냐 AA (내추럴)", "브라질, 200g, 1개" to "브라질", "예가체프 G1/200g" to "예가체프 G1")) assertEquals(c, orderItems(listOf(orderJson(a, true, null, 1, null)), emptyList())[0].name)
         assertTrue(orderItems(listOf(orderJson("", true, 1, 0, -5)), emptyList()).isEmpty()); orderItems(listOf(orderJson("이상한 값", true, 999999, 900, -5)), emptyList())[0].let { assertEquals(0, it.g); assertEquals(1, it.count); assertEquals(0, it.paid) }
     }
 

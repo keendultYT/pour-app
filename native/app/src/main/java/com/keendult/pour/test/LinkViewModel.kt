@@ -45,6 +45,6 @@ class LinkViewModel(app: Application) : AndroidViewModel(app) {
     fun back() { page = when (page) { is LinkPage.One -> LinkPage.Box; LinkPage.Box -> if (fromSettings) null else LinkPage.Home; else -> null } }
 
     fun drop(o: Offer) { link.done(o, false); page = LinkPage.Box; said = "제안을 버렸어요" }
-    fun keepBeans(o: Offer) { val l = o.beans(System.currentTimeMillis()); l.reversed().forEach(pour.shelf::put); link.done(o, true); page = LinkPage.Box; said = "원두 ${l.size}가지를 저장했어요" }
+    fun keepBeans(o: Offer) { val l = o.beans(System.currentTimeMillis()); l.reversed().forEach(pour.shelf::put); link.done(o, true); page = LinkPage.Box; said = "원두를 저장했어요" }
     fun keptRecipe(o: Offer) { link.done(o, true); page = LinkPage.Box; said = "내 레시피에 저장했어요" }
 }

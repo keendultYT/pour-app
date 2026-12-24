@@ -129,10 +129,10 @@ class OrderDesk(private val pour: PourApp, private val scope: CoroutineScope, pr
     fun save() {
         if (lack > 0) return
         val l = orderBeans(items, System.currentTimeMillis()); if (l.isEmpty()) return
-        l.reversed().forEach(pour.shelf::put); close(); pour.scale.say("원두 ${l.size}가지를 등록했어요"); done(l)
+        l.reversed().forEach(pour.shelf::put); close(); pour.scale.say("원두를 등록했어요"); done(l)
     }
     /** 등록해 둔 원두에 로스팅 날짜 적기 */
-    fun date(ids: Collection<String>, t: Long) { ids.forEach { id -> pour.shelf.edit(id) { it.copy(roast = t) } }; pour.scale.say(if (ids.size > 1) "원두 ${ids.size}가지에 날짜를 적었어요" else "로스팅 날짜를 적었어요") }
+    fun date(ids: Collection<String>, t: Long) { ids.forEach { id -> pour.shelf.edit(id) { it.copy(roast = t) } }; pour.scale.say("로스팅 날짜를 적었어요") }
 
     companion object { const val MOST = 5 }
 }

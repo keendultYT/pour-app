@@ -187,6 +187,8 @@ private val PROCESSES = listOf("무산소|애너로빅|애나에로빅|anaerobic
 private val ROASTS = listOf("중약배전|약중배전|미디엄\\s?라이트|medium\\s?light" to "약중", "중강배전|미디엄\\s?다크|medium\\s?dark" to "중강", "약배전|라이트\\s?로스트|light\\s?roast|필터\\s?(?:용|로스팅|로스트)" to "약", "중배전|미디엄|medium" to "중", "강배전|다크|dark|에스프레소\\s?(?:용|로스팅)" to "강")
 private fun String.rx() = Regex(this, RegexOption.IGNORE_CASE)
 
+/** 무게를 뺀 자리에 남은 쉼표와 빈 괄호를 지움: '블렌드(, 필터추천)' → '블렌드(필터추천)' */
+private fun unhole(s: String) = s.replace(Regex("\\(\\s*[,·/]\\s*"), "(").replace(Regex("\\s*[,·/]\\s*\\)"), ")").replace(Regex("\\(\\s*\\)"), "").replace(Regex("\\s*,(\\s*,)+"), ",").replace(Regex("\\s{2,}"), " ").replace(Regex("^[\\s,·/]+|[\\s,·/]+$"), "")
 fun parseTitle(s: String): Title {
     val gram = "(\\d{2,4})\\s*(?:g|그램)(?![a-z])".rx()
     var left = s
@@ -196,7 +198,7 @@ fun parseTitle(s: String): Title {
         .map { when (it) { "geisha", "gesha", "게샤" -> "게이샤"; "sidra" -> "시드라"; else -> it } }.distinct()
     val ps = PROCESSES.filter { it.first.rx().containsMatchIn(s) }.map { it.second }.let { l -> if ("세미워시드" in l) l - "워시드" else l }
     return Title(
-        s.replace(Regex("\\[[^\\]]*\\]"), "").replace(gram, "").replace(Regex("\\s{2,}"), " ").trim(),
+        s.replace(Regex("\\[[^\\]]*\\]"), "").replace(gram, "").let(::unhole),
         Regex("^\\s*\\[([^\\]]{1,20})\\]").find(s)?.groupValues?.get(1)?.trim(),
         ORIGINS.indexOfFirst { it.rx().containsMatchIn(s) }.takeIf { it >= 0 }?.let { ORIGIN_NAMES[it] },
         regions.joinToString(" ").ifEmpty { null }, vs.joinToString(", ").ifEmpty { null }, ps.joinToString(" ").ifEmpty { null },

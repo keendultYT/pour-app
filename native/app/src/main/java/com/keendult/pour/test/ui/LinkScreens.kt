@@ -90,7 +90,7 @@ fun LinkScreens(vm: LinkViewModel, beans: List<Bean>, onRecipe: (Recipe) -> Unit
             when {
                 p == LinkPage.Home -> Home(vm, s)
                 o == null -> Offers(vm, s)
-                o.kind == "beans" -> Beans(o, beans, Modifier.weight(1f)).also { Foot("원두 ${o.beans(0).size}가지 저장", { vm.drop(o) }) { vm.keepBeans(o) } }
+                o.kind == "beans" -> Beans(o, beans, Modifier.weight(1f)).also { Foot("원두 저장하기", { vm.drop(o) }) { vm.keepBeans(o) } }
                 else -> Rec(o, Modifier.weight(1f)).also { Foot("내 레시피로 저장", { vm.drop(o) }) { o.recipe(newId())?.let { onRecipe(it); vm.keptRecipe(o) } } }
             }
         }
@@ -166,7 +166,7 @@ private fun ColumnScope.Offers(vm: LinkViewModel, s: LinkState) {
     }
     Pages(Modifier.weight(1f), { say(); s.offers.filterIndexed { i, _ -> !two || i % 2 == 0 }.forEach { one(it) } }) { if (two) s.offers.filterIndexed { i, _ -> i % 2 == 1 }.forEach { one(it) } }
 }
-private fun title(o: Offer) = if (o.kind == "beans") o.beans(0).let { l -> if (l.size == 1) "새 원두 · ${l[0].name}" else "새 원두 ${l.size}가지 · ${l[0].name} 외" } else "새 레시피 · ${o.recipe("c0")?.name.orEmpty()}"
+private fun title(o: Offer) = if (o.kind == "beans") o.beans(0).let { l -> if (l.size == 1) "새 원두 · ${l[0].name}" else "새 원두 ${l.size}개 · ${l[0].name} 외" } else "새 레시피 · ${o.recipe("c0")?.name.orEmpty()}"
 
 @Composable
 private fun Foot(yes: String, onNo: () -> Unit, onYes: () -> Unit) = Column {
