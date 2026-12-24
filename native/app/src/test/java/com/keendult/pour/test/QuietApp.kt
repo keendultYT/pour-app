@@ -9,6 +9,10 @@ private fun forget() = ViewModelProvider.AndroidViewModelFactory::class.java.dec
 private val NoNet = com.keendult.pour.test.data.Net { _, _, _ -> throw com.keendult.pour.test.data.NetError("시험") }
 
 /** 화면 시험용: 첫 안내 없이 바로 앱 화면으로 */
-class QuietApp : PourApp() { override val greets get() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }
+class QuietApp : PourApp() {
+    /** 시험 환경에는 폰의 보안 저장소가 없어서 뒤집어 두기만 함 */
+    override val locker get() = object : com.keendult.pour.test.ailink.Locker { override fun seal(b: ByteArray) = b.reversedArray(); override fun open(b: ByteArray) = b.reversedArray() }
+    var ai: String? = null; override fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = ai ?: error("시험은 진짜 AI에 묻지 않음")
+    override val greets get() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }
 /** 처음 연 사람 */
 class NewApp : PourApp() { override fun onCreate() { forget(); super.onCreate(); net = NoNet } }

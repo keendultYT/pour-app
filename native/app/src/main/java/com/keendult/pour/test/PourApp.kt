@@ -45,6 +45,12 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     var house: com.keendult.pour.test.ailink.House = com.keendult.pour.test.ailink.WifiHouse(this)
     /** AI 연결. 열쇠가 들어 있어 폰 백업에 안 담기는 자리에 둠 */
     val link by lazy { com.keendult.pour.test.ailink.AiLink(java.io.File(noBackupFilesDir, "ailink.json"), com.keendult.pour.test.ailink.Desk({ shelf.beans.value }, { records.list.value }, { recipes })) }
+    /** 추출 조언을 물어볼 사용자의 AI. 키가 들어 있어 폰 백업에 안 담기는 자리에 잠가 둠 */
+    val myAi by lazy { com.keendult.pour.test.ailink.MyAiFile(java.io.File(noBackupFilesDir, "myai.json"), locker) }
+    /** 시험에서는 가짜로 바꿈 */
+    open val locker: com.keendult.pour.test.ailink.Locker get() = com.keendult.pour.test.ailink.PhoneLocker()
+    val caller by lazy { com.keendult.pour.test.ailink.AiCaller { trail.add("추출 조언 · $it") } }
+    open fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = k.base
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
     val records by lazy { Records(this) }

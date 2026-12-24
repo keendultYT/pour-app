@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,8 @@ import java.util.Locale
 
 import com.keendult.pour.test.data.shared
 import com.keendult.pour.test.data.sharable
+import com.keendult.pour.test.ailink.askable
+import com.keendult.pour.test.ailink.counsel
 
 fun amount(r: Record) = "${r.poured.g()}g" + (if (r.seconds > 0) " · ${clock(r.seconds)}" else "") + (if (r.fromBook) " · 책 보기" else "")
 
@@ -104,6 +107,7 @@ class RecordActs(
     val all: List<Record> = emptyList(), val change: ((Record, (Record) -> Record) -> Unit)? = null, val again: ((Record) -> Unit)? = null,
     val est: (Record) -> Tds? = { null }, val flavors: Flavors? = null, /** 결과 화면의 큰 버튼 */ val back: String = "저장하고 닫기", /** 커뮤니티에 등록하거나, 이미 등록했으면 열기 */ val share: ((Record) -> Unit)? = null,
     val label: ((Record) -> Unit)? = null, val compare: ((Record) -> Unit)? = null,
+    /** 내 AI에게 추출 조언 받기 (AI 이름) */ val advise: ((Record) -> Unit)? = null, val adviser: String = "",
 )
 
 /** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
@@ -163,6 +167,9 @@ fun RecordDetail(
                     Chips(BODY, r.body, { k -> set { it.taste("body", k.takeIf { r.body != k }) } }, Modifier.padding(top = 8.dp))
                     val t = r.nextText(acts.all)
                     Text(t.ifEmpty { "고르면 다음에 어떻게 바꿀지 알려 드려요" }, Modifier.padding(top = 10.dp), color = if (t.isEmpty()) pour.sub else pour.txt, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (set != null && acts.advise != null && r.askable) { val c = remember(r) { r.counsel }
+                    PickRow(if (c == null) "AI 조언 받기" else "AI 조언 보기", if (c != null) "${c.who} · ${c.head}" else if (acts.adviser.isEmpty()) "내 AI를 연결해 물어봐요" else "${acts.adviser}에 물어봐요", c == null, { acts.advise!!(r) })
                 }
                 if (set != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PickRow(r.bean ?: "원두 고르기", if (r.bean == null) "" else "원두", r.bean == null, { onBean(r) })

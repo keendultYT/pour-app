@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.ailink.base
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.test.*
@@ -152,6 +153,11 @@ abstract class DeviceWalk {
         panel("ai_box", { ai.page = LinkPage.Box }, { ai.page = null }); app.link.state.value.offers.let { l -> panel("ai_beans", { ai.page = LinkPage.One(l.first { it.kind == "beans" }.id) }, { ai.page = null }); panel("ai_recipe", { ai.page = LinkPage.One(l.first { it.kind == "recipe" }.id) }, { ai.page = null }) }
         app.link.turn(false)
         tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
+        val adv = of<AdviceViewModel>(); FakeAi().use { f -> val r = { app.records.list.value.first { it.id == "r1" } }; val all = of<RecipeViewModel>().book.all
+            over { adv.open(r()) }; page("adv_pick"); adv.join(com.keendult.pour.test.ailink.AiKind.PC); pass(1.0); adv.addr("127.0.0.1:${f.port}"); adv.check(); until("models") { adv.models.isNotEmpty() }; pass(1.0); page("adv_join"); shut { adv.use() }
+            shut { adv.shut() }; panel("adv_ask", { adv.begin() }, { adv.shut() }); f.hold = 9000; over { adv.send(r(), r().base(all), listOf("시험")) }; page("adv_wait"); f.hold = 0; adv.back(); adv.shut(); pass(1.0)
+            adv.send(r(), r().base(all), listOf("시험")); until("advice") { adv.page == AdvicePage.Show }; pass(1.0); page("adv_show"); f.say = "물을 천천히 부어 보세요."; adv.send(r(), r().base(all), listOf("시험")); until("raw") { adv.raw != null }; pass(1.0); page("adv_raw")
+            f.close(); adv.send(r(), r().base(all), listOf("시험")); until("fail") { adv.fail != null }; pass(1.0); page("adv_fail"); adv.close(); adv.change(); pass(1.0); page("adv_pick2"); adv.join(com.keendult.pour.test.ailink.AiKind.OTHER); pass(1.0); page("adv_key"); shut { adv.close(); adv.forget() } }
         panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", com.keendult.pour.test.data.Mm.LONG) }, { sh.sheet = null })
         over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
         menu("저울"); rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(1.0); rule.onAllNodes(hasText("연습") and hasClickAction()).onFirst().let { if (it.isDisplayed()) it.performSemanticsAction(SemanticsActions.OnClick) }; pass(1.0); page("practice")

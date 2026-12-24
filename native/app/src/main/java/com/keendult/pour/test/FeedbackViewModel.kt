@@ -47,6 +47,8 @@ class FeedbackViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 적다가 닫은 글은 그대로 남아 있음 */
     fun open(at: String? = null) { if (at != null) { kind = "bad"; pickPlace(at) }; error = ""; details = false; step = Step.FORM }
+    /** AI 조언의 이상한 답: 답을 채워 두고, 보내는 것은 사용자가 */
+    fun tell(at: String, t: String) { open(at); if (t !in text) text = (if (text.isBlank()) t else text.trim() + "\n\n" + t).take(2000) }
     fun pickKind(k: String) { kind = k }
     fun pickPlace(p: String) { place = p }
     fun screen(s: String) { screen = s }
