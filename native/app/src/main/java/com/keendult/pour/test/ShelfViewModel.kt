@@ -38,6 +38,13 @@ import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.parseTitle
 import com.keendult.pour.test.data.r1
 import com.keendult.pour.test.data.tidyNotes
+import com.keendult.pour.test.data.Art
+import com.keendult.pour.test.data.Mm
+import com.keendult.pour.test.data.doses
+import com.keendult.pour.test.data.firstItems
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import com.keendult.pour.test.data.today0
 import com.keendult.pour.test.scale.Portioner
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +74,8 @@ class BeanDraft(val old: Bean?) {
     var level by mutableStateOf(old?.level)
     var roast by mutableStateOf(old?.roast)
     var total by mutableStateOf((old?.total ?: 200.0).n())
+    var price by mutableStateOf(old?.price?.toString().orEmpty())
+    val won get() = price.filter(Char::isDigit).toIntOrNull()?.takeIf { it > 0 }
     var frozen by mutableStateOf(old?.frozenAt != null)
     var rest by mutableStateOf(old?.restSet?.toString().orEmpty())
     var photo by mutableStateOf(old?.photo)
@@ -86,7 +95,7 @@ class BeanDraft(val old: Bean?) {
         val g = r1(grams!!); val b = old ?: Bean("b" + now.toString(36), created = now, total = g, left = g)
         return b.copy(
             name = name.trim().ifEmpty { "${md(now)} 봉투" }, roaster = roaster.trim(), notes = tidyNotes(notes), origin = origin.trim(), region = region.trim(),
-            variety = variety.trim(), process = process.trim(), level = level, roast = roast, photo = photo, restSet = rest.toIntOrNull()?.takeIf { it in 1..90 },
+            variety = variety.trim(), process = process.trim(), level = level, roast = roast, photo = photo, price = won, priceG = if (won == b.price && g == b.total) b.priceG else if (won == null) 0.0 else g, restSet = rest.toIntOrNull()?.takeIf { it in 1..90 },
             total = g, left = if (g != b.total) max(0.0, r1(b.left + g - b.total)) else b.left,
         ).freeze(frozen, today0(now))
     }
@@ -121,9 +130,9 @@ sealed interface Sheet {
     /** 라벨 인쇄 */
     data class Print(val label: Tag) : Sheet
     /** 라벨로 뽑을 수 있는 것: 봉지 또는 추출 기록 */
-    sealed interface Tag : Sheet { val tall: Boolean }
-    data class RecordLabel(val id: String, val dripper: String = "", override val tall: Boolean = false, val qr: Boolean = true) : Tag
-    data class Label(val bean: String, val nos: List<Int>, val at: Int = 0, override val tall: Boolean, val real: Boolean = true, val qr: Boolean = true, val all: Boolean = true, val record: String? = null) : Tag
+    sealed interface Tag : Sheet { val size: Mm }
+    data class RecordLabel(val id: String, val dripper: String = "", override val size: Mm = Mm.SMALL, val qr: Boolean = true) : Tag
+    data class Label(val bean: String, val nos: List<Int>, val at: Int = 0, override val size: Mm, val real: Boolean = true, /** 넣을 것. null이면 처음 값 */ val items: Set<String>? = null, val all: Boolean = true, val record: String? = null) : Tag
     data class BeanForm(val draft: BeanDraft) : Sheet
     data object AddWater : Sheet
     data class WaterForm(val draft: WaterDraft) : Sheet
@@ -138,11 +147,17 @@ data class PortionUi(
     val bags: List<Portioner.Bag> = emptyList(), val left: Double = 0.0,
 )
 
+/** 좁은 프린터에 끼우는 라벨 */
+val NARROW = listOf(Mm(40, 12), Mm(50, 15))
+
 class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     private val pour = app as PourApp
     val shelf = pour.shelf
     private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
     private val printer by lazy { LabelPrinter(app) }
+
+    /** 원두마다 지난번에 넣은 g */
+    val doses = pour.records.list.map(::doses).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     var part by mutableIntStateOf(prefs.getInt("shelfPart", 0)); private set
     var filter by mutableStateOf<String?>(null)
@@ -271,10 +286,26 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }
 
     // ---------- 라벨 ----------
+    /** 라벨 화면에서 보고 있는 칸: 0 크기 · 1 넣을 것. 공유하러 다녀와도 그대로 */
+    var labelPart by mutableIntStateOf(0)
     fun labels(id: String, nos: List<Int>) {
         val b = labelBean(id) ?: return; val x = b.packs.find { it.no == nos.firstOrNull() } ?: return
-        sheet = Sheet.Label(id, nos, tall = x.k != "f", record = bestFor(id).firstOrNull()?.id)
+        labelPart = 0; sheet = Sheet.Label(id, nos, size = Mm.of(prefs.getString("labelSize_${x.k}", null)) ?: if (x.k == "f") Mm.SMALL else Mm.LONG, items = prefs.getString("labelItems_${x.k}", null)?.split(",")?.filter { it.isNotEmpty() }?.toSet(), record = bestFor(id).firstOrNull()?.id)
     }
+    fun recordLabel(id: String, dripper: String) { labelPart = 0; sheet = Sheet.RecordLabel(id, dripper, Mm.of(prefs.getString("labelSize_r", null)) ?: Mm.SMALL) }
+    private fun kind(l: Sheet.Tag) = if (l is Sheet.Label) labelBean(l.bean)?.packs?.find { it.no == l.nos.firstOrNull() }?.k ?: "f" else "r"
+    /** 크기 바꾸기. 다음에도 이 크기로 열림 */
+    fun resize(l: Sheet.Tag, m: Mm) {
+        prefs.edit { putString("labelSize_${kind(l)}", m.key) }; if (m in NARROW) desk.label(m.h)
+        val x = if (l is Sheet.Label) l.copy(size = m) else (l as Sheet.RecordLabel).copy(size = m); sheet = if (sheet is Sheet.Print) Sheet.Print(x) else x
+    }
+    fun items(l: Sheet.Label): Set<String> = l.items ?: firstItems(kind(l) == "f", l.size.long && (l.record == null || bestFor(l.bean).none { it.id == l.record }))
+    fun item(l: Sheet.Label, k: String) {
+        val on = items(l).let { if (k in it) it - k else it + k }; prefs.edit { putString("labelItems_${kind(l)}", on.joinToString(",")) }
+        val x = l.copy(items = on); sheet = if (sheet is Sheet.Print) Sheet.Print(x) else x
+    }
+    /** 실제로 뽑을 크기: 좁은 프린터에 큰 라벨을 고르면 끼운 작은 라벨로 */
+    fun printSize(l: Sheet.Tag) = if (!desk.narrow || l.size.h <= 15 && l.size !in NARROW) l.size else NARROW.first { it.h == desk.slim }
     /** 이 원두로 내린 기록, 평가 좋은 것부터 */
     fun bestFor(id: String) = if (id == SAMPLE) listOf(sampleBrew) else pour.records.list.value.filter { it.beanId == id && !it.fromBook }.sortedWith(compareByDescending<com.keendult.pour.test.data.Record> { it.rating }.thenByDescending { it.date }).take(20)
 
@@ -282,28 +313,28 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     val desk by lazy { com.keendult.pour.test.label.Desk(pour.radio, pour.getSharedPreferences("printer", Context.MODE_PRIVATE), viewModelScope, ::say) }
     /** 뽑거나 저장할 봉지 */
     fun packs(l: Sheet.Label) = labelBean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty().let { if (l.all || it.size < 2) it else listOf(it[l.at.coerceIn(it.indices)]) }
-    /** 뽑을 라벨들 (LabelSpec 또는 RecordSpec). [h] = 작은 라벨의 높이, 보통이면 0 */
-    fun specs(l: Sheet.Tag, h: Int = 0): List<Any> = when (l) {
-        is Sheet.Label -> packs(l).mapNotNull { spec(l, it)?.copy(slim = h) }
-        is Sheet.RecordLabel -> listOfNotNull(pour.records.list.value.find { it.id == l.id }?.let { r -> com.keendult.pour.test.data.RecordSpec(r, r.beanId?.let(shelf::bean), l.dripper, l.tall, l.qr, h) })
+    /** 뽑을 라벨들 (LabelSpec 또는 RecordSpec). [m] = 크기 */
+    fun specs(l: Sheet.Tag, m: Mm = l.size): List<Any> = when (l) {
+        is Sheet.Label -> packs(l).mapNotNull { spec(l, it, m) }
+        is Sheet.RecordLabel -> listOfNotNull(pour.records.list.value.find { it.id == l.id }?.let { r -> com.keendult.pour.test.data.RecordSpec(r, r.beanId?.let(shelf::bean), l.dripper, m, l.qr) })
     }
-    suspend fun paint(s: Any, dpi: Int = 300): Bitmap = withContext(Dispatchers.Default) { synchronized(printer) { if (s is LabelSpec) printer.draw(s, dpi) else printer.draw(s as com.keendult.pour.test.data.RecordSpec, dpi) } }
+    suspend fun paint(s: Any, dpi: Int = 300): Bitmap = art(s, dpi).pic
+    suspend fun art(s: Any, dpi: Int = 300): Art = withContext(Dispatchers.Default) { synchronized(printer) { if (s is LabelSpec) printer.art(s, dpi) else printer.art(s as com.keendult.pour.test.data.RecordSpec, dpi) } }
     fun printLabels(l: Sheet.Tag) {
         val dpi = desk.printer?.model?.dpi ?: return
-        val all = specs(l, if (desk.narrow) desk.slim else 0)   // 뽑는 동안 기록이 바뀌어도 처음 것으로
+        val all = specs(l, printSize(l))   // 뽑는 동안 기록이 바뀌어도 처음 것으로
         desk.print(all.size) { i -> paint(all[i], dpi) }
     }
 
-    fun spec(l: Sheet.Label, x: Pack): LabelSpec? {
+    fun spec(l: Sheet.Label, x: Pack, m: Mm = l.size): LabelSpec? {
         val b = labelBean(l.bean) ?: return null
         val g = if (l.real) x.g else x.t
-        return LabelSpec(b, x, if (l.real) "%.1f".format(java.util.Locale.US, g) else g.n(), l.tall, l.qr, if (!l.tall) null else if (l.bean == SAMPLE) sampleBrew.takeIf { it.id == l.record } else pour.records.list.value.find { it.id == l.record }, message)
+        return LabelSpec(b, x, if (l.real) "%.1f".format(java.util.Locale.US, g) else g.n(), m, items(l), if (!m.long) null else if (l.bean == SAMPLE) sampleBrew.takeIf { it.id == l.record } else pour.records.list.value.find { it.id == l.record }, message)
     }
-    suspend fun draw(l: Sheet.Label, x: Pack): Bitmap? = spec(l, x)?.let { withContext(Dispatchers.Default) { synchronized(printer) { printer.draw(it) } } }
 
     private suspend fun each(l: Sheet.Tag, f: suspend (String, Bitmap) -> Unit): Int {
         val all = specs(l)
-        for (s in all) f("pour-label-${if (l.tall) "50x80" else "50x30"}-" + (if (s is LabelSpec) "${md(s.pack.at)}-${s.bean.id}-${s.pack.no}" else (s as com.keendult.pour.test.data.RecordSpec).record.let { "${md(it.date)}-${it.id.takeLast(6)}" }).replace("/", "-") + ".png", paint(s))
+        for (s in all) f("pour-label-${l.size.key}-" + (if (s is LabelSpec) "${md(s.pack.at)}-${s.bean.id}-${s.pack.no}" else (s as com.keendult.pour.test.data.RecordSpec).record.let { "${md(it.date)}-${it.id.takeLast(6)}" }).replace("/", "-") + ".png", paint(s))
         return all.size
     }
     fun saveLabels(l: Sheet.Tag) = viewModelScope.launch {

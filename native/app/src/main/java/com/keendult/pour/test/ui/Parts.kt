@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun TopBack(open: Boolean, onBack: () -> Unit) { if (open) BackHandler(onBack = onBack) }
 
-/** 아래에서 올라오는 창. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. 넓은 화면에서는 가운데에 뜸. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
+/** 떠오르는 창. 폰은 아래에서, 태블릿과 펼친 폴드는 화면 가운데에. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
 @Composable
 fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     TopBack(open) { (onBack ?: onDismiss)?.invoke() }
@@ -62,8 +62,8 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
         }
         AnimatedVisibility(
             open, Modifier.align(spot.align),
-            enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { it } + fadeIn(),
-            exit = slideOutVertically(spring(stiffness = 500f)) { it } + fadeOut(),
+            enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { if (spot.mid) it / 10 else it } + fadeIn(),
+            exit = slideOutVertically(spring(stiffness = 500f)) { if (spot.mid) it / 10 else it } + fadeOut(),
         ) {
             Surface(
                 Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height)

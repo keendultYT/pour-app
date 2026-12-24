@@ -56,7 +56,7 @@ import com.keendult.pour.test.data.Bean
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.St
 import com.keendult.pour.test.data.bestWay
-import com.keendult.pour.test.data.CUP_G
+import com.keendult.pour.test.data.doses
 import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.nearDay
 import com.keendult.pour.test.data.todayBean
@@ -81,7 +81,7 @@ abstract class HomeWidget(private val body: @Composable (List<Bean>, List<Record
 
 /** 저울 바로 열기. 전부터 있던 위젯이라 이름을 바꾸지 않음 (홈 화면에 놓아 둔 것이 사라짐) */
 class PourWidget : HomeWidget({ _, r -> ScaleBody(r.firstOrNull()) })
-class BeanWidget : HomeWidget({ b, _ -> BeanBody(b) })
+class BeanWidget : HomeWidget({ b, r -> BeanBody(b, r) })
 class TodayWidget : HomeWidget({ b, r -> TodayBody(b, r) })
 class PourWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = PourWidget() }
 class BeanWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = BeanWidget() }
@@ -147,19 +147,18 @@ private fun Ring(b: Bean, size: Dp) {
 }
 
 /** 원두 화면과 같은 셈 */
-private fun cups(b: Bean) = (b.left / CUP_G).toInt()
-private fun left(b: Bean) = "${b.left.n()}g" + cups(b).let { if (it > 0) " · ${it}잔" else "" }
+private fun left(b: Bean, n: Int) = "${b.left.n()}g" + n.let { if (it > 0) " · ${it}잔" else "" }
 
 @Composable
-fun BeanBody(beans: List<Bean>) {
-    val b = todayBean(beans)
+fun BeanBody(beans: List<Bean>, recs: List<Record> = emptyList()) {
+    val b = todayBean(beans); val cups = b?.cups(doses(recs)[b.id]) ?: 0
     if (b == null) { Column(card(open(Go.BEANS), 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
         Logo(44); Spacer(GlanceModifier.height(8.dp))
         Text(if (beans.isEmpty()) "원두를 등록하면\n며칠째인지 보여요" else "지금 꺼내 둔\n원두가 없어요", style = style(sub, 12.5f, align = TextAlign.Center), maxLines = 2)
     }; return }
     val s = LocalSize.current; val ring = min(s.width.value - 16, s.height.value - 16 - 29).coerceAtLeast(40f)
     Column(card(open(Go.BEANS, b.id), 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(GlanceModifier.size(ring.dp).semantics { contentDescription = "${b.label}, ${b.days()}, ${left(b)}" }, Alignment.Center) {
+        Box(GlanceModifier.size(ring.dp).semantics { contentDescription = "${b.label}, ${b.days()}, ${left(b, cups)}" }, Alignment.Center) {
             Ring(b, ring.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val (big, unit) = if (b.roast == null) b.left.roundToInt().toString() to "g" else b.age().toString() to "일째"
@@ -168,7 +167,7 @@ fun BeanBody(beans: List<Bean>) {
                     Text(unit, GlanceModifier.padding(start = 1.dp, bottom = (ring * .03f).dp), style(txt, ring * .115f, FontWeight.Medium), maxLines = 1)
                 }
                 if (ring >= 96) Text(
-                    when { b.roast == null -> cups(b).let { if (it > 0) "${it}잔" else "날짜 없음" }; b.status() == St.RESTING -> "${b.rest - b.age()}일 뒤 좋아요"; else -> left(b) },
+                    when { b.roast == null -> if (cups > 0) "${cups}잔" else "날짜 없음"; b.status() == St.RESTING -> "${b.rest - b.age()}일 뒤 좋아요"; else -> left(b, cups) },
                     style = style(sub, (ring * .092f).coerceIn(10f, 14f)), maxLines = 1,
                 )
             }

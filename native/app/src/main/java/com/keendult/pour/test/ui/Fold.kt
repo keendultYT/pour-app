@@ -157,8 +157,8 @@ private val LocalRail = compositionLocalOf { 0.dp }
 @Composable
 fun ColumnScope.Stand(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.weight(1f).fillMaxWidth().padding(start = LocalRail.current), horizontalAlignment = Alignment.CenterHorizontally, content = content)
 
-/** 떠오르는 창이 접힌 줄에 걸치지 않게: 접어 세우면 아래쪽 반, 책처럼 꺾으면 오른쪽 면 */
-class PanelSpot(val align: Alignment, val width: Dp, val height: Dp)
+/** 떠오르는 창의 자리. 폰은 아래, 태블릿과 펼친 폴드는 가운데(2026-12-24 사용자), 접어 세우면 아래쪽 반, 책처럼 꺾으면 오른쪽 면 */
+class PanelSpot(val align: Alignment, val width: Dp, val height: Dp) { val mid get() = align == Alignment.Center }
 @Composable
 fun panelSpot(most: Dp): PanelSpot {
     val h = LocalHinge.current; val s = LocalWindowInfo.current.containerSize; val bars = WindowInsets.safeDrawing
@@ -166,6 +166,6 @@ fun panelSpot(most: Dp): PanelSpot {
     return with(den) {
         val down = if (h != null && !h.book) (s.height - h.bottom - WindowInsets.systemBars.getBottom(den)).toDp() - 28.dp else most
         val side = if (h != null && h.book) (s.width - h.right - bars.getRight(den, dir)).toDp() - 28.dp else 520.dp
-        PanelSpot(if (h?.book == true) Alignment.BottomEnd else Alignment.BottomCenter, min(520.dp, side).coerceAtLeast(220.dp), min(most, down).coerceAtLeast(140.dp))
+        PanelSpot(if (h?.book == true) Alignment.BottomEnd else if (h == null && s.width.toDp() >= 600.dp && s.height.toDp() >= 480.dp) Alignment.Center else Alignment.BottomCenter, min(520.dp, side).coerceAtLeast(220.dp), min(most, down).coerceAtLeast(140.dp))
     }
 }

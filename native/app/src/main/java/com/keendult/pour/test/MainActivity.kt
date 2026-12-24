@@ -276,7 +276,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 두 추출 비교: 연 기록과 고른 기록
     var cmpA by rememberSaveable { mutableStateOf<String?>(null) }; var cmpB by rememberSaveable { mutableStateOf<String?>(null) }; var cmpPick by rememberSaveable { mutableStateOf(false) }
     fun compare(r: Record) { if (records.none { it.id != r.id }) vm.scale.say("비교할 다른 기록이 아직 없어요") else { cmpA = r.id; cmpB = null; cmpPick = true } }
-    fun label(r: Record) { sh.sheet = Sheet.RecordLabel(r.id, rc.book.all.find { it.name == r.name }?.dripperText.orEmpty()) }
+    fun label(r: Record) { sh.recordLabel(r.id, rc.book.all.find { it.name == r.name }?.dripperText.orEmpty()) }
     // 라벨 QR을 넣으려고 공유하러 갔다 오면 라벨 창으로 돌아옴
     var qrFor by remember { mutableStateOf<Pair<Sheet.RecordLabel, Int>?>(null) }
     LaunchedEffect(qrFor, cm.step == null) { val q = qrFor; if (q != null && cm.step == null) { if (cm.onList == q.second) sh.sheet = q.first.copy(qr = true); qrFor = null } }

@@ -69,24 +69,6 @@ fun IconButtonLine(icon: ImageVector, label: String, onClick: () -> Unit, modifi
     onClick, modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, pour.line), contentPadding = PaddingValues(12.dp, 8.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = pour.txt),
 ) { Glyph(icon, null, 20.dp); Text(label, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge) }
 
-@Composable
-fun RecordLabelPanel(vm: ShelfViewModel, l: Sheet.RecordLabel, r: Record?, onShare: (Sheet.RecordLabel, Record) -> Unit) {
-    val ctx = LocalContext.current
-    PanelTitle("라벨"); if (r == null) { Note("기록이 지워졌어요."); return }
-    var pic by remember { mutableStateOf<Bitmap?>(null) }; val spec = vm.specs(l).firstOrNull()
-    LaunchedEffect(spec) { pic = spec?.let { vm.paint(it) } }
-    Box(Modifier.fillMaxWidth().padding(top = 12.dp).background(pour.well, RoundedCornerShape(12.dp)).padding(16.dp), Alignment.Center) {
-        val m = Modifier.fillMaxWidth(if (l.tall) .62f else 1f).widthIn(max = if (l.tall) 230.dp else 360.dp).aspectRatio(if (l.tall) 50f / 80 else 50f / 30)
-        pic?.let { Image(it.asImageBitmap(), "기록 라벨 미리보기", m) } ?: Box(m.background(Color.White))
-    }
-    Label("크기 (mm)"); Chips(listOf(false to "50 × 30", true to "50 × 80"), l.tall, { vm.sheet = l.copy(tall = it) })
-    if (l.tall && r.url != null) { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = l.copy(qr = it) }); Note("찍으면 누구나 이 기록을 볼 수 있어요.") }
-    else if (l.tall && r.sharable) { Label("QR"); LineButton("이 기록을 공유하고 QR 넣기", { onShare(l, r) }, Modifier.fillMaxWidth()); Note("주소를 아는 사람만 볼 수 있고, 커뮤니티 목록에는 안 나와요.") }
-    Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(10.dp)) {
-        LineButton("공유", { vm.shareLabels(ctx, l) }, Modifier.weight(1f)); LineButton("그림 저장", { vm.saveLabels(l) }, Modifier.weight(1.35f)); MainButton("인쇄", { vm.startPrint(l) }, Modifier.weight(1.35f))
-    }
-}
-
 /** 비교할 기록 고르기: 같은 레시피가 먼저 */
 @Composable
 fun ComparePick(a: Record, all: List<Record>, now: String?, onClose: () -> Unit, onPick: (String) -> Unit) {

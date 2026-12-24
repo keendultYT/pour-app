@@ -37,7 +37,6 @@ import com.keendult.pour.test.ui.BeanPickPanel
 import com.keendult.pour.test.ui.BottomPanel
 import com.keendult.pour.test.ui.ChipRow
 import com.keendult.pour.test.ui.Empty
-import com.keendult.pour.test.ui.LabelPanel
 import com.keendult.pour.test.ui.PackDetail
 import com.keendult.pour.test.ui.PackList
 import com.keendult.pour.test.ui.SetupPanel
@@ -116,16 +115,20 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     val s = vm.sheet
-    val kept = androidx.compose.runtime.remember { arrayOfNulls<Any>(2) }   // 닫히는 동안 내용이 먼저 사라지지 않게
-    if (s != null) kept[0] = s
-    val form = s is Sheet.BeanForm || s is Sheet.WaterForm
-    // 인쇄 창에서 뒤로 = '돌아가기'와 같음. 뽑는 중이거나 다 뽑았으면 닫기
+    val kept = androidx.compose.runtime.remember { arrayOfNulls<Any>(3) }   // 닫히는 동안 내용이 먼저 사라지지 않게
+    // 라벨은 전체 화면, 나머지는 창. 인쇄 창은 라벨 화면 위에 뜸
+    val tag = (s as? Sheet.Print)?.label ?: s as? Sheet.Tag; if (tag != null) kept[2] = tag
+    com.keendult.pour.test.ui.FullPanel(tag != null, { vm.sheet = null }) {
+        (kept[2] as? Sheet.Tag)?.let { x -> com.keendult.pour.test.ui.LabelScreen(vm, x, records.find { it.id == (x as? Sheet.RecordLabel)?.id }, { vm.sheet = null }, onShare) }
+    }
+    val pane = s.takeIf { it !is Sheet.Tag }; if (pane != null) kept[0] = pane
+    val form = pane is Sheet.BeanForm || pane is Sheet.WaterForm
+    // 인쇄 창을 닫으면 라벨 화면으로. 뽑는 중이거나 다 뽑았으면 라벨 화면까지 닫기
     val back = { val x = vm.sheet; vm.sheet = if (x is Sheet.Print && vm.desk.at != com.keendult.pour.test.label.Desk.At.RUN && vm.desk.at != com.keendult.pour.test.label.Desk.At.DONE) x.label else null }
-    BottomPanel(s != null, { vm.sheet = null }, outside = !form, onBack = back, help = if (kept[0] is Sheet.Print && vm.desk.at == com.keendult.pour.test.label.Desk.At.PICK) ({ vm.showGuide(Guide.PRINT) }) else null) {
+    BottomPanel(pane != null, back, outside = !form, help = if (kept[0] is Sheet.Print && vm.desk.at == com.keendult.pour.test.label.Desk.At.PICK) ({ vm.showGuide(Guide.PRINT) }) else null) {
         when (val x = kept[0] as? Sheet) {
             is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
-            is Sheet.Label -> vm.labelBean(x.bean)?.let { LabelPanel(vm, x, it) }
-            is Sheet.RecordLabel -> com.keendult.pour.test.ui.RecordLabelPanel(vm, x, records.find { it.id == x.id }, onShare)
+            is Sheet.Tag -> {}
             is Sheet.Print -> com.keendult.pour.test.ui.PrintPanel(vm, x.label)
             is Sheet.BeanForm -> BeanFormPanel(vm, x.draft)
             Sheet.AddWater -> AddWaterPanel(vm)

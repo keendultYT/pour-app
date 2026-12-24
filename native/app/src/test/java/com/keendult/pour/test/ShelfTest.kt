@@ -51,6 +51,7 @@ import com.keendult.pour.test.ui.pour
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -61,6 +62,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
+import com.keendult.pour.test.data.Mm
 
 private const val D = 86_400_000L
 private val LONG = "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간"
@@ -77,6 +79,8 @@ private fun waters(t: Long = today0()) = listOf(
     Water("w2", "아침 물", parts = listOf("sd" to 60.0, "ev" to 40.0), cz = listOf(Mix("tonik", .65, "d"))),
     Water("w3", "브리타 (우리 집)", true, gh = 71.4, kh = 53.5, filter = Filter(t - 40 * D, 28)),
 )
+
+private val IT = setOf("s", "no", "f", "a", "k", "q")
 
 /** 계산과 저장 */
 @RunWith(RobolectricTestRunner::class)
@@ -133,12 +137,41 @@ class ShelfTest {
         val l = LabelPrinter(ApplicationProvider.getApplicationContext()); val b = beans()[1]
         val rec = Backed.records.first { it.samples.size > 2 }
         for ((n, s) in listOf(
-            "label_ice" to LabelSpec(b, b.packs[0], "18.1", false, true), "label_plot" to LabelSpec(sampleBean(), sampleBean().packs[0], "18.0", true, true, com.keendult.pour.test.data.sampleRecord()), "label_plot_long" to LabelSpec(b, b.packs[3], "30", true, true, com.keendult.pour.test.data.sampleRecord(), "맛있게 드세요"), "label_gift" to LabelSpec(b, b.packs[3], "30", true, true, rec, "맛있게 드세요"),
-            "label_plain" to LabelSpec(beans()[2].addPack(18.0, 18.0, "f"), beans()[2].addPack(18.0, 18.0, "f").packs[0], "18", false, false), "label_icetall" to LabelSpec(b, b.packs[1], "18", true, true),
+            "label_ice" to LabelSpec(b, b.packs[0], "18.1", Mm.SMALL, IT), "label_plot" to LabelSpec(sampleBean(), sampleBean().packs[0], "18.0", Mm.LONG, IT, com.keendult.pour.test.data.sampleRecord()), "label_plot_long" to LabelSpec(b, b.packs[3], "30", Mm.LONG, IT, com.keendult.pour.test.data.sampleRecord(), "맛있게 드세요"), "label_gift" to LabelSpec(b, b.packs[3], "30", Mm.LONG, IT, rec, "맛있게 드세요"),
+            "label_plain" to LabelSpec(beans()[2].addPack(18.0, 18.0, "f"), beans()[2].addPack(18.0, 18.0, "f").packs[0], "18", Mm.SMALL, IT - "q"), "label_icetall" to LabelSpec(b, b.packs[1], "18", Mm.LONG, IT + "o" + "v" + "p"),
         )) {
             val bmp = l.draw(s); bmp.captureRoboImage("build/shots/$n.png")
-            if (s.pack.k == "f" && s.qr) assertEquals(packQr(s.bean, s.pack), read(bmp))
+            if (s.pack.k == "f" && "q" in s.items) assertEquals(packQr(s.bean, s.pack), read(bmp))
         }
+    }
+    /** 어떤 크기, 어떤 항목이든: 가장자리를 안 넘고, QR이 읽히고, 이름과 무게는 늘 있음 */
+    @Test fun everySize() {
+        val p = LabelPrinter(ApplicationProvider.getApplicationContext()); val rec = com.keendult.pour.test.data.sampleRecord()
+        val rich = beans()[1].copy(region = "예가체프", variety = "74110, 74112 토착종", process = "무산소 내추럴 72시간"); val plain = Bean("b3", "케냐 AA", left = 40.0, total = 200.0).addPack(18.0, 18.0, "f")
+        val mid = sampleBean(); val all = com.keendult.pour.test.data.labelItems(true).map { it.first }.toSet(); val bad = mutableListOf<String>(); var n = 0
+        val sizes = Mm.ALL + listOf(Mm(20, 12), Mm(20, 100), Mm(25, 25), Mm(50, 20), Mm(50, 19), Mm(35, 45), Mm(50, 100), Mm(30, 15))
+        fun look(tag: String, a: com.keendult.pour.test.data.Art, qr: String?, dpi: Int) {
+            val b = a.pic; val w = b.width; val h = b.height; val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h); val e = (.7 * dpi / 25.4).toInt(); n++
+            val out = px.indices.count { px[it] == -16777216 && (it % w < e || it % w >= w - e || it / w < e || it / w >= h - e) }; if (out > 0) bad += "$tag 가장자리 $out"
+            if (px.count { it == -16777216 } < 200) bad += "$tag 거의 빈 라벨"
+            if (qr != null && "QR" !in a.lost) try { if (read(b) != qr) bad += "$tag QR 값" } catch (x: com.google.zxing.ReaderException) { bad += "$tag QR 안 읽힘" }
+        }
+        for (dpi in listOf(203, 300)) for (m in sizes) for ((bn, b) in listOf("rich" to rich, "mid" to mid, "plain" to plain)) for ((k, it) in listOf("base" to IT, "all" to all, "none" to emptySet())) for (r in listOf(null, rec)) {
+            val x = b.packs[0]; val a = p.art(LabelSpec(b, x, "18.1", m, it, r.takeIf { m.long }), dpi); val tag = "${m.key} $bn $k ${r != null} $dpi"
+            look(tag, a, packQr(b, x).takeIf { _ -> "q" in it && !(m.slim && m.w < 30) }, dpi)
+            if (dpi == 300 && r != null && k != "none" && bn != "plain") a.pic.captureRoboImage("build/shots/sz_${bn}_${k}_${m.key}.png")
+        }
+        val gift = beans()[1]; for (m in sizes) { val a = p.art(LabelSpec(gift, gift.packs[3], "30", m, com.keendult.pour.test.data.firstItems(false, false), rec.takeIf { m.long }, "맛있게 드세요"), 203); look("${m.key} gift", a, null, 203); a.pic.captureRoboImage("build/shots/sz_gift_${m.key}.png") }
+        println("SIZES $n"); assertTrue(bad.joinToString("\n"), bad.isEmpty())
+    }
+    @Test fun cupsAndPrice() {
+        val b = Bean("x", "케냐", total = 200.0, left = 146.0, price = 22000, priceG = 200.0)
+        assertEquals(9, b.cups(null)); assertEquals(8, b.cups(18.0)); assertEquals(0, b.copy(left = 10.0).cups(18.0)); assertEquals(1, b.copy(left = 18.0).cups(18.0))
+        assertEquals(110.0, b.perG!!, 1e-9); assertEquals(54.0, b.drunk, 1e-9); assertEquals(54.0, b.addPack(18.0, 18.0, "f").drunk, 1e-9); assertEquals(72.0, b.addPack(18.0, 18.0, "f").usePack(1, 5L).drunk, 1e-9)
+        assertEquals(110.0, b.copy(total = 250.0).perG!!, 1e-9); assertEquals(b, beanFrom(JSONObject(b.toJson().toString()))); assertEquals(null, beans()[0].perG)
+        fun r(id: String, at: Long, g: Double?) = com.keendult.pour.test.data.Record(id, at, "n", 100.0, 200.0, g, "", emptyList(), JSONObject().put("beanId", "x").toString())
+        assertEquals(mapOf("x" to 18.0), com.keendult.pour.test.data.doses(listOf(r("a", 9, 18.0), r("b", 5, 15.0), r("c", 10, null))))
+        val d = BeanDraft(b).apply { roast = 1L; level = "중"; name = "케냐 2" }; assertEquals(200.0, d.build()!!.priceG, 1e-9); d.price = "30000"; d.total = "250"; assertEquals(120.0, d.build()!!.perG!!, 1e-9); d.price = ""; assertEquals(null, d.build()!!.perG)
     }
     private fun read(b: Bitmap): String {
         val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
@@ -191,12 +224,28 @@ class ShelfScreenTest {
         go(part = 1); snap("packs"); vm().labels("b2", listOf(1, 2, 3)); repeat(8) { Thread.sleep(150); pass(.2) }; snap("label"); vm().labels("b2", listOf(4)); pass(.5); Thread.sleep(500); snap("label_gift")
     }
 
+    /** 라벨 화면: 무엇을 눌러도 미리보기 · 칸 · 버튼이 그 자리. 고른 것은 다음에도 */
+    @Test fun labelStays() {
+        go(part = 1); val pref = vm().getApplication<android.app.Application>().getSharedPreferences("ui", 0); fun wipe() = pref.edit().apply { pref.all.keys.filter { it.startsWith("label") && it != "labelMsg" }.forEach(::remove) }.commit()
+        wipe()
+        vm().labels("b2", listOf(1, 2, 3)); pass(1.5)
+        fun at(s: String) = rule.onAllNodesWithText(s).onLast().fetchSemanticsNode().boundsInRoot
+        fun spots() = listOf("크기", "넣을 것", "공유", "그림 저장", "인쇄", "1/3").map(::at)
+        val was = spots()
+        for (m in Mm.ALL) { tap("$m"); repeat(2) { Thread.sleep(60); pass(.1) }; assertEquals("$m", was, spots()); assertEquals(m, (vm().sheet as Sheet.Label).size); if (m == Mm.LONG || m.h == 12) snap("size_${m.key}") }
+        tap("직접 적기"); snap("size_own"); assertEquals(was, spots()); vm().resize(vm().sheet as Sheet.Label, Mm(40, 25)); tap("넣을 것"); assertEquals(was, spots()); snap("items")
+        tap("로스터리 노트"); tap("가공"); assertEquals(was, spots()); assertFalse("no" in vm().items(vm().sheet as Sheet.Label)); assertTrue("p" in vm().items(vm().sheet as Sheet.Label))
+        vm().sheet = null; pass(1.0); vm().labels("b2", listOf(1)); (vm().sheet as Sheet.Label).let { assertEquals(Mm(40, 25), it.size); assertFalse("no" in vm().items(it)); assertTrue("p" in vm().items(it)) }
+        vm().labels("b2", listOf(4)); assertEquals(Mm.LONG, (vm().sheet as Sheet.Label).size); vm().sheet = null; wipe()   // 선물은 따로
+        vm().shelf.edit("b1") { it.copy(price = 22000, priceG = 200.0) }; vm().showPart(0); pass(1.0); tap("콜롬비아 핑크 버번"); snap("bean_price"); rule.onNodeWithText("110원").assertExists()
+    }
+
     /** 예시 봉지: 라벨까지 되고, 저장되지 않고, 첫 소분을 기록하면 사라짐 */
     @Test fun sample() {
         go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) } }; pass(1.0); rule.onNodeWithText("예시 봉지").assertExists(); snap("sample")
         rule.onNodeWithText("라벨 프린트").performScrollTo().performClick(); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_label")
-        val l = vm().sheet as Sheet.Label; assertEquals(SAMPLE, l.bean); assertEquals(1, vm().specs(l).size); assertEquals(1, vm().specs(l, 12).size)
-        vm().sheet = l.copy(tall = true); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_tall"); rule.onNodeWithText("V60 네 번 붓기").assertExists(); assertEquals(SAMPLE, vm().spec(vm().sheet as Sheet.Label, vm().packs(l)[0])!!.record!!.id)
+        val l = vm().sheet as Sheet.Label; assertEquals(SAMPLE, l.bean); assertEquals(1, vm().specs(l).size); assertEquals(1, vm().specs(l, Mm(40, 12)).size)
+        vm().sheet = l.copy(size = Mm.LONG); repeat(8) { Thread.sleep(150); pass(.2) }; snap("sample_tall"); tap("넣을 것"); snap("sample_items"); rule.onNodeWithText("V60 네 번 붓기").assertExists(); assertEquals(SAMPLE, vm().spec(vm().sheet as Sheet.Label, vm().packs(l)[0])!!.record!!.id)
         assertTrue(ViewModelProvider(rule.activity)[ScaleViewModel::class.java].records.list.value.none { it.id == SAMPLE }); vm().sheet = null; pass(1.0)
         assertTrue(vm().shelf.beans.value.isEmpty())
         val x = sampleBean().packs[0]; assertTrue((findPack(packQr(sampleBean(), x), emptyList(), true) as QrHit.No).why.startsWith("예시 라벨"))

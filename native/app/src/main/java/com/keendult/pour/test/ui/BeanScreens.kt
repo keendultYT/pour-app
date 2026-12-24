@@ -54,7 +54,12 @@ import com.keendult.pour.test.BeanDraft
 import com.keendult.pour.test.Picker
 import com.keendult.pour.test.ShelfViewModel
 import com.keendult.pour.test.data.Bean
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.keendult.pour.test.data.CUP_G
+import com.keendult.pour.test.data.won
 import com.keendult.pour.test.data.LEVELS
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.St
@@ -105,7 +110,8 @@ fun AgeBar(b: Bean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pack: Int = 0) {
+fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pack: Int = 0, /** 지난번에 넣은 g */ dose: Double? = null) {
+    val cups = b.cups(dose)
     val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size; val low = com.keendult.pour.test.tight() || LocalHinge.current?.book == true   // 글씨가 크고 폰이 좁으면 날짜와 양을 이름 아래로
     Surface(
         onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
@@ -120,7 +126,8 @@ fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
                 if (low) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (x != null) Text("${x.no}번부터 · ${md(x.at)}", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                     else Text(b.days(), color = when (st) { St.READY -> pour.green; St.FROZEN -> pour.water; else -> pour.sub }, style = MaterialTheme.typography.bodySmall)
-                    Text("${(x?.g ?: b.left).n()}g", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
+                    if (x == null && cups > 0) Text("약 ${cups}잔", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
+                    Text("${(x?.g ?: b.left).n()}g", color = if (x == null && cups > 0) pour.sub else pour.txt, style = (if (x == null && cups > 0) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall).copy(fontFeatureSettings = TNUM))
                 }
             }
             if (!low) Column(Modifier.width(86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)), Arrangement.spacedBy(4.dp), Alignment.End) {
@@ -131,7 +138,9 @@ fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
                 } else {
                     Text(b.days(), color = when (st) { St.READY -> pour.green; St.FROZEN -> pour.water; else -> pour.sub }, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, maxLines = 2)
                     if (st != St.DONE) AgeBar(b, Modifier.fillMaxWidth())
-                    Text("${b.left.n()}g", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
+                    if (cups > 0) Column(horizontalAlignment = Alignment.End) {
+                        Text("약 ${cups}잔", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)); Text("${b.left.n()}g", color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM))
+                    } else Text("${b.left.n()}g", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
                 }
             }
         }
@@ -165,7 +174,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
         .map { (k, l) -> Triple(k, l, beans.count { inside(it, k) }) }.filter { it.first == null || it.third > 0 }
     val f = vm.filter.takeIf { x -> names.any { it.first == x } }
     val q = vm.query.trim(); val list = beanOrder(vm, beans)
-    val sum = beans.sumOf { max(0.0, it.left) }
+    val sum = beans.sumOf { max(0.0, it.left) }; val doses by vm.doses.collectAsStateWithLifecycle()
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item("find") {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -176,23 +185,23 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
         item("filter") { ChipRow(names.map { it.first to "${it.second} ${it.third}" }, f, { vm.filter = it }) }
         item("sum") {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("남은 원두 ${sum.n()}g · 약 ${(sum / CUP_G).toInt()}잔", Modifier.weight(1f), color = pour.t2, style = MaterialTheme.typography.bodySmall)
+                Text("남은 원두 ${sum.n()}g · 약 ${beans.sumOf { it.cups(doses[it.id]) }}잔", Modifier.weight(1f), color = pour.t2, style = MaterialTheme.typography.bodySmall)
                 TextButton({ vm.sortBy(!vm.byAdded) }) { Text(if (vm.byAdded) "등록 순" else "디개싱 순", color = pour.t2, style = MaterialTheme.typography.labelLarge) }
             }
         }
-        items(list, key = { it.id }) { b -> BeanCard(b, b.id == selected, { onOpen(b.id) }, Modifier.animateItem()) }
+        items(list, key = { it.id }) { b -> BeanCard(b, b.id == selected, { onOpen(b.id) }, Modifier.animateItem(), dose = doses[b.id]) }
         if (list.isEmpty()) item("none") { Text(if (q.isEmpty()) "이 상태의 원두가 없어요" else "찾는 원두가 없어요", Modifier.fillMaxWidth().padding(24.dp), color = pour.sub, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
 // ---------- 상세 ----------
-private enum class Edit { LEFT, REST, PEAK, DELETE }
+private enum class Edit { LEFT, PRICE, REST, PEAK, DELETE }
 
 @Composable
 fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Boolean, onBack: () -> Unit, onRecord: (String) -> Unit) {
     if (b == null) { Empty("지운 원두예요"); return }
     var edit by rememberSaveable(b.id) { mutableStateOf<Edit?>(null) }
-    val st = b.status(); val age = b.age()
+    val st = b.status(); val age = b.age(); val doses by vm.doses.collectAsStateWithLifecycle(); val dose = doses[b.id]; val one = dose ?: CUP_G.toDouble()
     fun save(f: (Bean) -> Bean) = vm.shelf.edit(b.id, f)
     Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -221,10 +230,25 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
                 drawRoundRect(c.well, cornerRadius = CornerRadius(size.height / 2))
                 if (b.total > 0) drawRoundRect(c.t2, size = Size(size.width * (b.left / b.total).coerceIn(0.0, 1.0).toFloat(), size.height), cornerRadius = CornerRadius(size.height / 2))
             }
-            Text("${b.total.n()}g 가운데 · 약 ${(b.left / CUP_G).toInt()}잔", Modifier.padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+            val cups = b.cups(dose); val big = MaterialTheme.typography.titleMedium.toSpanStyle().copy(color = pour.txt)
+            Text(buildAnnotatedString {
+                if (cups > 0) { withStyle(big) { append("약 ${cups}잔") }; append(if (dose != null) " · 지난번처럼 ${one.n()}g씩" else " · 한 잔 ${one.n()}g으로 계산") }
+                else append(if (b.left > 0) "한 잔(${one.n()}g)보다 적게 남았어요" else "${b.total.n()}g을 다 마셨어요")
+            }, Modifier.padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Stepper("${b.left.n()}g", "남은 양", { save { it.copy(left = max(0.0, r1(it.left - 1))) } }, { save { it.copy(left = r1(it.left + 1)).let { x -> if (x.left > x.total) x.copy(total = x.left) else x } } }, Modifier.weight(1.6f)) { edit = Edit.LEFT }
                 LineButton(if (b.left > 0) "다 마심" else "다시 채우기", { save { it.copy(left = if (it.left > 0) 0.0 else it.total) } }, Modifier.weight(1f))
+            }
+        }
+        val per = b.perG
+        Section("가격", b.price?.let { "${won(it.toDouble())} · ${(if (b.priceG > 0) b.priceG else b.total).n()}g" }.orEmpty()) {
+            if (per == null) {
+                Text("산 가격을 적으면 한 잔에 얼마인지 알려 줘요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+                LineButton("가격 적기", { edit = Edit.PRICE }, Modifier.fillMaxWidth().padding(top = 10.dp))
+            } else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp), Arrangement.spacedBy(8.dp)) {
+                listOf("한 잔 (${one.n()}g)" to per * one, "1g" to per, "지금까지 마신 원두" to per * b.drunk).forEach { (k, v) -> Column(Modifier.weight(1f)) {
+                    Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false); Text(won(v), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+                } }
             }
         }
         val ice = b.live("f").size; val gift = b.live("g").size
@@ -260,6 +284,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
     val close = { edit = null }
     when (edit) {
         Edit.LEFT -> NumberDialog("남은 양", b.left.n(), "g", onClose = close, onDone = { v -> if (v != null) save { it.copy(left = r1(v), total = max(it.total, r1(v))) } })
+        Edit.PRICE -> NumberDialog("산 가격", b.price?.toString().orEmpty(), "원", "${b.total.n()}g을 산 가격이에요. 고치는 건 아래 '수정'에서 해요.", onClose = close, onDone = { v -> v?.toInt()?.takeIf { it > 0 }?.let { n -> save { it.copy(price = n, priceG = it.total) } } })
         Edit.REST -> NumberDialog("디개싱 일수", b.rest.toString(), "일", "비우면 ${b.levelName} 기본 ${restOf(b.level)}일이에요.", onClose = close, onDone = { v ->
             val n = v?.toInt(); if (n == null || n == restOf(b.level)) save { it.copy(restSet = null) } else if (n in 1 until b.peak) save { it.copy(restSet = n) } else vm.say("마시기 좋은 기간보다 작은 숫자로 적어 주세요")
         })
@@ -296,6 +321,9 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
     Label("로스팅 정도"); Chips(LEVELS, d.level, { d.level = it })
     Label("양"); Chips(listOf("100" to "100g", "200" to "200g", "250" to "250g", "500" to "500g"), d.total, { d.total = it })
     Field("", d.total, { d.total = it }, Modifier.padding(top = 8.dp), "직접 적기", "g", true)
+    Field("가격 (안 적어도 돼요)", d.price, { d.price = it.filter(Char::isDigit) }, Modifier.padding(top = 16.dp), "예: 22000", "원", true)
+    val pay = d.won; val gr = d.grams
+    Text(if (pay != null && gr != null) "${won(pay.toDouble())} · 한 잔(${CUP_G}g)에 ${won(pay / gr * CUP_G)} · 1g에 ${won(pay / gr)}" else "적으면 한 잔에 얼마인지 알려 줘요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     Label("보관"); Chips(listOf(false to "상온", true to "냉동"), d.frozen, { d.frozen = it })
     if (d.frozen) Text("냉동하면 날짜 세기를 멈춰요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     if (!more) LineButton("이름 · 로스터리 · 노트 적기", { more = true }, Modifier.fillMaxWidth().padding(top = 16.dp))
@@ -325,11 +353,11 @@ fun BeanPickPanel(vm: ShelfViewModel, p: Picker, beans: List<Bean>, onScan: () -
     var q by rememberSaveable { mutableStateOf("") }
     fun pick(id: String?, no: Int = 0) { vm.picker = null; p.onPick(id, no) }
     val live = beans.filter { it.left > 0 }.byReady(); val iced = if (p.packs) beans.filter { it.live("f").isNotEmpty() } else emptyList()
-    PanelTitle(p.title)
+    PanelTitle(p.title); val doses by vm.doses.collectAsStateWithLifecycle()
     if (iced.isNotEmpty()) LineButton("소분 QR 촬영", onScan, Modifier.fillMaxWidth().padding(top = 12.dp))
     if (live.size + iced.size > 4) Field("", q, { q = it }, Modifier.padding(top = 12.dp), "이름, 로스터리 찾기")
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
-        live.filter { it.hit(q.trim()) }.forEach { b -> BeanCard(b, p.current == b.id, { pick(b.id) }) }
+        live.filter { it.hit(q.trim()) }.forEach { b -> BeanCard(b, p.current == b.id, { pick(b.id) }, dose = doses[b.id]) }
         iced.filter { it.hit(q.trim()) }.forEach { b -> val x = b.live("f").first(); BeanCard(b, p.current == "${b.id}#${x.no}", { pick(b.id, x.no) }, pack = x.no) }
         if (live.isEmpty() && iced.isEmpty()) Text("등록한 원두가 없어요. 원두/물 탭에서 먼저 등록해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     }

@@ -45,6 +45,8 @@ import androidx.core.content.ContextCompat
 import com.keendult.pour.test.BLE_PERMS
 import com.keendult.pour.test.Sheet
 import com.keendult.pour.test.ShelfViewModel
+import com.keendult.pour.test.NARROW
+import com.keendult.pour.test.data.Mm
 import com.keendult.pour.test.label.Desk
 import com.keendult.pour.test.label.Model
 
@@ -82,13 +84,13 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Tag) {
             }
             val m = p.model ?: return
             if (d.narrow) {
-                Preview(vm, l, d.slim)
-                Note("${m.label}에 맞춰 작은 라벨로 바꿨어요.")
-                Label("끼운 라벨 (mm)"); Chips(listOf(12 to "40 × 12", 15 to "50 × 15"), d.slim, d::label)
-                if (l is Sheet.Label && vm.packs(l).first().k == "f") { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = Sheet.Print(l.copy(qr = it)) }) }
-            } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text(if (l.tall) "50 × 80mm" else "50 × 30mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
+                val now = vm.printSize(l); Preview(vm, l, now)
+                if (now != l.size) Note("${m.label}에 맞춰 작은 라벨로 바꿨어요.")
+                if (now in NARROW) { Label("끼운 라벨 (mm)"); Chips(NARROW.map { it to "$it" }, now, { if (l.size.h <= 15) vm.resize(l, it) else d.label(it.h) }) } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text("${now}mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
+                if (l is Sheet.Label && vm.packs(l).first().k == "f") { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), "q" in vm.items(l), { if (it != "q" in vm.items(l)) vm.item(l, "q") }) }
+            } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text("${l.size}mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
             Setting("진하기", "흐리면 올리고, 번지면 내려요") { Stepper("${d.dark}", "진하기", { d.darker(-1) }, { d.darker(1) }, Modifier.width(140.dp)) }
-            if (!d.narrow) Preview(vm, l, 0)
+            if (!d.narrow) Preview(vm, l, l.size)
             if (m != Model.B21_C2B) Note("${m.label}에서는 아직 시험 중이에요. 한 장만 먼저 뽑아 보세요.")
             Two("돌아가기", back, "${n}장 인쇄") { vm.printLabels(l) }
         }
@@ -144,12 +146,11 @@ private fun Notice(title: String, body: String) = Column(Modifier.fillMaxWidth()
 }
 
 @Composable
-private fun Preview(vm: ShelfViewModel, l: Sheet.Tag, slim: Int) {
-    val x = vm.specs(l, slim).firstOrNull() ?: return; var pic by remember { mutableStateOf<Bitmap?>(null) }
+private fun Preview(vm: ShelfViewModel, l: Sheet.Tag, size: Mm) {
+    val x = vm.specs(l, size).firstOrNull() ?: return; var pic by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(x) { pic = vm.paint(x) }
-    val ratio = when { slim == 12 -> 40f / 12; slim > 0 -> 50f / 15; l.tall -> 50f / 80; else -> 50f / 30 }
     Box(Modifier.fillMaxWidth().padding(top = 12.dp).background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), Alignment.Center) {
-        val m = Modifier.fillMaxWidth().widthIn(max = if (slim > 0) 320.dp else if (l.tall) 130.dp else 220.dp).aspectRatio(ratio)
+        val m = Modifier.fillMaxWidth().widthIn(max = if (size.slim) 320.dp else (size.w * 208f / size.h).coerceIn(90f, 220f).dp).aspectRatio(size.w.toFloat() / size.h)
         pic?.let { Image(it.asImageBitmap(), "뽑을 라벨 미리보기", m) } ?: Box(m.background(Color.White))
     }
 }

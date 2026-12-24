@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.data.Mm
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -56,11 +57,12 @@ class RecordLabelTest {
         val a = rec("a") { full(); put("shared", JSONObject().put("week", "2026-W52").put("id", "mxwk6c0m1ro7").put("key", "k").put("beta", true)) }
         val l = rec("l") { full(long, "28클릭 + 1/3"); put("grinder", "코만단테 C40 MK4 레드클릭스 니트로 블레이드") }; val none = rec("n", "저울 추출") {}
         for ((n, s) in listOf(
-            "s" to RecordSpec(a, bean, "V60", false, true), "s_long" to RecordSpec(l, lb, "하리오 V60 02", false, true), "s_none" to RecordSpec(none, null, "", false, true),
-            "t" to RecordSpec(a, bean, "V60", true, true), "t_long" to RecordSpec(l, lb, "하리오 V60 02", true, true), "t_none" to RecordSpec(none, null, "", true, true),
-            "n15" to RecordSpec(a, bean, "", false, false, 15), "n15_long" to RecordSpec(l, lb, "", false, false, 15), "n12" to RecordSpec(l, lb, "", false, false, 12), "n12_none" to RecordSpec(none, null, "", false, false, 12),
+            "s" to RecordSpec(a, bean, "V60", Mm.SMALL, true), "s_long" to RecordSpec(l, lb, "하리오 V60 02", Mm.SMALL, true), "s_none" to RecordSpec(none, null, "", Mm.SMALL, true),
+            "t" to RecordSpec(a, bean, "V60", Mm.LONG, true), "t_long" to RecordSpec(l, lb, "하리오 V60 02", Mm.LONG, true), "t_none" to RecordSpec(none, null, "", Mm.LONG, true),
+            "n15" to RecordSpec(a, bean, "", Mm(50, 15), false), "n15_long" to RecordSpec(l, lb, "", Mm(50, 15), false), "n12" to RecordSpec(l, lb, "", Mm(40, 12), false), "n12_none" to RecordSpec(none, null, "", Mm(40, 12), false),
         )) {
-            for (dpi in listOf(300, 203)) { val b = p.draw(s, dpi); if (dpi == 300) b.captureRoboImage("build/shots/rl_$n.png"); if (s.tall && s.record.url != null) assertEquals(s.record.url, qr(b)) }
+            if (n == "t" || n == "t_long") for (m in Mm.ALL + Mm(35, 45) + Mm(50, 100)) for (dpi in listOf(300, 203)) { val a = p.art(s.copy(size = m), dpi); if (dpi == 300) a.pic.captureRoboImage("build/shots/rz_${n}_${m.key}.png"); if (m.h >= 40 && s.record.url != null && "QR" !in a.lost) assertEquals("$m $dpi", s.record.url, qr(a.pic)) }
+            for (dpi in listOf(300, 203)) { val b = p.draw(s, dpi); if (dpi == 300) b.captureRoboImage("build/shots/rl_$n.png"); if (s.size == Mm.LONG && s.record.url != null) assertEquals(s.record.url, qr(b)) }
         }
     }
 }
@@ -96,11 +98,11 @@ class RecordToolsTest {
     private val some get() = listOf(rec("o", "랜스 더블블룸", 9, 170.0) { full("케냐 AA", "14") }, rec("b", days = 3, sec = 187.0) { full(set = "15.4"); remove("tempC"); put("score", 81) }, rec("a") { full() })
 
     @Test fun labelWithQr() {
-        begin(all = some); see("라벨", "비교", "커뮤니티 기록 등록"); snap("detail"); tap("라벨"); gone("공유하고 QR"); snap("label"); tap("50 × 80"); see("이 기록을 공유하고 QR 넣기", "커뮤니티 목록에는 안 나와요"); snap("label_tall")
+        begin(all = some); see("라벨", "비교", "커뮤니티 기록 등록"); snap("detail"); tap("라벨"); gone("공유하고 QR"); snap("label"); tap("50 × 80"); tap("넣을 것"); see("이 기록을 공유하고 QR 넣기", "커뮤니티 목록에는 안 나와요"); snap("label_tall")
         // 도중에 그만두면 라벨로 돌아오고 QR은 그대로 없음
         tap("이 기록을 공유하고 QR 넣기"); assertNull(sh.sheet); see("어떤 이름으로 보일까요?"); back(); pass(.5); assertTrue(sh.sheet is Sheet.RecordLabel); see("이 기록을 공유하고 QR 넣기")
         tap("이 기록을 공유하고 QR 넣기"); tap("약속하고 계속"); assertFalse(cm.listed); snap("share"); tap("주소 만들기"); until("sent") { app.records.list.value.first { it.id == "a" }.url != null && cm.step == null }; pass(1.0)
-        assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); assertNull(cm.sheet); see("찍으면 누구나", "넣기", "빼기"); assertTrue((sh.sheet as Sheet.RecordLabel).let { it.tall && it.qr }); snap("label_qr")
+        assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); assertNull(cm.sheet); see("찍으면 누구나", "넣기", "빼기"); assertTrue((sh.sheet as Sheet.RecordLabel).let { it.size == Mm.LONG && it.qr }); snap("label_qr")
         // 좁은 프린터
         tap("인쇄"); until("near") { sh.desk.near.isNotEmpty() }; tap("D110-A77"); until("link") { sh.desk.printer != null }; assertTrue(sh.desk.narrow); snap("print"); tap("1장 인쇄"); until("done") { sh.desk.at == com.keendult.pour.test.label.Desk.At.DONE }; assertEquals(1, sh.desk.done)
     }

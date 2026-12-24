@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.data.Mm
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -127,7 +128,7 @@ class NiimbotTest {
         val lp = LabelPrinter(ApplicationProvider.getApplicationContext())
         for (name in listOf("에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간", "케냐 AA")) for (h in listOf(15, 12)) for (qr in listOf(true, false)) {
             val b = Bean("b1734567890123", name, left = 100.0, total = 200.0).addPack(18.1, 18.0, "f"); val x = b.packs[0]
-            val bmp = lp.draw(LabelSpec(b, x, "18.1", false, qr, slim = h), 203); assertEquals(if (h == 15) 400 to 120 else 320 to 96, bmp.width to bmp.height)
+            val bmp = lp.draw(LabelSpec(b, x, "18.1", if (h == 15) Mm(50, 15) else Mm(40, 12), setOf("f", "k") + if (qr) setOf("q") else emptySet()), 203); assertEquals(if (h == 15) 400 to 120 else 320 to 96, bmp.width to bmp.height)
             bmp.captureRoboImage("build/shots/slim_${name.length}_${h}_$qr.png")
             val r = bmp.raster().turned().fit(96); if (qr) { val w = 5; val px = IntArray((r.w + 2 * w) * r.h) { i -> if (r[i % (r.w + 2 * w) - w, i / (r.w + 2 * w)]) 0xFF000000.toInt() else -1 }
                 assertEquals(packQr(b, x), QRCodeReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(r.w + 2 * w, r.h, px))), mapOf(com.google.zxing.DecodeHintType.TRY_HARDER to true)).text) }

@@ -40,7 +40,15 @@ data class Bean(
     val total: Double = 0.0, val left: Double = 0.0, val frozenAt: Long? = null, val frozenDays: Double = 0.0,
     val photo: String? = null, val created: Long = 0, val restSet: Int? = null, val peakSet: Int? = null,
     val packs: List<Pack> = emptyList(), val more: String = "",
+    /** 산 가격(원)과 그때의 양(g). 양을 나중에 고쳐도 1g 값이 그대로이게 따로 둠 */
+    val price: Int? = null, val priceG: Double = 0.0,
 ) {
+    /** 1g에 몇 원 */
+    val perG get() = price?.let { it / (if (priceG > 0) priceG else total) }?.takeIf { it.isFinite() && it > 0 }
+    /** 지금까지 마신 g: 얼려 두거나 담아 둔 봉지는 아직 안 마신 것 */
+    val drunk get() = max(0.0, r1(total - left - live().sumOf { it.cut }))
+    /** 앞으로 몇 잔. [dose] = 지난번에 넣은 g */
+    fun cups(dose: Double?) = floor((left + .05) / (dose ?: CUP_G.toDouble())).toInt()
     val label get() = name.ifEmpty { roast?.let { "${md(it)} 봉투" } ?: "이름 없는 원두" }
     val sub get() = listOf(roaster, notes).filter { it.isNotEmpty() }.joinToString(" · ")
     val rest get() = restSet ?: restOf(level)
@@ -102,7 +110,7 @@ data class Bean(
 fun List<Bean>.byReady() = sortedWith(compareBy<Bean> { rank(it) }.thenBy { if (rank(it) == 1) it.rest - it.age() else -it.age() })
 private fun rank(b: Bean) = when (b.status()) { St.READY -> 0; St.RESTING -> 1; St.OLD -> 2; else -> 3 }
 
-private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs")
+private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs", "price", "priceG")
 private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)
 private fun JSONObject.lng(k: String) = if (isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }?.toLong()
 private fun JSONObject.dbl(k: String) = if (isNull(k)) 0.0 else optDouble(k).let { if (it.isNaN()) 0.0 else it }
@@ -119,6 +127,7 @@ fun beanFrom(o: JSONObject): Bean {
             p.optJSONObject(i)?.let { x -> Pack(x.optInt("no"), x.dbl("g"), x.dbl("t"), x.optString("k", "f"), x.lng("at") ?: 0, x.optInt("age"), x.dbl("cut"), x.lng("used")?.takeIf { it > 0 }) }
         },
         if (more.length() == 0) "" else more.toString(),
+        o.lng("price")?.toInt()?.takeIf { it > 0 }, o.dbl("priceG"),
     )
 }
 
@@ -128,13 +137,17 @@ fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObjec
     level?.let { put("level", it) }; roast?.let { put("roast", it) }
     put("total", total); put("left", left); put("frozenAt", frozenAt ?: JSONObject.NULL); put("frozenDays", frozenDays)
     put("photo", photo ?: JSONObject.NULL); if (created > 0) put("created", created)
-    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }
+    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }; price?.let { put("price", it); put("priceG", priceG) }
     if (packs.isNotEmpty()) put("packs", JSONArray().apply {
         packs.forEach { x ->
             put(JSONObject().put("no", x.no).put("g", x.g).put("t", x.t).put("k", x.k).put("at", x.at).put("age", x.age).put("cut", x.cut).apply { x.used?.let { put("used", it) } })
         }
     })
 }
+
+/** 원두마다 지난번에 넣은 g */
+fun doses(records: List<Record>): Map<String, Double> = records.filter { r -> r.beanId != null && (r.dose ?: 0.0) in 5.0..60.0 }.sortedBy { it.date }.associate { it.beanId!! to it.dose!! }
+fun won(v: Double) = "%,d원".format(Locale.US, Math.round(v))
 
 // ---------- 봉지 QR ----------
 /** 소분을 아직 안 해 본 사람이 라벨과 프린터를 시험해 볼 봉지. 저장하지 않으므로 백업·남은 양에 섞이지 않음 */
