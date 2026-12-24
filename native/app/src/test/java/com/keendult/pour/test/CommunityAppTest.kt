@@ -110,7 +110,7 @@ class CommunityAppTest {
         tap("순위 보기"); see("나 · $nick", "내 최고 88점", "지금 3위"); snap("rank_me"); tap("내 기록"); see("내 이름", "한 주에 10개까지"); snap("mine")
         tap("나 · $nick"); see("커뮤니티에서 내리기"); snap("one_me"); tap("커뮤니티에서 내리기"); see("그대로 남아요"); snap("down"); tap("내리기"); until("down") { cm.step == null }; pass(1.0); see("아직 올린 기록이 없어요"); until("mark") { app.records.list.value.first { it.id == r.id }.shared == null }
         // 두 번째는 이름을 다시 묻지 않고, 주소로만
-        cm.register(app.records.list.value.first { it.id == r.id }); pass(1.0); see("어디에 보일까요?"); tap("주소로만 공유하기"); tap("주소 만들기"); until("link") { cm.sheet == CmSheet.LINK }; pass(1.0); assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); see("beta.keendult.com/r/"); assertTrue(net.entries.none { it.getString("id").startsWith("n") })
+        runBlocking { app.records.edit(r.id) { it.with { put("counsel", JSONObject().put("head", "내 AI의 답").put("changes", JSONArray())) } } }; pass(.5); cm.register(app.records.list.value.first { it.id == r.id }); pass(1.0); see("어디에 보일까요?"); tap("주소로만 공유하기"); tap("주소 만들기"); until("link") { cm.sheet == CmSheet.LINK }; pass(1.0); net.calls.last { it.first == "/submit" }.second!!.toString().let { t -> assertFalse("AI 조언은 안 올라감", "counsel" in t || "내 AI의 답" in t) }; assertTrue("counsel" in app.records.list.value.first { it.id == r.id }.more); assertTrue(net.calls.last { it.first == "/submit" }.second!!.getBoolean("unlisted")); see("beta.keendult.com/r/"); assertTrue(net.entries.none { it.getString("id").startsWith("n") })
     }
 
     @Test fun notSharable() { begin(); assertTrue(brewed().sharable); assertFalse(brewed(id = "me2").tried(true).sharable) }

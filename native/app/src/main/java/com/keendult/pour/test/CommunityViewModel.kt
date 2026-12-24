@@ -172,7 +172,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val n = name(); val t = tag(); val pub = listed
             val i = JSONObject().apply { if (withBean) info.bean.forEach { (k, v) -> put(k, v) }; if (withBrew) info.brew.forEach { (k, v) -> put(k, v) } }
-            val rec = r.toJson().apply { listOf("cs", "zlog", "shared", "beanUse", "photo").forEach(::remove) }
+            val rec = r.toJson().apply { listOf("cs", "zlog", "shared", "beanUse", "photo", "counsel").forEach(::remove) }
             tried { pour.net.call("/submit", JSONObject().put("nick", n).put("tag", t).put("flavors", JSONArray(r.flavors)).put("memo", r.memo.orEmpty()).put("info", i).put("keep", !pub).put("unlisted", !pub).put("record", rec), BETA) }?.let { o ->
                 val id = o.optString("id"); val wk = o.optString("week"); val gone = o.optJSONObject("replaced")?.optString("id")
                 backup.edit { b ->
