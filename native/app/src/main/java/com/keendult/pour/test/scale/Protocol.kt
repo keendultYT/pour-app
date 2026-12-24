@@ -4,8 +4,11 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
 
-/** 저울 규격 (pour-guide index.html의 PARSE·scaleTare와 같은 규칙. 고치면 양쪽을 같이) */
-enum class Kind { TIMEMORE, BOOKOO, DIFLUID, ACAIA, FELICITA, DECENT, JIMMY, MANTA }
+/**
+ * 저울 규격 (pour-guide index.html의 PARSE·scaleTare와 같은 규칙. 고치면 양쪽을 같이)
+ * UMBRA부터는 esp-arduino-ble-scales(MIT, Copyright (c) 2023 kstam)의 규격을 보고 씀. 전문: native/THIRD_PARTY.md
+ */
+enum class Kind { TIMEMORE, BOOKOO, DIFLUID, ACAIA, FELICITA, DECENT, JIMMY, MANTA, UMBRA, DUO, ECLAIR, WEIGHMYBRU, MYSCALE }
 
 fun uuid16(v: Int): UUID = UUID.fromString("%08x-0000-1000-8000-00805f9b34fb".format(v))
 
@@ -23,12 +26,26 @@ object Gatt {
     val JIMMY: UUID = UUID.fromString("06c31822-8682-4744-9211-febc93e3bece")
     val JIMMY_N: UUID = UUID.fromString("06c31824-8682-4744-9211-febc93e3bece")
     val JIMMY_W: UUID = UUID.fromString("06c31823-8682-4744-9211-febc93e3bece")
+    val UMBRA: UUID = UUID.fromString("0000fe40-cc7a-482a-984a-7f2ed5b3e58f")
+    val UMBRA_W: UUID = UUID.fromString("0000fe41-8e22-4541-9d4c-21edae82ed19")
+    val UMBRA_N: UUID = UUID.fromString("0000fe42-8e22-4541-9d4c-21edae82ed19")
+    val DUO: UUID = uuid16(0x181d)
+    val DUO_N: UUID = uuid16(0x2a9d)
+    val DUO_W: UUID = UUID.fromString("553f4e49-bf21-4468-9c6c-0e4fb5b17697")
+    val ECLAIR: UUID = UUID.fromString("b905eaea-2e63-0e04-7582-7913f10d8f81")
+    val ECLAIR_N: UUID = UUID.fromString("ad736c5f-bbc9-1f96-d304-cb5d5f41e160")
+    val ECLAIR_W: UUID = UUID.fromString("4f9a45ba-8e1b-4e07-e157-0814d393b968")
+    val BRU: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9e")
+    val BRU_N: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9e")
+    val BRU_W: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
+    val MYSCALE: UUID = uuid16(0xffb0)
+    /** 이 번호가 보이면 저울 후보. 181D(체중계)·6E40…·FFB0·FE40은 다른 기기도 흔히 써서 넣지 않고 이름으로만 찾음 */
     val SERVICES = setOf(FFF0, BOOKOO, DIFLUID, DIFLUID_TI, FELICITA, ACAIA, ACAIA_OLD, JIMMY)
 }
 
 val NAME_PREFIX = listOf(
     "timemore", "bookoo", "microbalance", "mb ", "difluid", "acaia", "lunar", "pearl", "pyxis", "proch",
-    "cinco", "umbra", "felicita", "decent", "precisa", "cfs-9002", "aku", "varia", "hiroia", "jimmy",
+    "cinco", "umbra", "felicita", "decent", "espressiscale", "precisa", "cfs-9002", "lsj-001", "eclair-", "weighmybru", "blackcoffee", "my_scale", "aku", "varia", "hiroia", "jimmy",
     "bm-esp", "bm_esp", "bm esp", // 타임모어. 저절로 붙는 것 확인 (2026-12-23 사용자)
 )
 
@@ -49,7 +66,10 @@ fun isManta(name: String?) = name.orEmpty().lowercase().let { "weighmaster" in i
 
 /** 지원 저울 보기: 실제로 써 본 것 · 규격대로 넣었지만 아직 못 써 본 것 */
 val TRIED = listOf("타임모어 닷", "타임모어 베이직 3 링크", "타임모어 BM-ESP", "부쿠", "DiFluid Microbalance", "히로이아 지미", "펠리시타 아크")
-val UNTRIED = listOf("만타브루 웨이마스터", "아카이아 (루나 · 펄 · 픽시스)", "디센트", "유레카 프리시사", "바리아 AKU")
+val UNTRIED = listOf(
+    "타임모어 블랙미러 듀오", "만타브루 웨이마스터", "아카이아 (루나 · 펄 · 픽시스 · 움브라)",
+    "디센트", "에스프레시스케일", "유레카 프리시사", "바리아 AKU", "Eclair", "WeighMyBru", "MyScale",
+)
 
 /** 화면에 보일 이름. 타임모어는 회사 이름 대신 제품명, 모르는 제품은 저울이 보낸 이름에서 회사 이름만 뺌 (2026-12-23 사용자) */
 fun scaleShown(name: String): String {
@@ -71,8 +91,13 @@ fun scaleLabel(name: String?, kind: Kind): String {
         Kind.DECENT -> "Decent"
         Kind.JIMMY -> "Jimmy"
         Kind.MANTA -> "MantaBrew"
+        Kind.UMBRA -> "Umbra"
+        Kind.DUO -> "Black Mirror Duo"
+        Kind.ECLAIR -> "Eclair"
+        Kind.WEIGHMYBRU -> "WeighMyBru"
+        Kind.MYSCALE -> "MyScale"
         Kind.TIMEMORE -> when {
-            "precisa" in n || "cfs" in n -> "Eureka"
+            "precisa" in n || "cfs" in n || "lsj-001" in n -> "Eureka"
             "aku" in n || "varia" in n -> "Varia"
             else -> scaleShown(name.orEmpty()).ifEmpty { "Timemore" }
         }
@@ -85,6 +110,7 @@ data class Reading(val weight: Double? = null, val battery: Int? = null)
 object Protocol {
     private fun ByteArray.u(i: Int) = this[i].toInt() and 0xff
     private fun ByteArray.i32be(i: Int) = (u(i) shl 24) or (u(i + 1) shl 16) or (u(i + 2) shl 8) or u(i + 3)
+    private fun ByteArray.i32le(i: Int) = (u(i + 3) shl 24) or (u(i + 2) shl 16) or (u(i + 1) shl 8) or u(i)
     private fun ByteArray.i16be(i: Int) = ((u(i) shl 8) or u(i + 1)).toShort().toInt()
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
@@ -98,6 +124,11 @@ object Protocol {
             Kind.DECENT -> if (d.size >= 4 && d.u(0) == 0x03 && (d.u(1) == 0xCE || d.u(1) == 0xCA)) Reading(d.i16be(2) / 10.0) else Reading()
             Kind.JIMMY -> jimmy(d)
             Kind.MANTA -> manta(d)
+            Kind.UMBRA -> acaia(d, umbra = true)
+            Kind.DUO -> duo(d)
+            Kind.ECLAIR -> eclair(d)
+            Kind.WEIGHMYBRU -> if (d.size == 4) Reading(Float.fromBits(d.i32le(0)).toDouble().takeIf { it.isFinite() }) else bookoo(d).copy(battery = null)   // 옛 펌웨어는 소수 그대로 4바이트
+            Kind.MYSCALE -> myScale(d)
         }
         return if (r.weight != null && abs(r.weight) >= 10000) r.copy(weight = null) else r
     }
@@ -124,7 +155,7 @@ object Protocol {
         }
         if (d.size >= 10 && d.u(0) == 0xAA && d.u(1) == 0x09 && d.u(2) == 0x41) {
             val w = ((d.u(8) shl 8) or d.u(7)) / 10.0
-            return Reading(if (d.u(6) == 1) -w else w)
+            return Reading(if (d.u(6) != 0) -w else w)
         }
         if (d.size >= 6 && d.u(0) == 0xFA && d.u(1) == 0x01) {
             val w = (((d.u(3) and 0x0F) shl 16) or (d.u(4) shl 8) or d.u(5)) / 100.0
@@ -157,14 +188,15 @@ object Protocol {
         return out
     }
 
-    private fun acaia(d: ByteArray): Reading {
+    /** 움브라는 무게의 바이트 차례가 반대 */
+    private fun acaia(d: ByteArray, umbra: Boolean = false): Reading {
         var out = Reading()
         for (i in 0..d.size - 5) {
             if (d.u(i) != 0xEF || d.u(i + 1) != 0xDD) continue
             val type = d.u(i + 2)
             if (type == 12 && i + 11 <= d.size && d.u(i + 4) == 5) {
                 val p = i + 5
-                val raw = (d.u(p + 3) shl 24) or (d.u(p + 2) shl 16) or (d.u(p + 1) shl 8) or d.u(p)
+                val raw = if (umbra) d.i32be(p) else d.i32le(p)
                 val w = raw / 10.0.pow(d.u(p + 4))
                 out = out.copy(weight = if (d.u(p + 5) and 2 != 0) -w else w)
             } else if (type == 8) (d.u(i + 4) and 0x7F).let { if (it <= 100) out = out.copy(battery = it) }
@@ -192,6 +224,23 @@ object Protocol {
         if (d.size < 7 || d.u(0) != 0x01 || d.u(1) != 0x02) return Reading()
         val w = ((d.u(4) shl 16) or (d.u(5) shl 8) or d.u(6)) / 10.0
         return Reading(if (d.u(3) and 0x10 != 0) -w else w)
+    }
+
+    /** 10 [드리퍼 쪽 32비트] [아래쪽 32비트, 0.1g]. 부은 물은 아래쪽 */
+    private fun duo(d: ByteArray) = if (d.size >= 9 && d.u(0) == 0x10) Reading(d.i32le(5) / 10.0) else Reading()
+
+    /** 57 [무게 32비트, 0.001g] [시간 32비트] [맨 앞을 뺀 XOR] */
+    private fun eclair(d: ByteArray): Reading {
+        if (d.size < 10 || d.u(0) != 0x57) return Reading()
+        var x = 0
+        for (i in 1 until d.size - 1) x = x xor d.u(i)
+        return if (x == d.u(d.size - 1)) Reading(d.i32le(1) / 1000.0) else Reading()
+    }
+
+    private fun myScale(d: ByteArray): Reading {
+        if (d.size < 15) return Reading()
+        val w = (((d.u(3) and 15) shl 24) or (d.u(4) shl 16) or (d.u(5) shl 8) or d.u(6)) / 1000.0
+        return Reading(if (d.u(2) shr 4 == 8 || d.u(2) shr 4 == 12) -w else w)
     }
 
     // ---------- 보내는 명령 ----------
@@ -223,12 +272,33 @@ object Protocol {
         Kind.TIMEMORE -> if (label == "Eureka" || label == "Varia") emptyList() else listOf(timemore(3, 0x0D))
         Kind.BOOKOO -> listOf(bytes(0x03, 0x0A, 0x01, 0x00, 0x00, 0x08))
         Kind.DIFLUID -> listOf(difluidCmd(3, 2, 1))
-        Kind.ACAIA -> listOf(acaiaCmd(4, 0))
+        Kind.ACAIA, Kind.UMBRA -> listOf(acaiaCmd(4, 0))
         Kind.FELICITA -> listOf(bytes(0x54))
         Kind.JIMMY -> bytes(0x07, 0x00).let { listOf(it, it) }
         Kind.MANTA -> listOf(bytes(0x02), bytes(0x05, 0x00))   // 영점 · 짧은 소리
-        Kind.DECENT -> emptyList()
+        Kind.DUO -> listOf(bytes(0x00))
+        Kind.ECLAIR -> listOf(bytes(0x54, 1, 1))
+        Kind.WEIGHMYBRU -> listOf(bytes(0x03, 0x0A, 0x01, 0x01, 0x00, 0x09))
+        Kind.DECENT, Kind.MYSCALE -> emptyList()   // MyScale은 영점을 못 받는다는 자료가 있어 앱에서 뺌
     }
+
+    /** 연결한 뒤 처음 한 번 보내는 것. 듀오는 무게를 받는 통로에 씀 */
+    fun hello(kind: Kind): List<ByteArray> = when (kind) {
+        Kind.UMBRA -> listOf(acaiaCmd(11, *IntArray(15) { 0x2d }), acaiaNotify)
+        Kind.DUO -> listOf(bytes(2, 0))
+        Kind.WEIGHMYBRU -> listOf(BRU_ASK)
+        else -> emptyList()
+    }
+
+    /** 2초마다 보내야 계속 무게를 주는 것. 듀오는 무게를 받는 통로에 씀 */
+    fun beat(kind: Kind): List<ByteArray> = when (kind) {
+        Kind.UMBRA -> listOf(acaiaBeat, acaiaNotify, acaiaCmd(6, 0))
+        Kind.DUO -> listOf(bytes(0))
+        Kind.ECLAIR -> listOf(bytes(0x43, 0, 0))
+        Kind.WEIGHMYBRU -> listOf(bytes(2, 2), BRU_ASK, bytes(0))
+        else -> emptyList()
+    }
+    private val BRU_ASK get() = bytes(7, 0, 0, 0, 0, 0, 7)
 
     val acaiaIdent: ByteArray = acaiaCmd(11, *"012345678901234".map { it.code }.toIntArray())
     val acaiaNotify: ByteArray = acaiaCmd(12, 9, 0, 1, 1, 2, 2, 5, 3, 4)

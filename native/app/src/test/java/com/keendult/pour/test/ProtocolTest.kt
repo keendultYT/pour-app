@@ -1,5 +1,8 @@
 package com.keendult.pour.test
 
+import com.keendult.pour.test.scale.Gatt
+import com.keendult.pour.test.scale.scaleLabel
+import com.keendult.pour.test.scale.surelyScale
 import com.keendult.pour.test.scale.Kind
 import com.keendult.pour.test.scale.Protocol
 import com.keendult.pour.test.scale.looksLikeScale
@@ -11,6 +14,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [36], application = QuietApp::class)
 class ProtocolTest {
     private fun hex(s: String) = s.trim().split(" ").map { it.toInt(16).toByte() }.toByteArray()
     private fun w(k: Kind, s: String) = Protocol.parse(k, hex(s)).weight
@@ -66,6 +71,34 @@ class ProtocolTest {
         assertArrayEquals(hex("03 0a 01 00 00 08"), Protocol.tare(Kind.BOOKOO, "Bookoo")[0])
         assertTrue(Protocol.tare(Kind.TIMEMORE, "Varia").isEmpty())
         assertEquals(2, Protocol.tare(Kind.JIMMY, "Jimmy").size)
+    }
+
+    /** 제타 앱의 시험 신호 216개: 원본 코드(esp-arduino-ble-scales)와 무게가 같아야 함 */
+    @Test fun sameAsZeta() {
+        val all = org.json.JSONArray(javaClass.getResource("/scale-vectors.json")!!.readText()); var n = 0
+        for (i in 0 until all.length()) {
+            val v = all.getJSONObject(i); val name = v.getString("name"); val fs = v.getJSONArray("frames")
+            val k = when { "UMBRA" in name -> Kind.UMBRA; name == "Timemore Scale" -> Kind.DUO; "ECLAIR" in name -> Kind.ECLAIR; "Bru" in name -> Kind.WEIGHMYBRU; "black" in name -> Kind.MYSCALE; "BOOKOO" in name -> Kind.BOOKOO
+                "LUNAR" in name || "PYXIS" in name -> Kind.ACAIA; "FELICITA" in name -> Kind.FELICITA; "Micro" in name -> Kind.DIFLUID; "Decent" in name || "Espressi" in name -> Kind.DECENT; else -> Kind.TIMEMORE }
+            for (j in 0 until fs.length()) {
+                val f = fs.getJSONObject(j); if (k == Kind.ECLAIR && f.getString("c").startsWith("4f9a")) continue   // 배터리 통로는 안 씀
+                val b = f.getString("hex").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                if (name == "CFS-9002") { b[0] = 0xAA.toByte(); b[1] = 9; b[2] = 0x41 }   // 시험 신호는 머리말이 무작위. 실제 저울의 머리말로
+                val ex = f.getJSONArray("expect"); val want = (0 until ex.length()).map { ex.getJSONObject(it) }.lastOrNull { it.has("g") }?.getDouble("g")
+                val got = Protocol.parse(k, b).weight
+                if (want == null || kotlin.math.abs(want) >= 10000) assertNull("$name $j", got) else { assertEquals("$name $j", want, got ?: Double.NaN, 0.0011); n++ }
+            }
+        }
+        assertTrue("$n", n > 150)
+    }
+
+    @Test fun newScales() {
+        assertEquals(12.5, w(Kind.WEIGHMYBRU, "00 00 48 41")!!, 1e-6)
+        assertArrayEquals(hex("ef dd 0b 2d 2d 2d 2d 2d 2d 2d 2d 2d 2d 2d 2d 2d 2d 2d 68 3b"), Protocol.hello(Kind.UMBRA)[0])
+        assertTrue(Protocol.tare(Kind.MYSCALE, "MyScale").isEmpty()); assertArrayEquals(hex("03 0a 01 01 00 09"), Protocol.tare(Kind.WEIGHMYBRU, "")[0])
+        assertEquals("Eureka", scaleLabel("LSJ-001", Kind.TIMEMORE))
+        for (u in listOf(Gatt.DUO, Gatt.BRU, Gatt.MYSCALE, Gatt.UMBRA)) assertFalse("다른 기기도 쓰는 번호", looksLikeScale(null, listOf(u)))
+        for (n in listOf("Timemore Scale", "UMBRA-1", "ECLAIR-1", "WeighMyBru", "blackcoffee", "my_scale", "EspressiScale", "LSJ-001")) assertTrue(n, surelyScale(n, emptyList()))
     }
 
     @Test fun onlyScalesInList() {

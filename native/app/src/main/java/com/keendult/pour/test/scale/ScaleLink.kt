@@ -283,7 +283,14 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         val g = gatt ?: return "연결이 끊겼어요"
         fun ch(s: UUID, c: UUID) = g.getService(s)?.getCharacteristic(c)
         fun has(s: UUID) = g.getService(s) != null
+        val low = name.lowercase()
         val (k, notify, write) = when {
+            // 통로 번호를 다른 기기도 쓰는 것은 이름까지 맞아야 함
+            has(Gatt.DUO) && "timemore scale" in low -> Triple(Kind.DUO, ch(Gatt.DUO, Gatt.DUO_N), ch(Gatt.DUO, Gatt.DUO_W))
+            has(Gatt.BRU) && "weighmybru" in low -> Triple(Kind.WEIGHMYBRU, ch(Gatt.BRU, Gatt.BRU_N), ch(Gatt.BRU, Gatt.BRU_W))
+            has(Gatt.MYSCALE) && ("blackcoffee" in low || "my_scale" in low) -> Triple(Kind.MYSCALE, ch(Gatt.MYSCALE, uuid16(0xffb2)), ch(Gatt.MYSCALE, uuid16(0xffb1)))
+            has(Gatt.ECLAIR) -> Triple(Kind.ECLAIR, ch(Gatt.ECLAIR, Gatt.ECLAIR_N), ch(Gatt.ECLAIR, Gatt.ECLAIR_W))
+            has(Gatt.UMBRA) && ch(Gatt.UMBRA, Gatt.UMBRA_N) != null && "umbra" in low -> Triple(Kind.UMBRA, ch(Gatt.UMBRA, Gatt.UMBRA_N), ch(Gatt.UMBRA, Gatt.UMBRA_W))
             has(Gatt.BOOKOO) -> Triple(Kind.BOOKOO, ch(Gatt.BOOKOO, uuid16(0xff11)), ch(Gatt.BOOKOO, uuid16(0xff12)))
             has(Gatt.DIFLUID) || has(Gatt.DIFLUID_TI) -> {
                 val s = if (has(Gatt.DIFLUID)) Gatt.DIFLUID else Gatt.DIFLUID_TI
@@ -313,7 +320,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             Kind.DIFLUID -> { delay(300); send(Protocol.difluidCmd(3, 5)); delay(100); send(Protocol.difluidCmd(1, 0, 1)) } // 저울이 스스로 계속 보내게 (공식 규격)
             Kind.ACAIA -> { delay(300); send(Protocol.acaiaIdent); delay(300); send(Protocol.acaiaNotify) }
             Kind.DECENT -> { delay(300); send(Protocol.decentStart) }
-            else -> {}
+            else -> Protocol.hello(k).forEach { delay(300); send(it, notify.takeIf { k == Kind.DUO }) }
         }
         return null
     }
@@ -336,7 +343,11 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
                     delay((100 - (SystemClock.elapsedRealtime() - t)).coerceIn(10, 100))
                 }
                 Kind.ACAIA -> { delay(3000); send(Protocol.acaiaBeat) }
-                else -> return
+                else -> {
+                    val k = kind ?: return; val l = Protocol.beat(k); if (l.isEmpty()) return
+                    delay(2000); val at = if (k == Kind.DUO) gatt?.getService(Gatt.DUO)?.getCharacteristic(Gatt.DUO_N) else null
+                    if (k == kind) l.forEach { send(it, at) }
+                }
             }
         }
     }
@@ -353,12 +364,12 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     }
 
     /** 블루투스는 한 번에 하나씩만 쓸 수 있음. 저울이 답을 안 해도 1.5초 뒤엔 다음으로 */
-    private suspend fun send(b: ByteArray): Boolean = io.withLock {
+    private suspend fun send(b: ByteArray, to: BluetoothGattCharacteristic? = null): Boolean = io.withLock {
         val g = gatt ?: return@withLock false
-        val c = cmd ?: return@withLock false
+        val c = to ?: cmd ?: return@withLock false
         val canResp = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0
         val canNo = c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
-        val t = if (kind == Kind.BOOKOO && canResp || !canNo) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        val t = if (kind in ANSWERS && canResp || !canNo) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         await(1500) {
             if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, b, t) == BluetoothStatusCodes.SUCCESS
@@ -535,6 +546,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         private val CCCD: UUID = uuid16(0x2902)
         /** 처음 보는 저울에 붙기 전에 기억한 저울을 기다리는 시간 */
         private const val NEAR_MS = 2500L
+        /** 받았다는 답이 오는 쓰기로 보냄 */
+        private val ANSWERS = setOf(Kind.BOOKOO, Kind.DUO, Kind.ECLAIR)
         private val STREAMING = setOf(Kind.BOOKOO, Kind.DIFLUID, Kind.TIMEMORE)
 
         /** 체험용 무게: 4초 뒤부터 다섯 번 나눠 250g을 붓고, 다 빠지면 드리퍼를 듦. 그다음 처음부터 */
