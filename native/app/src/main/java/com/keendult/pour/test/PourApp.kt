@@ -12,6 +12,8 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
 
     /** 앱 사용 로그. 폰에만 두고 의견을 보낼 때만 같이 감 */
     val trail by lazy { com.keendult.pour.test.data.Trail(filesDir) }
+    /** 앱을 열 때 로고가 잠깐 나오는지 (화면 시험에서만 끔) */
+    open val opens get() = true
     override fun onCreate() { super.onCreate(); com.keendult.pour.test.data.Trail.watch(trail); Sounds.load(this, greets) }
 
     /** 글꼴은 앱 전체의 설정에서도 굵기를 읽으므로 여기서도 폰의 글씨 굵게를 뺌 */

@@ -332,7 +332,7 @@ class LabelPrinter(ctx: Context) {
         val u = if (o.qr) r.url else null; val m = if (u != null) 26f else 44f; var q = 64.2f; val fl = r.flavors.joinToString(" · "); val memo = r.memo?.replace(Regex("\\s+"), " ").orEmpty()
         if (fl.isNotEmpty()) { tx("내 맛", l, q, 2.4f); tx(fl, l, q + 3.8f, 2.8f, 700, mx = m, lo = 2.2f); q += 7.8f }
         if (memo.isNotEmpty()) { tx("메모", l, q, 2.4f); name(memo, l, q + 3.2f, m, 2.5f, 2.4f, 2.1f, 700) }
-        if (fl.isEmpty() && memo.isEmpty()) tx("POUR", l, 76f, 2.6f, 700)
+        if (fl.isEmpty() && memo.isEmpty()) tx("더블블룸", l, 76f, 2.6f, 700)
         if (u != null) { qr(u, 31.5f, 61f, 15f); tx("이 기록 보기", 39f, 78.6f, 2.2f, 700, Paint.Align.CENTER) }
     }
 
@@ -388,9 +388,9 @@ class LabelPrinter(ctx: Context) {
         line(l, 65.4f, if (u != null) 28f else r, 65.4f, .4f)
         val mx = if (u != null) 25f else 44f
         if (ice) { if ("k" in has) tx("${x.no}번 봉지", l, 71f, 3.4f, 700, mx = mx) } else tx(o.message, l, 71f, 3f, 700, mx = mx, lo = 2f)
-        tx("POUR", l, 76f, 2.6f, 700)
+        tx("더블블룸", l, 76f, 2.6f, 700)
         if (u != null) {
-            if (ice) { qr(u, 31.5f, 63f, 13f); tx("Pour에서 찍기", 38f, 78.6f, 2.2f, 700, Paint.Align.CENTER) }
+            if (ice) { qr(u, 31.5f, 63f, 13f); tx("앱에서 찍기", 38f, 78.6f, 2.2f, 700, Paint.Align.CENTER) }
             else { qr(u, 30f, 62.2f, 14.6f); tx("레시피 보기", 37.3f, 78.6f, 2.2f, 700, Paint.Align.CENTER) }
         }
     }

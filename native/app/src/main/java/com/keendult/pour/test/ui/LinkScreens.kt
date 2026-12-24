@@ -137,7 +137,7 @@ private fun ColumnScope.Home(vm: LinkViewModel, s: LinkState) {
     val now = remember(s) { System.currentTimeMillis() }
     Pages(Modifier.weight(1f), {
         if (s.offers.isNotEmpty()) OfferBox(s.offers.size, { vm.page = LinkPage.Box })
-        Plate { SwitchLine("같은 와이파이의 AI 허용", "Pour가 화면에 보이는 동안만 열려요", s.on) { vm.link.turn(it) } }
+        Plate { SwitchLine("같은 와이파이의 AI 허용", "더블블룸이 화면에 보이는 동안만 열려요", s.on) { vm.link.turn(it) } }
         Plate {
             Column(Modifier.padding(vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
                 if (!s.on) {

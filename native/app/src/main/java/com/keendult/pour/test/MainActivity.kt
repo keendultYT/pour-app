@@ -156,7 +156,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 위젯에서 연 것. 화면을 돌리거나 최근 앱에서 다시 열었을 때는 되풀이하지 않음
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) go.value = Go.of(intent)
-        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, ai, adv, opened, go) } }
+        // 앱을 새로 열었을 때만 로고가 잠깐 나옴. 위젯과 알림에서 바로 가거나 내리는 중에는 안 나옴
+        val fresh = (application as PourApp).opens && savedInstanceState == null && go.value == null && !intent.getBooleanExtra(com.keendult.pour.test.data.WinnerAlert.WON, false) && !vm.ui.running && !br.active
+        setContent { Own { App(vm, bk, sh, rc, br, cv, gv, cm, pr, fb, ai, adv, opened, go); var intro by remember { mutableStateOf(fresh) }; if (intro) com.keendult.pour.test.ui.Opening { intro = false } } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); if (intent.getBooleanExtra(com.keendult.pour.test.data.WinnerAlert.WON, false)) cm.refresh(true) else Go.of(intent)?.let { go.value = it } ?: opened++ }

@@ -321,7 +321,7 @@ fun CommunityPanels(vm: CommunityViewModel, records: List<Record>, acts: CmActs)
             val u = pageOf(e.id, e.beta)
             PanelBody { Text(u.removePrefix("https://"), color = pour.txt, style = MaterialTheme.typography.titleMedium); Words("앱이 없어도 누구나 열어 볼 수 있어요. 커뮤니티에서 내리면 주소도 닫혀요.", Modifier.padding(top = 6.dp)) }
             PanelFoot {
-                LineButton("복사", { ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Pour", u)); vm.closeSheet(); acts.say("주소를 복사했어요") }, Modifier.weight(1f))
+                LineButton("복사", { ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(APP, u)); vm.closeSheet(); acts.say("주소를 복사했어요") }, Modifier.weight(1f))
                 MainButton("보내기", { vm.closeSheet(); send(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u), "공유하기") }, Modifier.weight(1f))
             }
         }
@@ -378,7 +378,7 @@ internal fun bragPicture(ctx: Context, w: Won, c: PourColors): Bitmap {
     val s = w.entry.samples; val tm = s.lastOrNull()?.t ?: 0.0; val wm = s.maxOfOrNull { it.w } ?: 0.0
     if (tm > 0 && wm > 0) { val p = Path(); s.forEachIndexed { i, q -> val x = (120 + q.t / tm * (n - 240)).toFloat(); val y = (850 - q.w / wm * 320).toFloat(); if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
         cv.drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 9f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = c.water.toArgb() }) }
-    text("${w.entry.who} · ${mmss(w.entry.t)} · ${Math.round(w.entry.w)}g", 940f, 40f, c.t2, 500); text("POUR", 1015f, 38f, c.sub, 600)
+    text("${w.entry.who} · ${mmss(w.entry.t)} · ${Math.round(w.entry.w)}g", 940f, 40f, c.t2, 500); text(APP, 1015f, 38f, c.sub, 600)
     return b
 }
 

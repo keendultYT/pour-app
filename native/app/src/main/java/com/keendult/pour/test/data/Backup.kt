@@ -59,7 +59,7 @@ class Backup(private val file: File, private val records: Records, private val s
 
     suspend fun read(text: String): Incoming = shelf.load().let { withContext(Dispatchers.Default) {
         val o = try { JSONObject(text.removePrefix("\uFEFF")) } catch (_: Exception) { throw BadBackup("백업 파일을 읽지 못했어요") }
-        if (o.optString("app") != "pour-guide") throw BadBackup("Pour 백업 파일이 아니에요")
+        if (o.optString("app") != "pour-guide") throw BadBackup("이 앱의 백업 파일이 아니에요")
         val h = o.optJSONArray("history") ?: JSONArray()
         var bad = 0
         val list = (0 until h.length()).mapNotNull { i -> try { recordFrom(h.getJSONObject(i)) } catch (_: Exception) { bad++; null } }

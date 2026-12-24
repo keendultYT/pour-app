@@ -78,7 +78,7 @@ fun HelloScreen(act: HelloActs) = Box(Modifier.fillMaxSize().background(pour.bg)
         val h = maxHeight
         Column(Modifier.fillMaxSize().scrolls().heightIn(min = h).padding(horizontal = 20.dp).padding(top = if (h > 700.dp) 72.dp else 24.dp, bottom = 12.dp)) {
             // 폰 화면에 보이는 앱 아이콘 그대로
-            Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFFFF8A1F)), Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(96.dp)) }
+            Box(Modifier.size(64.dp).clip(CircleShape).background(Color(0xFF14171C)), Alignment.Center) { Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(96.dp)) }
             Text("안녕하세요,\n어떻게 내리세요?", Modifier.padding(top = 20.dp), color = pour.txt, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text("나중에 설정에서 바꿀 수 있어요.", Modifier.padding(top = 8.dp, bottom = 24.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
             Way(Ico.scale, "블루투스 저울로", "무게와 시간을 보면서 내리고 기록이 저절로 남아요", act.scale)

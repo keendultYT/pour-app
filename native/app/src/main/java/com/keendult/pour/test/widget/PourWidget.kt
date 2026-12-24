@@ -105,7 +105,7 @@ private fun open(at: String, id: String = ""): Action =
 private fun card(tap: Action, pad: Dp, tall: Dp = pad) = GlanceModifier.fillMaxSize().background(ImageProvider(R.drawable.w_card)).clickable(tap).padding(horizontal = pad, vertical = tall)
 
 @Composable
-private fun Logo(size: Int) = Image(ImageProvider(R.drawable.w_logo), "Pour", GlanceModifier.size(size.dp))
+private fun Logo(size: Int) = Image(ImageProvider(R.drawable.w_logo), "더블블룸", GlanceModifier.size(size.dp))
 
 // ---------- 저울 바로 열기 ----------
 @Composable

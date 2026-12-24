@@ -69,20 +69,23 @@ import kotlin.math.sin
 // 레벨업 · 지난주 1위 · 완주: 화면을 덮는 장면 셋 (시안: pour-guide mock/motion)
 
 /** 그림의 자리. [k] = 시안 1칸이 몇 픽셀인지 · [tx] = 글의 가운데 */
-private class Frame(val wide: Boolean, val k: Float, val cx: Float, val cy: Float, val tx: Float, val ty: Float, /** 넓을 때 단추의 자리 */ val foot: Float = 0f)
+private class Frame(val wide: Boolean, val k: Float, val cx: Float, val cy: Float, val tx: Float, val ty: Float, /** 넓을 때 단추의 자리 */ val foot: Float = 0f, /** 축하 글자의 위쪽 */ val hy: Float = 0f)
 
 /** 세로로 길면 그림 아래에 글, 넓으면 그림 옆에 글. 접힌 폴드면 접힌 줄 양쪽에 그림과 글. [ring] = 그림 반높이 · [text] = 글의 높이 (시안 칸) */
 @Composable
-private fun BoxWithConstraintsScope.frame(ring: Float, text: Float, gap: Float, half: Float): Frame {
+private fun BoxWithConstraintsScope.frame(ring: Float, words: Float, gap: Float, half: Float, /** 축하 글자 자리: 세로면 그림 위, 넓으면 글 위 */ head: Float = 0f): Frame {
     val den = LocalDensity.current; val w = with(den) { maxWidth.toPx() }; val h = with(den) { maxHeight.toPx() }; val dp = den.density
-    val bend = LocalHinge.current; val btn = (if (den.fontScale > 1.2f) 72 else 52) * dp
+    val bend = LocalHinge.current; val btn = (if (den.fontScale > 1.2f) 72 else 52) * dp; val top = if (head > 0) CHEER + 22 else 0f; val text = words + top
     if (bend != null && !bend.book) {   // 접어 세움: 위 면에 그림, 아래 면에 글
-        val k = min(min(w / (half * 2 + 28), (h / 2 - 20 * dp) / (ring * 2)), min((h / 2 - btn - 50 * dp) / text, 1.4f * dp)); return Frame(false, k, w / 2, h / 4, w / 2, h / 2 + 22 * dp + 16 * k)
+        val k = min(min(w / (half * 2 + 28), (h / 2 - 20 * dp) / (ring * 2)), min((h / 2 - btn - 50 * dp) / text, 1.4f * dp)); return Frame(false, k, w / 2, h / 4, w / 2, h / 2 + 22 * dp + (top + 16) * k, hy = h / 2 + 20 * dp)
     }
-    if (bend != null || w > h * 1.15f) { val x = if (bend != null) .25f else .28f; val k = min(min(w / 880, (h - btn - 44 * dp) / text), min((h - 24 * dp) / (ring * 2 + 20), 1.4f * dp)); val y = (h - text * k - btn - 24 * dp) / 2; return Frame(true, k, w * x, h / 2, w * (1 - x), y + 16 * k, y + text * k + 24 * dp) }
-    val all = ring * 2 + gap + text; val room = h - btn - 44 * dp; val k = min(min(w / (half * 2 + 28), room / (all + 16)), 1.4f * dp); val y = (room - all * k) / 2
-    return Frame(false, k, w / 2, y + ring * k, w / 2, y + (ring * 2 + gap + 16) * k)
+    if (bend != null || w > h * 1.15f) { val x = if (bend != null) .25f else .28f; val k = min(min(w / 880, (h - btn - 44 * dp) / text), min((h - 24 * dp) / (ring * 2 + 20), 1.4f * dp)); val y = (h - text * k - btn - 24 * dp) / 2; return Frame(true, k, w * x, h / 2, w * (1 - x), y + (top + 16) * k, y + text * k + 24 * dp, y) }
+    val all = head + ring * 2 + gap + words; val room = h - btn - 44 * dp; val k = min(min(w / (half * 2 + 28), room / (all + 16)), 1.4f * dp); val y = (room - all * k) / 2
+    return Frame(false, k, w / 2, y + (head + ring) * k, w / 2, y + (head + ring * 2 + gap + 16) * k, hy = y)
 }
+/** 축하 글자의 높이 (시안 칸) */
+private const val CHEER = 78f
+private fun DrawScope.cheer(s: String, f: Frame, c: PourColors, t: Float) { val z = CHEER * f.k / BLOOM_H; bloom(s, f.tx - bloomWidth(s) * z / 2, f.hy, z, c.txt, c.btn, c.bg, t) }
 
 /** 한 줄. [fit]보다 길면 줄임 */
 private fun DrawScope.say(tm: TextMeasurer, s: String, x: Float, y: Float, px: Float, col: Color, w: FontWeight = FontWeight.SemiBold, side: Float = .5f, alpha: Float = 1f, fit: Float = size.width * .92f) {
@@ -121,7 +124,7 @@ fun LevelUp(n: Int, score: Int, close: String, onClose: () -> Unit) {
     val next = if (n < Skill.NAMES.lastIndex) "다음은 ${Skill.NAMES[n + 1]}" else "마지막 단계"
     Canvas(Modifier.fillMaxSize()) { drawRect(c.bg, alpha = part01(s.t, 0f, .35f)) }
     Board(s, "한 단계 올랐어요. ${Skill.NAMES[n]}, 실력 ${score}점, $next", onClose) {
-        val f = frame(188f, 206f, 0f, 190f)
+        val f = frame(188f, 206f, 0f, 190f, 62f)
         Canvas(Modifier.fillMaxSize().onGloballyPositioned { o = it.positionInWindow() }) {
             val t = s.t + .55f; val k = f.k; val rr = 142 * k; val m = Offset(f.cx, f.cy); val g = clamp((t - 1.75f) / 1.6f); val bu = clamp((t - 1.65f) / .9f)
             rings(m, rr, bu, k, listOf(0f, .2f), 46f, c.acc)
@@ -130,6 +133,7 @@ fun LevelUp(n: Int, score: Int, close: String, onClose: () -> Unit) {
             val b = bar?.translate(-o.x, -o.y)
             for (i in 0 until 72) { val u = part01(t, .9f + i * .004f, 1.35f + i * .004f); val from = if (b == null) Offset(m.x + (i - 36) * 4 * k, size.height * .7f) else Offset(b.left + b.width * i / 71, b.center.y); drawCircle(c.acc, mix(3.6f, if (i % 6 == 0) 3f else 2f, u) * k, mix(from, onRing(i.toFloat(), 72, rr, m), u), clamp((t - .55f) * 6)) }
             translate(m.x, m.y) { scale(k, Offset.Zero) { if (g > 0) plant(n, g, pc, c.sub) else plant(n - 1, 1f, pc, c.sub, part01(t, 1.3f, 1.6f)) } }
+            cheer("LEVEL UP", f, c, t - 1.65f)
             val a = part01(t, 2.5f, 2.9f, ::easeOut); val r = part01(t, 2.9f, 3.3f, ::easeOut); val y = f.ty + (1 - a) * 16 * k; val fit = if (f.wide) size.width * .5f else size.width * .9f
             say(tm, "한 단계 올랐어요", f.tx, y, 16 * k, c.acc, alpha = a, fit = fit); say(tm, Skill.NAMES[n], f.tx, y + 44 * k, 40 * k, c.txt, FontWeight.Bold, alpha = a); say(tm, "실력 ${score}점 · $next", f.tx, y + 74 * k, 15 * k, c.sub, FontWeight.Medium, alpha = a, fit = fit)
             if (r > 0) {
@@ -184,7 +188,7 @@ fun WinnerScene(w: Won, onBrag: () -> Unit, onAgain: () -> Unit, onClose: () -> 
     val said = if (w.of > 1) "${w.of}명 가운데 가장 높은 점수였어요" else "지난주에 이 레시피를 내린 유일한 사람이에요"
     Box(Modifier.fillMaxSize().background(c.bg))
     Board(s, "지난주 챌린지 1위, ${w.recipe}, ${w.entry.who}, ${w.entry.score}점. $said", onClose) {
-        val f = frame(176f, 270f, 0f, 190f)
+        val f = frame(176f, 270f, 0f, 190f, 66f)
         Canvas(Modifier.fillMaxSize()) {
             val t = s.t + base; val dp = 1.dp.toPx(); val k = f.k; val rr = 142 * k; val m = Offset(f.cx, f.cy)
             // 순위: 아래에서 위로, 마지막에 나
@@ -219,6 +223,7 @@ fun WinnerScene(w: Won, onBrag: () -> Unit, onAgain: () -> Unit, onClose: () -> 
                     say(tm, "0:00", gx, gy + gh + 19 * k, 12 * k, c.sub, FontWeight.Medium, 0f, b); say(tm, "${com.keendult.pour.test.data.clock(end)} · ${top.roundToInt()}g", gx + gw, gy + gh + 19 * k, 12 * k, c.sub, FontWeight.Medium, 1f, b)
                 }
             }
+            cheer("NO.1", f, c, t - 4.5f)
             confetti(m, clamp((t - 4.5f) / 1.8f), min(size.width, 700 * dp), listOf(c.btn, c.green, c.water, c.amber), k)
         }
         Foot(f, s, at(5f), at(5.4f)) { LineButton("자랑하기", onBrag, Modifier.weight(1f)); MainButton("이번 주도 도전", onAgain, Modifier.weight(1f)) }
@@ -304,7 +309,7 @@ private fun DrawScope.card(tm: TextMeasurer, k: Float, pc: PlantColors, who: Str
     clipPath(edge) {
         for (q in listOf(60, 104, 148, 192, 236, 280)) drawCircle(Color.White, q * k, Offset(cx, 96 * k), .05f, Stroke(1.5f * k))
         translate(cx, 88 * k) { scale(.88f * k, Offset.Zero) { coffeeBean(pc, -24f, 0f, -14f, .95f, 1f, .4f); coffeeBean(pc, 24f, 4f, 16f, .95f, 1f, .4f) } }
-        say(tm, "POUR 완주", cx, 170 * k, 30 * k, CREAM, FontWeight.Bold, fit = w * .9f); say(tm, "열두 가지를 모두 해봤어요", cx, 197 * k, 14.5f * k, CREAM2, FontWeight.Medium, fit = w * .9f)
+        say(tm, "$APP 완주", cx, 170 * k, 30 * k, CREAM, FontWeight.Bold, fit = w * .9f); say(tm, "열두 가지를 모두 해봤어요", cx, 197 * k, 14.5f * k, CREAM2, FontWeight.Medium, fit = w * .9f)
         Feat.entries.forEachIndexed { i, f -> val u = part01(t, 3.3f + i * .05f, 3.6f + i * .05f, ::easeOut); val cw = (w - 24 * k) / 4; val q = Offset(12 * k + cw * (i % 4 + .5f), (240 + i / 4 * 58) * k); icon(f, q, 1.05f * mix(1.6f, 1f, u) * k, Color(0xFFFFA552), u); say(tm, f.title, q.x, q.y + 27 * k, 11.5f * k, CREAM, alpha = u, fit = cw * .96f) }
         drawLine(Color.White, Offset(24 * k, h - 62 * k), Offset(w - 24 * k, h - 62 * k), 1.2f * k, alpha = .16f); say(tm, who, 24 * k, h - 27 * k, 15 * k, CREAM, side = 0f, fit = 190 * k); say(tm, day, w - 24 * k, h - 27 * k, 14 * k, CREAM2, FontWeight.Medium, 1f, fit = 100 * k)
         val s = clamp((t - 4.1f) / .9f); if (s > 0 && s < 1) translate(-80 * k + s * (w + 280 * k), 0f) { drawPath(Path().apply { moveTo(0f, 0f); lineTo(70 * k, 0f); lineTo(-50 * k, h); lineTo(-120 * k, h); close() }, Color.White, .16f) }
@@ -321,12 +326,12 @@ private fun cardPicture(tm: TextMeasurer, pc: PlantColors, who: String, day: Str
 fun FinishScene(vm: TriedViewModel, /** 이름#숫자. 없으면 빈 글자 */ who: String, onSend: (Bitmap) -> Unit) {
     if (!vm.card) return
     val c = pour; val pc = plantColors(c); val tm = rememberTextMeasurer(); val den = LocalDensity.current; val feats = Feat.entries
-    val day = remember(vm.done) { java.text.SimpleDateFormat("yyyy. M. d.", java.util.Locale.KOREAN).format(java.util.Date(vm.done.values.maxOrNull() ?: System.currentTimeMillis())) }; val name = who.ifEmpty { "POUR" }; val last = remember { vm.done.entries.sortedBy { it.key }.sortedBy { it.value }.lastOrNull()?.key ?: Feat.CUPPING }
+    val day = remember(vm.done) { java.text.SimpleDateFormat("yyyy. M. d.", java.util.Locale.KOREAN).format(java.util.Date(vm.done.values.maxOrNull() ?: System.currentTimeMillis())) }; val name = who.ifEmpty { APP }; val last = remember { vm.done.entries.sortedBy { it.key }.sortedBy { it.value }.lastOrNull()?.key ?: Feat.CUPPING }
     val s = rememberScene("finish", 5.8f, true, .6f to Cue.FIRST, 1.1f to Cue.LAP, 2.95f to Cue.ALL)
     Box(Modifier.fillMaxSize().background(c.bg))
     val dm = vm.hunt
-    Board(s, "POUR 완주. 열두 가지를 모두 해봤어요. $name, $day" + if (dm) ". 첫 완주자를 찾고 있어요. 이 카드를 인스타 DM으로 보내 주세요. @keen_dult" else "", vm::closeCard) {
-        val f = frame(235f, if (dm) 124f else 60f, 30f, 176f)
+    Board(s, "$APP 완주. 열두 가지를 모두 해봤어요. $name, $day" + if (dm) ". 첫 완주자를 찾고 있어요. 이 카드를 인스타 DM으로 보내 주세요. @keen_dult" else "", vm::closeCard) {
+        val f = frame(235f, if (dm) 124f else 60f, 30f, 176f, 92f)
         Canvas(Modifier.fillMaxSize()) {
             val t = s.t; val k = f.k; val m = Offset(f.cx, f.cy - if (f.wide) 0f else 30 * k); val rr = 146 * k; val hit = clamp((t - .5f) / .4f); val lap = clamp((t - 1.05f) / 1.25f); val mg = part01(t, 2.45f, 3.05f); val cd = part01(t, 2.9f, 3.45f, ::easeOut); val e = 1 - part01(t, 2.3f, 2.55f)
             val fit = if (f.wide) size.width * .5f else size.width * .9f
@@ -336,6 +341,7 @@ fun FinishScene(vm: TriedViewModel, /** 이름#숫자. 없으면 빈 글자 */ w
             val w = 340 * k; val h = 470 * k; val o = Offset(f.cx - w / 2, f.cy - h / 2); val bu = clamp((t - 2.95f) / 1.1f)
             if (bu > 0 && bu < 1) for (g in listOf(0f, .2f)) { val u = clamp((bu - g) / (1 - g)); if (u > 0) { val x = easeOut(u) * 34 * k; drawRoundRect(c.acc, o - Offset(x, x), Size(w + x * 2, h + x * 2), CornerRadius(26 * k + x), Stroke(mix(8f, .5f, u) * k), (1 - u) * .8f) } }
             if (cd > 0) { val z = mix(.6f, 1f, cd); scale(abs(cos((1 - cd) * PI * 1.5)).toFloat().coerceAtLeast(.01f) * z, z, Offset(f.cx, f.cy)) { translate(o.x, o.y) { card(tm, k, pc, name, day, t) } } }
+            cheer("ALL CLEAR", f, c, t - 3.2f)
             val rain = clamp((t - 3.05f) / 2.6f)
             if (rain > 0 && rain < 1) clipRect { for (i in 0 until 26) { val late = (i * 37 % 26) / 26f * .45f; val u = clamp((rain - late) / .55f); if (u > 0 && u < 1) coffeeBean(pc, size.width * ((i * 0.618f) % 1f), mix(-30 * k, size.height + 30 * k, u * u * .4f + u * .6f), i * 53 + u * 260, (.2f + i % 4 * .05f) * k, 1f, .3f, clamp((1 - u) * 4)) } }
             val a = part01(t, 4.5f, 4.9f, ::easeOut); val y = f.ty + (1 - a) * 16 * k

@@ -124,7 +124,7 @@ class AiLink(private val file: File, private val desk: Desk, private val now: ()
                 edit { s -> s.copy(pals = s.pals.map { if (it.id == pal.id) it.copy(name = name, at = now()) else it }) }
                 rpc(id) {
                     put("result", JSONObject().put("protocolVersion", p.optString("protocolVersion").takeIf { it in VERSIONS } ?: VERSIONS[0])
-                        .put("capabilities", JSONObject().put("tools", JSONObject())).put("serverInfo", JSONObject().put("name", "pour").put("title", "Pour").put("version", com.keendult.pour.test.BuildConfig.VERSION_NAME)).put("instructions", GUIDE))
+                        .put("capabilities", JSONObject().put("tools", JSONObject())).put("serverInfo", JSONObject().put("name", "pour").put("title", "더블블룸").put("version", com.keendult.pour.test.BuildConfig.VERSION_NAME)).put("instructions", GUIDE))
                 }
             }
             "ping" -> rpc(id) { put("result", JSONObject()) }
@@ -144,11 +144,11 @@ class AiLink(private val file: File, private val desk: Desk, private val now: ()
     private fun call(pal: Pal, name: String, a: JSONObject): Any? {
         val who = pal.name
         fun offer(kind: String, body: () -> JSONObject): JSONObject {
-            if (_s.value.pals.find { it.id == pal.id }?.propose != true) { note("$who · 제안을 막음"); keep(); throw Refuse("폰의 Pour에서 '제안 받기'가 꺼져 있어 보내지 못했어요. 읽기만 할 수 있어요. 사용자에게 설정 → AI 연결에서 켜 달라고 알려 주세요.") }
+            if (_s.value.pals.find { it.id == pal.id }?.propose != true) { note("$who · 제안을 막음"); keep(); throw Refuse("폰의 더블블룸에서 '제안 받기'가 꺼져 있어 보내지 못했어요. 읽기만 할 수 있어요. 사용자에게 설정 → AI 연결에서 켜 달라고 알려 주세요.") }
             val o = Offer(word(9), kind, who, now(), body())
             synchronized(lock) { if (_s.value.offers.size >= 20) throw Refuse("확인하지 않은 제안이 20개라 더 받을 수 없어요. 사용자가 폰에서 먼저 확인해야 해요."); set { it.copy(offers = listOf(o) + it.offers) } }
             note("$who · ${if (kind == "beans") "원두" else "레시피"} 제안"); keep(); onOffer(o)
-            return JSONObject().put("sent", true).put("next", "폰의 Pour에서 사용자가 확인하고 저장해야 들어가요. 저장됐다고 말하지 마세요.")
+            return JSONObject().put("sent", true).put("next", "폰의 더블블룸에서 사용자가 확인하고 저장해야 들어가요. 저장됐다고 말하지 마세요.")
         }
         val out: JSONObject = when (name) {
             "list_beans" -> desk.beans(a).also { note("$who · 원두 ${it.optJSONArray("beans")?.length()}개 읽음") }
@@ -193,7 +193,7 @@ class AiLink(private val file: File, private val desk: Desk, private val now: ()
         fun placeOf(ua: String) = when { "Windows" in ua -> "윈도우 PC"; "Android" in ua || "iPhone" in ua -> "다른 폰"; "Mac" in ua -> "맥"; "Linux" in ua || "CrOS" in ua -> "리눅스 PC"; else -> "이름 모를 기기" }
         fun nameOf(n: String) = when { n.startsWith("claude-code", true) -> "클로드 코드"; "claude" in n.lowercase() -> "클로드"; "muse" in n.lowercase() -> "뮤즈"; "codex" in n.lowercase() -> "코덱스"; "gemini" in n.lowercase() -> "제미나이"; else -> n.filter { it.isLetterOrDigit() || it in " -_." }.trim().take(24).ifEmpty { "AI" } }
         private val GUIDE = """
-            Pour is a hand-drip coffee app on the user's phone. You can read their beans, brew records and recipes, and send proposals.
+            더블블룸 (Double Bloom, formerly Pour) is a hand-drip coffee app on the user's phone. You can read their beans, brew records and recipes, and send proposals.
             Proposals are NOT saved until the user reviews them on the phone, so say you sent them, never that you registered them. Nothing can be deleted or edited from here.
             Beans: skip items that are not coffee beans. Never use an order, payment or delivery date as the roast date; leave roast_date out unless it is stated. If the bag weight is unknown, ask the user instead of guessing.
             Recipes: read list_records first and base reasons on what the records actually show; say so plainly when there is little to go on. pours[].total_g is the cumulative water weight on the scale. Reply in the user's language; write names and reasons in Korean unless the user writes in another language.

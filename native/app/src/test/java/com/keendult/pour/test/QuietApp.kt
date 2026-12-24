@@ -15,6 +15,7 @@ class QuietApp : PourApp() {
     var pcPorts = 9 to 9; override fun pcPort(lm: Boolean) = if (lm) pcPorts.second else pcPorts.first
     var ai: String? = null; override fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = ai ?: error("시험은 진짜 AI에 묻지 않음")
     override val cheers get() = false; override suspend fun finisherOpen() = false
+    companion object { var logo = false }; override val opens get() = logo
     override val greets get() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }
 /** 처음 연 사람 */
 class NewApp : PourApp() { override suspend fun finisherOpen() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }

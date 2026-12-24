@@ -159,7 +159,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
 @Composable
 fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
     // 글자를 크게 쓰면 갈래와 저울 칩에 자리를 내줌
-    if (onPick == null || LocalDensity.current.fontScale < 1.25f) "POUR" else null,
+    if (onPick == null || LocalDensity.current.fontScale < 1.25f) APP else null,
     { if (onPick != null) SubTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습"), at, onPick) }, start,
 ) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 

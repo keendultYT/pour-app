@@ -42,7 +42,7 @@ fun AlertRow(sub: String, onChanged: () -> Unit) {
         if (yes || act?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) != true) set(true)
     }
     if (on && !ok) Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
-        Words2("폰 설정에서 Pour 알림이 꺼져 있어요")
+        Words2("폰 설정에서 더블블룸 알림이 꺼져 있어요")
         LineButton("폰 알림 설정 열기", { ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)) }, Modifier.fillMaxWidth())
     } else Row(
         Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { v -> if (v && Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else set(v) }.heightIn(min = 60.dp).padding(vertical = 8.dp),

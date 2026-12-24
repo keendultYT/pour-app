@@ -21,11 +21,11 @@ android {
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = if (play) "com.keendult.pour" else "com.keendult.pour.test"
-        manifestPlaceholders["appName"] = if (play) "Pour" else "POUR베타테스트"
+        manifestPlaceholders["appName"] = if (play) "더블블룸" else "더블블룸 베타"
         minSdk = 29
         targetSdk = 36
-        versionCode = 55
-        versionName = "0.55"
+        versionCode = 56
+        versionName = "0.56"
     }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {

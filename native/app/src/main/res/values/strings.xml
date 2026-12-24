@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">POUR베타테스트</string>
+    <string name="app_name">더블블룸 베타</string>
     <string name="widget_name">저울 바로 열기</string>
     <string name="widget_bean">원두 계기판</string>
     <string name="widget_bean_desc">지금 마실 원두가 로스팅 며칠째인지, 몇 잔 남았는지 보여요</string>

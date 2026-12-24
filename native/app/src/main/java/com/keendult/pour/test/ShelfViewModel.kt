@@ -347,14 +347,14 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) {
                     val cv = ContentValues().apply {
                         put(MediaStore.Images.Media.DISPLAY_NAME, name); put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Pour"); put(MediaStore.Images.Media.IS_PENDING, 1)
+                        put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/더블블룸"); put(MediaStore.Images.Media.IS_PENDING, 1)
                     }
                     val u = pour.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)!!
                     pour.contentResolver.openOutputStream(u)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     pour.contentResolver.update(u, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
                 }
             }
-            say("라벨 ${n}장을 갤러리 Pour 폴더에 저장했어요")
+            say("라벨 ${n}장을 갤러리 더블블룸 폴더에 저장했어요")
         } catch (_: Exception) { say("라벨을 저장하지 못했어요") }
     }
     fun shareLabels(ctx: Context, l: Sheet.Tag) = viewModelScope.launch {

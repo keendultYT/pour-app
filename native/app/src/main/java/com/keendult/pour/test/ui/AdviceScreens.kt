@@ -96,7 +96,7 @@ private fun Under(yes: String?, onYes: () -> Unit, on: Boolean = true, no: Strin
 
 // ---------- 어디서 물을지 ----------
 /** PC의 AI에 할 말. 제안을 막아 둔 AI면 말로만 */
-internal fun askLine(r: Record, propose: Boolean) = "Pour에서 ${java.text.SimpleDateFormat("M월 d일", java.util.Locale.KOREA).format(java.util.Date(r.date))}에 내린 '${r.name}' 기록을 보고, " + if (propose) "다음 레시피를 제안해 줘." else "다음에 무엇을 바꾸면 좋을지 알려 줘."
+internal fun askLine(r: Record, propose: Boolean) = "더블블룸에서 ${java.text.SimpleDateFormat("M월 d일", java.util.Locale.KOREA).format(java.util.Date(r.date))}에 내린 '${r.name}' 기록을 보고, " + if (propose) "다음 레시피를 제안해 줘." else "다음에 무엇을 바꾸면 좋을지 알려 줘."
 
 @Composable
 private fun ColumnScope.Ways(vm: AdviceViewModel, r: Record, link: LinkState, onOffers: () -> Unit, onTurn: () -> Unit) {
@@ -110,7 +110,7 @@ private fun ColumnScope.Ways(vm: AdviceViewModel, r: Record, link: LinkState, on
             SelectionContainer(Modifier.padding(vertical = 12.dp).fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp)) { Text(line, style = MaterialTheme.typography.bodyLarge) }
             if (!link.on) { Dim("PC와의 연결이 꺼져 있어요.", Modifier.padding(bottom = 8.dp)); LineButton("연결 켜기", onTurn, Modifier.fillMaxWidth()) }
             else {
-                LineButton(if (copied) "복사했어요" else "문장 복사", { ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Pour", line)); copied = true }, Modifier.fillMaxWidth())
+                LineButton(if (copied) "복사했어요" else "문장 복사", { ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText(APP, line)); copied = true }, Modifier.fillMaxWidth())
                 Dim(if (!link.wifi) "폰을 PC와 같은 와이파이에 연결해 주세요." else if (link.pals.any { it.propose }) "물어보는 동안 이 화면을 켜 두세요. 제안이 오면 여기에 나와요." else "물어보는 동안 이 화면을 켜 두세요. 답은 PC에 나와요.", Modifier.padding(top = 12.dp))
             }
         }
@@ -136,7 +136,7 @@ private fun ColumnScope.PickAi(vm: AdviceViewModel, link: LinkState) {
         }
     }
     Pages(Modifier.weight(1f), {
-        Tip("내 추출 기록을 고른 AI에 바로 보내요. Pour 서버는 거치지 않아요.")
+        Tip("내 추출 기록을 고른 AI에 바로 보내요. 더블블룸 서버는 거치지 않아요.")
         vm.ai?.let { a ->
             Cap("지금 쓰는 AI")
             Slab(10) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(a.kind.label, style = MaterialTheme.typography.titleSmall); Dim(a.model.removePrefix("models/")) }; LineButton("연결 지우기", vm::forget) } }
