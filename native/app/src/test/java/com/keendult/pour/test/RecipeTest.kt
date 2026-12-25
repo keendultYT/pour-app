@@ -46,7 +46,7 @@ class RecipeTest {
 
     @Test fun libraryAndGroupsMatchWeb() {
         val g = web.getJSONObject("groups")
-        assertEquals(57, lib.size)
+        assertEquals(58, lib.size)
         lib.forEach { assertEquals(it.name, g.getString(it.name), it.group); assertTrue(it.group in Recipe.GROUPS); assertNull(it.name, it.problem()) }
         assertEquals(lib.size, Book(lib).grouped(lib).sumOf { it.size })
     }
