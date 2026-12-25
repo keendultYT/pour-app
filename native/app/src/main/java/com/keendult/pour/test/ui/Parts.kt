@@ -66,7 +66,7 @@ internal val LocalPanelBar = compositionLocalOf<PanelBar?> { null }
 
 /** 떠오르는 창. 폰은 아래에서, 태블릿과 펼친 폴드는 화면 가운데에. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
 @Composable
-fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, /** 닫을 때 빨려 들어가는 창 */ genie: Genie? = null, content: @Composable ColumnScope.() -> Unit) {
     TopBack(open) { (onBack ?: onDismiss)?.invoke() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val most = maxHeight - (maxHeight * .14f).coerceIn(40.dp, 124.dp); val spot = panelSpot(most)
@@ -79,10 +79,10 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
         AnimatedVisibility(
             open, Modifier.align(spot.align),
             enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { if (spot.mid) it / 10 else it } + fadeIn(),
-            exit = slideOutVertically(spring(stiffness = 500f)) { if (spot.mid) it / 10 else it } + fadeOut(),
+            exit = if (genie?.on == true) androidx.compose.animation.ExitTransition.None else slideOutVertically(spring(stiffness = 500f)) { if (spot.mid) it / 10 else it } + fadeOut(),
         ) {
             Surface(
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).animateContentSize(spring(stiffness = 500f))
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).then(if (genie != null) genie.mark(Modifier) else Modifier).animateContentSize(spring(stiffness = 500f))
                     .clickable(remember0(), indication = null) {},
                 shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
             ) {

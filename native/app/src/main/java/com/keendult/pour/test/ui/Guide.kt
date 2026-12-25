@@ -70,19 +70,20 @@ private const val H = 292f
 
 /** 한 바퀴 돌고 멈춤. 누르면 멈추고 잇기, 옆으로 밀거나 아래 줄을 누르면 넘기기. 애니메이션을 끈 폰은 멈춘 그림 */
 @Composable
-internal fun MovingGuide(scenes: List<Step>, modifier: Modifier = Modifier) {
+internal fun MovingGuide(scenes: List<Step>, modifier: Modifier = Modifier, /** 그림 아래 버튼들. 끝까지 봤는지와 다음 장면으로 넘기는 일 */ foot: (@Composable (Boolean, () -> Unit) -> Unit)? = null) {
     // 눕힌 폰처럼 낮은 화면에서는 그림이 높이의 절반을 넘지 않게
     val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * .5f * W / H).toDp() }.coerceIn(200.dp, 640.dp)
     var i by rememberSaveable(scenes.size) { mutableIntStateOf(0) }; var run by rememberSaveable(scenes.size) { mutableStateOf(true) }; var end by rememberSaveable(scenes.size) { mutableStateOf(false) }
-    val t = rememberSaveable(scenes.size) { mutableFloatStateOf(0f) }; var still by remember { mutableStateOf(false) }
+    val t = rememberSaveable(scenes.size) { mutableFloatStateOf(0f) }; var still by remember { mutableStateOf(false) }; var seen by rememberSaveable(scenes.size) { mutableStateOf(false) }
     val s = scenes[i.coerceIn(scenes.indices)]
     fun go(n: Int) { i = n.coerceIn(scenes.indices); t.floatValue = 0f; run = true; end = false }
     LaunchedEffect(i, run, scenes.size) {
         still = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-        if (still || !run) return@LaunchedEffect
+        if (still) { if (i == scenes.lastIndex) seen = true; return@LaunchedEffect }
+        if (!run) return@LaunchedEffect
         var last = 0L; val all = s.ms + REST
         while (t.floatValue < all) withFrameMillis { now -> if (last != 0L) t.floatValue += (now - last).coerceAtMost(60); last = now }
-        if (i < scenes.lastIndex) go(i + 1) else { run = false; end = true }
+        if (i < scenes.lastIndex) go(i + 1) else { run = false; end = true; seen = true }
     }
     val c = pour; val tm = rememberTextMeasurer(32); val label = MaterialTheme.typography.titleSmall; val desk = lerpDesk(c.bg, c.txt)
     Column(modifier.fillMaxWidth()) {
@@ -112,6 +113,7 @@ internal fun MovingGuide(scenes: List<Step>, modifier: Modifier = Modifier) {
         // 글 자리는 두 줄 몫을 늘 비워 둠: 장면이 넘어가도 아래 줄이 움직이지 않게
         Text(s.title, color = c.txt, style = MaterialTheme.typography.titleLarge)
         Text(remember(s) { whole(s.text) }, Modifier.widthIn(max = 460.dp).padding(top = 3.dp, bottom = 8.dp).clearAndSetSemantics { text = AnnotatedString(s.text) }, color = c.t2, style = MaterialTheme.typography.bodyMedium, minLines = 2)
+        foot?.invoke(seen) { if (i < scenes.lastIndex) go(i + 1) else { t.floatValue = s.ms + REST; run = false; end = !still; seen = true } }
     }
 }
 /** 줄이 낱말 가운데에서 바뀌지 않게 글자 사이를 이음 (화면에만, 읽어 주는 글은 원래대로) */
@@ -170,7 +172,7 @@ fun GuidePanels(vm: com.keendult.pour.test.ShelfViewModel) {
     BottomPanel(vm.guide != null, vm::closeGuide) {
         val g = kept[0] ?: return@BottomPanel
         PanelTitle(g.title); Spacer(Modifier.height(18.dp))
-        key(g) { MovingGuide(when (g) { com.keendult.pour.test.Guide.DUAL -> DualStep.entries; com.keendult.pour.test.Guide.PORTION -> PortionStep.entries; com.keendult.pour.test.Guide.CUP -> CupStep.entries; com.keendult.pour.test.Guide.PRINT -> PrintStep.entries; com.keendult.pour.test.Guide.GRIND -> Scene.entries }) }
+        key(g) { MovingGuide(when (g) { com.keendult.pour.test.Guide.SCALE -> ScaleStep.entries; com.keendult.pour.test.Guide.FOLLOW -> FollowStep.entries; com.keendult.pour.test.Guide.BOOK -> BookStep.entries; com.keendult.pour.test.Guide.DUAL -> DualStep.entries; com.keendult.pour.test.Guide.PORTION -> PortionStep.entries; com.keendult.pour.test.Guide.CUP -> CupStep.entries; com.keendult.pour.test.Guide.PRINT -> PrintStep.entries; com.keendult.pour.test.Guide.GRIND -> Scene.entries }) }
         if (vm.guideNext == null) LineButton("닫기", vm::closeGuide, Modifier.fillMaxWidth().padding(top = 6.dp))
         else MainButton(when (g) { com.keendult.pour.test.Guide.DUAL -> "컵 저울 고르기"; com.keendult.pour.test.Guide.CUP -> "커핑 시작하기"; com.keendult.pour.test.Guide.PRINT -> "프린터 고르기"; else -> "소분 시작하기" }, vm::guideGo, Modifier.fillMaxWidth().padding(top = 6.dp))
     }

@@ -311,6 +311,15 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     LaunchedEffect(cv.buzz) { if (cv.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
     val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else if (scale.demo || cv.saved.isNotEmpty()) cv.start() else sh.learn(Guide.CUP, cv::start) }, { sh.showGuide(Guide.CUP) }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
 
+    // 처음 쓰는 날의 안내와 오늘의 한 장
+    val td: TodayViewModel = androidx.lifecycle.viewmodel.compose.viewModel(); val shelfNow by sh.shelf.beans.collectAsStateWithLifecycle(); val shelfOk by sh.shelf.ready.collectAsStateWithLifecycle()
+    LifecycleStartEffect(Unit) { td.look(); onStopOrDispose { } }
+    var recOk by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { vm.records.load(); recOk = true; sh.shelf.load() }
+    val nextUp = remember(records, rc.book) { com.keendult.pour.test.data.nextGoal(records, rc.book.all) }
+    fun toBook() { td.open = false; tab = 1; bookPart = 0 }
+    fun newBean() { td.open = false; tab = 2; sh.showPart(0); sh.form() }
+    val card = if (!shelfOk || !recOk) null else com.keendult.pour.test.ui.face(td, records, shelfNow, nextUp?.takeIf { it.aim.name == br.wish }?.title, { td.guide = Guide.SCALE }, ::toBook, ::newBean)
+
     // 소리, 레벨업, 해본 것
     com.keendult.pour.test.ui.BrewSounds(if (br.open) br.ui else vm.ui)
     val tr: TriedViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
@@ -332,7 +341,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     var cupOn by remember { mutableStateOf(false) }
     LaunchedEffect(br.cup != null, pr.up != null, shown) { if (br.cup == null) cupOn = false else if (pr.up == null) { kotlinx.coroutines.delay(3600); cupOn = !br.open || br.result != null } }
     /** 하는 중에는 아무것도 띄우지 않음 */
-    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || bk.open || pr.up != null || br.cup != null || cm.won != null || tr.page || tr.card
+    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || td.open || td.guide != null || bk.open || pr.up != null || br.cup != null || cm.won != null || tr.page || tr.card
     LaunchedEffect(busy, tr.queue) { if (!busy && tr.queue.isNotEmpty() && tr.note == null) { kotlinx.coroutines.delay(if (shown != null) 3400 else 900); tr.note = tr.queue.first() } }
 
     val info = currentWindowAdaptiveInfoV2()
@@ -382,9 +391,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true },
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울은 메뉴에 있어요") }) else null,
-                ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } },
+                ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } }, card = card,
             )
             1 -> if (bookPart == 2) {
                 androidx.activity.compose.BackHandler { bookPart = 0 }
@@ -393,7 +402,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 androidx.activity.compose.BackHandler { bookPart = 0 }
                 BookBar(1, bookOnes, { bookPart = it })
                 RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "b") { vm.delete(it) }
-            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookPart = it }, hot?.let { it.name to cm.week!!.left(System.currentTimeMillis()) }, { rc.reading = it }) { fromBook(it) }
+            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookPart = it }, hot?.let { it.name to cm.week!!.left(System.currentTimeMillis()) }, { rc.reading = it }, td) { fromBook(it) }
             2 -> ShelfTab(sh, records) { openRecord(it) }
             3 -> GrindTab(gv, records, grindActs) { g, um -> MillOthers(cm, g, um) }
             else -> CuppingTab(cv, scale, cupActs)
@@ -468,6 +477,11 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         val hap = LocalHapticFeedback.current
         ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
+        com.keendult.pour.test.ui.TodayPanel(td, records, shelfNow, nextUp, br.wish, { br.wish(it) }, ::toBook, ::newBean)
+        // 안내 끝의 '저울을 켜 주세요': 그 화면을 보는 동안 권한이나 블루투스를 켜면 바로 찾음
+        LaunchedEffect(td.power) { while (td.power) { val a = may && blue; may = allowed(); blue = vm.scale.bluetoothOn; if (may && blue && !a) vm.scale.wake(); kotlinx.coroutines.delay(400) } }
+        com.keendult.pour.test.ui.FirstGuides(td, scale, tab == 0, com.keendult.pour.test.ui.PowerActs(may, refused, blue, { prefs.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) }, { askBlue() }, { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))) }), ::toBook)
+        if (tab == 0 && part == 0 && !settings) com.keendult.pour.test.ui.GearNote(td)
         com.keendult.pour.test.ui.AdviceScreens(adv, ai.state, { adv.close(); ai.page = LinkPage.Box }, { ai.link.turn(true) }, records, beans, rc.book.all, rc::save, rc::newId) { fb.tell("기록", it) }
         com.keendult.pour.test.ui.FeedbackPanel(fb)
         ResumePanel(left, { if (vm.scale.live) vm.scale.raw else null },

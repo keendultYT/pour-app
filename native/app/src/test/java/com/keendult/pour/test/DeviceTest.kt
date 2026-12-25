@@ -134,6 +134,9 @@ abstract class DeviceWalk {
     private fun look() {
         val vm = of<ScaleViewModel>(); val sh = of<ShelfViewModel>(); val rc = of<RecipeViewModel>(); val br = of<BrewViewModel>(); val cv = of<CuppingViewModel>(); val gv = of<GrindViewModel>(); val cm = of<CommunityViewModel>(); val pr = of<PracticeViewModel>()
         until("ready") { sh.shelf.ready.value && rc.ready && cv.now != null && gv.ready }
+        // 처음 쓰는 날: 비어 있을 때의 카드와 안내
+        val td = of<TodayViewModel>(); runBlocking { app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) } }; sh.shelf.beans.value.forEach { sh.shelf.removeBean(it.id) }; pass(1.0); menu("저울"); pass(7.0); page("first_card")
+        panel("first_scale", { td.guide = Guide.SCALE }, { td.guide = null }); menu("레시피북"); pass(7.0); page("first_book"); panel("first_follow", { td.guide = Guide.FOLLOW }, { td.guide = null }); over { td.guide = Guide.FOLLOW; td.power = true }; page("first_power"); shut { td.guide = null; td.power = false }
         val long = "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간"; val now = System.currentTimeMillis()
         // 채워 넣기: 긴 이름과 빈 값을 섞음
         var b = Bean("d1", long, roaster = "아주 긴 이름의 로스터리 커피 컴퍼니", notes = "블루베리 · 딸기잼 · 밀크초콜릿 · 라벤더", roast = now - 20 * 86_400_000L, left = 320.5, total = 500.0); repeat(3) { b = b.addPack(18.1, 18.0, "f") }
@@ -147,7 +150,7 @@ abstract class DeviceWalk {
         until("data") { app.records.list.value.size == 3 && Measured.all.size == 2 }; until("idle") { !cm.busy }; cm.refresh(true); until("week") { !cm.busy }; pass(.5)
         val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
 
-        menu("저울"); page("scale"); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("창 닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
+        menu("저울"); page("scale"); panel("today", { td.show() }, { td.open = false }); panel("today_done", { td.show(); td.pick = 1 }, { td.open = false }); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("창 닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
         val fb = of<FeedbackViewModel>(); panel("tell", { fb.open() }, { fb.close() }); panel("tell_scale", { fb.open(FeedbackViewModel.SCALE); fb.text = "닷을 켰는데 목록에 안 나와요"; fb.details = true }, { fb.close() })
         val ai = of<LinkViewModel>(); aiFill(app); over { ai.page = LinkPage.Hub }; page("ai_hub"); ai.page = LinkPage.Home; pass(1.0); page("ai"); aiKnock(app, ai); page("ai_knock"); shut { ai.link.answer(null); ai.page = null }
         panel("ai_box", { ai.page = LinkPage.Box }, { ai.page = null }); app.link.state.value.offers.let { l -> panel("ai_beans", { ai.page = LinkPage.One(l.first { it.kind == "beans" }.id) }, { ai.page = null }); panel("ai_recipe", { ai.page = LinkPage.One(l.first { it.kind == "recipe" }.id) }, { ai.page = null }) }

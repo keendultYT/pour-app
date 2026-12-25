@@ -1,5 +1,14 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -94,6 +103,7 @@ class ScaleActions(
     val auto: (Boolean) -> Unit = {}, val openScale: () -> Unit = {}, val recipe: () -> Unit = {},
     /** 이 화면의 기록 보기. [count] = 기록 수 */ val part: (Int) -> Unit = {}, val count: Int = 0, /** 컵 저울 고르기 */ val cup: () -> Unit = {},
     /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null, /** 설정 창 열기 */ val settings: (() -> Unit)? = null,
+    /** 톱니의 자리와, 안내 창을 삼킨 횟수 */ val gearAt: (androidx.compose.ui.geometry.Rect) -> Unit = {}, val gulp: Int = 0,
 )
 
 /**
@@ -102,13 +112,13 @@ class ScaleActions(
  *  - 세로: 위 원·버튼, 아래 남는 자리를 곡선이 다 씀
  */
 @Composable
-fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = LocalHinge.current, modifier: Modifier = Modifier, /** 재기 전 넓은 화면에 보여 줄 지난 추출 */ past: Record? = null) {
-    val curve = @Composable { m: Modifier -> CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = m) }
+internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = LocalHinge.current, modifier: Modifier = Modifier, /** 내리기 전 넓은 자리에 보여 줄 지난 추출 */ past: Record? = null, /** 내리기 전 곡선 자리의 카드 */ card: Face? = null) {
+    val curve = @Composable { m: Modifier -> CurveSlot(ui, past, card, m) }
     val big = LocalDensity.current.fontScale >= 1.4f
     StageFrame(
         { ScaleTop(ui, scale, act) }, { RecipeLine(ui, scale, act) }, { Dial(ui, time, it) }, { Hint(ui, scale) },
         { t -> Controls(ui, act, labels = !big || !t && LocalWindowInfo.current.containerSize.height / LocalDensity.current.density > 780); AutoRow(ui, act) },
-        { m, _ -> if (past != null && ui.idle && ui.recipe == null && ui.ghost == null) PastCard(past, m) else curve(m) },
+        { m, _ -> curve(m) },
         modifier.background(pour.bg), hinge = hinge,
     ) {
         val w = maxWidth; val h = maxHeight
@@ -120,7 +130,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                 Dial(ui, time, Modifier.padding(top = 10.dp).fillMaxHeight().align(Alignment.CenterVertically))
                 Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                     Header(ui, scale, act)
-                    CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxWidth().weight(1f))
+                    curve(Modifier.fillMaxWidth().weight(1f))
                     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
                 }
             }
@@ -131,7 +141,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                     Dial(ui, time, Modifier.size(min(w - pad * 2 - 216.dp, h - 100.dp)))
                     Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale); Controls(ui, act, labels = false, gap = 14.dp) }
                 }
-                if (h > 370.dp) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxWidth().height(h - 275.dp))
+                if (h > 370.dp) curve(Modifier.fillMaxWidth().height(h - 275.dp))
             }
             else -> {
                 // 작은 폰에서는 곡선 자리를 남기고 원을 줄임. 대기 중에는 자동 시작, 재는 중에는 그 자리까지 곡선이 씀
@@ -139,7 +149,8 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                 val dial = stageDial()
                 val names = h >= 600.dp // 낮은 폰은 버튼 이름을 빼고 곡선 자리를 남김
                 val room = h - dial - more - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
-                val fits = room >= if (ui.idle) 0.dp else 95.dp * den.fontScale
+                val wait = card != null && ui.idle && ui.recipe == null && ui.ghost == null; val slim = 56.dp * den.fontScale.coerceAtLeast(1f)
+                val fits = room >= if (wait) slim else if (ui.idle) 0.dp else 95.dp * den.fontScale
                 Column(
                     Modifier.fillMaxSize().then(if (fits) Modifier else Modifier.scrolls())
                         .padding(horizontal = pad).padding(bottom = 12.dp),
@@ -147,11 +158,34 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
                 ) {
                     Header(ui, scale, act)
                     Dial(ui, time, Modifier.size(dial))
-                    Hint(ui, scale); Controls(ui, act, labels = names)
-                    if (ui.idle) AutoRow(ui, act)
-                    if (!ui.idle || room >= 120.dp * den.fontScale) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(180.dp)))
+                    Hint(ui, scale)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Controls(ui, act, labels = names)
+                        // 시작하면 자동 시작 줄이 접히면서 곡선 자리가 부드럽게 넓어짐
+                        AnimatedVisibility(ui.idle && (ui.recipe == null || act.noScale != null), enter = expandVertically(soft()) + fadeIn(soft()), exit = shrinkVertically(soft()) + fadeOut(soft())) { Box(Modifier.padding(top = 12.dp)) { AutoRow(ui, act) } }
+                    }
+                    if (!ui.idle || wait || room >= 120.dp * den.fontScale) curve(Modifier.fillMaxWidth().then(if (fits) Modifier.weight(1f) else Modifier.height(if (wait) slim else 180.dp)))
                 }
             }
+        }
+    }
+}
+
+private fun <T> soft() = tween<T>(420)
+
+/** 곡선 자리. 내리기 전에는 카드(자리가 넓으면 그 밑에 지난 추출), 시작하면 카드가 살짝 내려가며 옅어지고 그 자리에 곡선이 나옴 */
+@Composable
+private fun CurveSlot(ui: ScaleUi, past: Record?, card: Face?, modifier: Modifier) {
+    val rest = ui.idle && ui.recipe == null && ui.ghost == null && (card != null || past != null)
+    val k = animateFloatAsState(if (rest) 1f else 0f, soft(), label = "slot"); val line by remember { derivedStateOf { k.value < 1f } }; val front by remember { derivedStateOf { k.value > 0f } }
+    val kept = remember { arrayOfNulls<Face>(1) }; if (card != null) kept[0] = card
+    Box(modifier.testTag("slot")) {
+        if (line || !rest) CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1 - k.value })
+        if (front) BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = k.value; translationY = 24.dp.toPx() * (1 - k.value) }) {
+            val x = card ?: kept[0]; val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val tall = 106.dp + 62.dp * z
+            if (x == null) past?.let { PastCard(it, Modifier.fillMaxSize()) }
+            else if (past != null && maxHeight >= tall + 192.dp) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { TodayCard(x, Modifier.fillMaxWidth().height(tall)); PastCard(past, Modifier.fillMaxWidth().weight(1f)) }
+            else TodayCard(x, Modifier.fillMaxWidth().height(minOf(maxHeight, 160.dp + 62.dp * z)))   // 큰 화면에서 길게 늘어나지 않게
         }
     }
 }
@@ -183,7 +217,7 @@ private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(
             Glyph(Ico.plus, null, 16.dp, pour.sub); Text(if (scale.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
         }
     }
-    if (!ui.running) act.settings?.let { Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = it), Alignment.CenterEnd) { Glyph(Ico.gear, "설정", 22.dp, pour.t2) } }
+    if (!ui.running) act.settings?.let { Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = it), Alignment.CenterEnd) { Box(Modifier.onGloballyPositioned { p -> act.gearAt(p.boundsInWindow()) }.gulps(act.gulp)) { Glyph(Ico.gear, "설정", 22.dp, pour.t2) } } }
 }
 
 @Composable
@@ -309,14 +343,14 @@ fun RoundButton(i: ImageVector, s: String, size: Dp, on: Boolean, label: Boolean
 }
 
 @Composable
-private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (act.noScale != null) TextButton(act.noScale) { Text("저울 없이 내리기", color = pour.t2) } else if (ui.recipe != null) Unit else Row(
+private fun AutoRow(ui: ScaleUi, act: ScaleActions) { val gone = animateFloatAsState(if (ui.running) 0f else 1f, soft(), label = "auto"); if (act.noScale != null) TextButton(act.noScale) { Text("저울 없이 내리기", color = pour.t2) } else if (ui.recipe != null) Unit else Row(
     Modifier.clip(RoundedCornerShape(12.dp)).toggleable(ui.autoStart, enabled = !ui.running, role = Role.Switch, onValueChange = act.auto)
-        .alpha(if (ui.running) 0f else 1f).padding(horizontal = 10.dp).heightIn(min = 48.dp),
+        .graphicsLayer { alpha = gone.value }.padding(horizontal = 10.dp).heightIn(min = 48.dp),
     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
     Text("붓기 시작하면 자동 시작", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
     Knob(ui.autoStart, small = true)
-}
+} }
 
 // ---------- 결과 ----------
 @Composable

@@ -96,7 +96,10 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     init { viewModelScope.launch { pour.backup.load(); pour.backup.rev.collect { beans = pour.backup.book { o -> o.optJSONObject("goals")?.keys()?.asSequence()?.toSet().orEmpty() } + setOfNotNull(fresh) } } }
     /** 고른 것은 이번에만, '목표 없이'는 다시 고를 때까지 이어짐 */
     fun aim(g: Goal?) { goal = g; prefs.edit { putBoolean("noGoal", g == null) } }
-    private fun aims(r: Recipe) { offers = Goal.offers(r, records); goal = if (prefs.getBoolean("noGoal", false)) null else offers.firstOrNull(); filled = 0; counted = -1 }
+    /** 오늘의 한 장에서 정해 둔 것. 다음에 내릴 때 목표로 잡히고, 내리고 나면 비움 */
+    var wish by mutableStateOf(prefs.getString("wish", null)); private set
+    fun wish(a: Aim?) { wish = a?.name; prefs.edit { putString("wish", a?.name) } }
+    private fun aims(r: Recipe) { offers = Goal.offers(r, records); goal = offers.find { it.aim.name == wish } ?: if (prefs.getBoolean("noGoal", false)) null else offers.firstOrNull(); filled = 0; counted = -1 }
     private var counted = -1
     private fun count(b: Brew) { val g = goal ?: return; val s = b.steps; val k = s.count { it.endW != null } * 20 + s.count { it.startT != null }; if (k != counted) { counted = k; filled = Goal.filled(g, s, if (g.aim == Aim.EVEN) com.keendult.pour.test.scale.smooth(b.samples) else emptyList()) } }
     /** 결과 화면의 목표 칸 */
@@ -293,7 +296,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             r = r.withBean(x, l); if (m != null) r = r.with { put("beanName", "${x.label} + ${m.label}") }
         }
         shelf.water(s.water)?.let { r = r.withWater(it, shelf.waters.value) }
-        goal?.let { g -> val ok = Goal.judge(g, r).ok; r = r.with { put("goal", g.json(ok)) }; if (ok && !r.demo) grow(r.id) }
+        goal?.let { g -> val ok = Goal.judge(g, r).ok; r = r.with { put("goal", g.json(ok)) }; if (!r.demo && g.aim.name == wish) wish(null); if (ok && !r.demo) grow(r.id) }
         result = r.id; stamp = null
         viewModelScope.launch { pour.records.add(r); if (!active) pour.running.done(); updateWidgets(getApplication()) }
     }

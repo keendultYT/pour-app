@@ -1,5 +1,7 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -55,7 +57,7 @@ fun BookBar(at: Int, count: Int, onPick: (Int) -> Unit, end: @Composable android
 }
 
 @Composable
-fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int) -> Unit = {}, /** 이번 주 챌린지 레시피 이름과 남은 날 */ challenge: Pair<String, String>? = null, /** 처음 쓰는 사람: 쉬운 레시피를 맨 위에 */ first: Boolean = false, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
+fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int) -> Unit = {}, /** 이번 주 챌린지 레시피 이름과 남은 날 */ challenge: Pair<String, String>? = null, /** 처음 쓰는 사람: 쉬운 레시피를 맨 위에 */ first: Boolean = false, /** 맨 위 안내 카드 */ tip: (() -> Unit)? = null, /** 안내가 이 카드로 들어온 횟수 */ call: Int = 0, topAt: (androidx.compose.ui.geometry.Rect) -> Unit = {}, onOpen: (Recipe) -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     BookBar(0, count, { if (it != 0) onPart(it) }) {
         Spacer(Modifier.weight(1f))
         IconButton({ vm.sheet = RecipeSheet.Form(null, false) }) { Glyph(Ico.plus, "레시피 추가", tint = pour.t2) }
@@ -76,8 +78,10 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int)
     val groups = if (searching || vm.favOnly) listOf(list) else vm.book.grouped(list)
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (list.isEmpty()) item { Text(if (searching) "찾는 레시피가 없어요" else "이 조건의 레시피가 없어요", Modifier.fillMaxWidth().padding(40.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+        val top = Modifier.onGloballyPositioned { topAt(it.boundsInWindow()) }; val plain = !searching && !vm.favOnly && vm.drip == null && vm.tag.isEmpty()
+        if (tip != null && plain) item(key = "tip") { BookTip(Modifier.animateItem().then(top), tip) }
         val easy = if (first && !searching && !vm.favOnly && vm.drip == null && vm.tag.isEmpty()) vm.book.all.find { it.name == EASY } else null
-        if (easy != null) item(key = "first") { RecipeCard(easy, vm.dose, easy.key in vm.book.fav, easy.id == open, { vm.fav(easy) }, Modifier.animateItem(), first = true) { onOpen(easy) } }
+        if (easy != null) item(key = "first") { RecipeCard(easy, vm.dose, easy.key in vm.book.fav, easy.id == open, { vm.fav(easy) }, Modifier.animateItem().then(if (tip == null) top else Modifier).calls(call), first = true) { onOpen(easy) } }
         val hot = challenge?.takeIf { !searching && !vm.favOnly && vm.drip == null && vm.tag.isEmpty() }?.let { (n, d) -> vm.book.all.find { it.name == n }?.to(d) }
         if (hot != null) item(key = "challenge") { RecipeCard(hot.first, vm.dose, hot.first.key in vm.book.fav, hot.first.id == open, { vm.fav(hot.first) }, Modifier.animateItem(), hot.second) { onOpen(hot.first) } }
         groups.forEachIndexed { i, l ->
