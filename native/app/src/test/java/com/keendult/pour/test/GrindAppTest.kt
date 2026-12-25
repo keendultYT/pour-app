@@ -57,7 +57,7 @@ class GrindAppTest {
         vm.meta = Meta("98L", "15", "콜롬비아 핑크버번"); pass(.3); see("98L 15"); tap("저장"); until("saved") { vm.done.size == 1 }; pass(.5); see("/ 3장"); snap("done1")
         val a = Measured.all.single(); assertEquals("콜롬비아 핑크버번", a.beans); assertTrue(a.raw.getString("thumb").startsWith("data:image/jpeg;base64,")); assertEquals(1136.0, a.stats.d50, 15.0)
         repeat(2) { read(); assertEquals("98L", vm.meta.grinder); tap("저장"); until("saved") { vm.done.size == it + 2 } }; pass(.5); see("세 장이 비슷하게"); snap("done3")
-        tap("하나로 합치기"); until("merged") { Measured.all.size == 4 }; pass(1.0); assertEquals(1, Measured.shown.size); val m = Measured.shown[0]; assertEquals(3, m.merged); assertEquals(Measured.all.filter { it.merged == 0 }.sumOf { it.d.size }, m.d.size); assertEquals(a.stats.d50, m.stats.d50, 6.0); see("3장 합침"); snap("list1")
+        tap("하나로 합치기"); until("merged") { Measured.all.size == 4 && vm.view == GrindView.RECORDS }; pass(1.0); assertEquals(1, Measured.shown.size); val m = Measured.shown[0]; assertEquals(3, m.merged); assertEquals(Measured.all.filter { it.merged == 0 }.sumOf { it.d.size }, m.d.size); assertEquals(a.stats.d50, m.stats.d50, 6.0); see("3장 합침"); snap("list1")
         File("build/grind-backup.json").writeText(runBlocking { app.backup.export(System.currentTimeMillis()) })
     }
 
