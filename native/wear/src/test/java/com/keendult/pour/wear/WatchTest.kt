@@ -119,7 +119,7 @@ class WatchTest(private val dp: Int) {
         show(); vm.open(At.Phone); val p = vm.phone; p.linked(true); val out = ArrayList<org.json.JSONObject>(); val j = Wire.Join(Wire.UP); p.wire = { b -> assertTrue(b.size <= 20); j.add(b)?.let { out += it } }
         fun send(o: org.json.JSONObject) { Wire.frames(o, 20, Wire.DOWN).forEach { p.hear(it) }; run(100) }
         fun t(k: String) = org.json.JSONObject().put("t", k)
-        send(t("hello")); val h = out.single(); assertEquals("2.1.1", h.getString("ver")); assertTrue(h.getString("id").length > 20); assertEquals("", h.getString("book"))
+        send(t("hello")); val h = out.single(); assertEquals("2.1.2", h.getString("ver")); assertTrue(h.getString("id").length > 20); assertEquals("", h.getString("book"))
         // 내 레시피 담기
         val lib = vm.book.lib; val l = listOf(lib[0].copy(id = "c1", name = "내가 만든 것 하나"), lib[3].copy(id = "c2", name = "내가 만든 것 둘"))
         send(t("book").put("key", "k1").put("l", org.json.JSONArray(l.map { it.kept() }))); assertEquals(2, out.last().getInt("n")); assertEquals("내가 만든 것 하나", vm.recipe("c1")!!.name); send(t("hello")); assertEquals("k1", out.last().getString("book"))
