@@ -6,7 +6,7 @@ val keyProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-// 구글 플레이에 올릴 것: -Pplay (이름표 com.keendult.pour, 이름 Pour). 없으면 지금처럼 POUR베타테스트
+// 구글 플레이에 올릴 것: -Pplay (이름표 com.keendult.pour, 이름 더블블룸, 공식 커뮤니티). 없으면 지금처럼 POUR베타테스트
 val play = providers.gradleProperty("play").isPresent
 
 plugins {
@@ -22,6 +22,7 @@ android {
     defaultConfig {
         applicationId = if (play) "com.keendult.pour" else "com.keendult.pour.test"
         manifestPlaceholders["appName"] = if (play) "더블블룸" else "더블블룸 베타"
+        buildConfigField("boolean", "BETA", (!play).toString())   // 커뮤니티·의견·주문 읽기가 가는 곳: 플레이 앱은 공식, 나머지는 베타
         minSdk = 29
         targetSdk = 36
         versionCode = 60

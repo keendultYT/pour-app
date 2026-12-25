@@ -1,5 +1,6 @@
 package com.keendult.pour.test.data
 
+import com.keendult.pour.test.BuildConfig
 import com.keendult.pour.test.scale.Sample
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,8 +10,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.ceil
 
-/** 시험 앱의 기록은 베타 자리에만 올림 (진짜 커뮤니티와 섞이지 않게). 정식 앱에서는 false */
-const val BETA = true
+/** 시험 앱의 기록은 베타 자리에만 올림 (진짜 커뮤니티와 섞이지 않게). 플레이에 올리는 앱(-Pplay)만 false */
+const val BETA = BuildConfig.BETA
 
 /** 서버가 이유를 알려 준 실패. 인터넷이 안 되면 [code]가 빈 값 */
 class NetError(message: String, val code: String = "") : Exception(message)
