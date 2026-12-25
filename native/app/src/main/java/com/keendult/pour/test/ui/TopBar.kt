@@ -36,7 +36,7 @@ val EDGE = 16.dp
 fun TopBar(title: String?, tabs: @Composable () -> Unit = {}, start: Dp = EDGE, endPad: Dp = start, end: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) = com.keendult.pour.test.Capped { Row(
     Modifier.fillMaxWidth().height(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(start = start, end = endPad), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
 ) {
-    if (title == APP) androidx.compose.foundation.layout.Box(Modifier.padding(end = 8.dp).height(28.dp * LocalDensity.current.fontScale).testTag("title"), Alignment.Center) { BloomMark(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) 20.dp else 26.dp) } else if (title != null) Text(title, Modifier.padding(end = 6.dp).testTag("title"), color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    if (title == APP) androidx.compose.foundation.layout.Box(Modifier.padding(end = 8.dp).height(28.dp * LocalDensity.current.fontScale).testTag("title"), Alignment.Center) { BloomMark(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360) 26.dp else 32.dp, Modifier.wrapContentHeight(unbounded = true)) } else if (title != null) Text(title, Modifier.padding(end = 6.dp).testTag("title"), color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
     tabs(); end()
 } }
 

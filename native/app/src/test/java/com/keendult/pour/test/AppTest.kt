@@ -176,7 +176,7 @@ class AppTest {
         val f = File.createTempFile("input", ".json").apply { writeText(AppTest::class.java.getResource("/web-backup.json")!!.readText()) }
         bk.read(android.net.Uri.fromFile(f)); wait("read") { bk.incoming != null }; pass(1)
         rule.onNodeWithText("불러오기").performClick(); wait("apply") { !bk.busy && !bk.open }
-        rule.onNodeWithText("리버스").assertExists()
+        wait("list") { rule.onAllNodesWithText("리버스").fetchSemanticsNodes().size == 1 }
         val out = File.createTempFile("out", ".json")
         bk.write(android.net.Uri.fromFile(out)); wait("write") { !bk.busy }
         assertTrue(out.readText().contains("\"grindscope\"")); assertTrue(out.readText().contains("산뜻하고"))

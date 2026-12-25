@@ -63,7 +63,7 @@ private class Dual(val a: Art) {
         }
         DualStep.PICK -> {
             val u = at(p, .26f, .4f) * (1 - at(p, .66f, .76f)); val on = p > .7f
-            a.box(70f, 16f, 240f, 300f, c.bg, 22f, line = c.line); a.d.bloom("BLOOM", 90f, 36f, .17f, c.txt, c.txt, c.bg, gap = 8f); a.box(190f, 34f, 108f, if (on) 42f else 32f, c.card, 16f, line = c.line)
+            a.box(70f, 16f, 240f, 300f, c.bg, 22f, line = c.line); a.d.bloom("BLOOM", 90f, 36f, .14f, c.txt, c.txt, c.bg); a.box(190f, 34f, 108f, if (on) 42f else 32f, c.card, 16f, line = c.line)
             if (on) { a.dot(204f, 47f, 4f, c.amber); a.text("Bookoo", 214f, 51f, 11.5f, c.txt, 0f); a.dot(204f, 64f, 4f, c.green); a.text("Basic 3 Link", 214f, 68f, 11.5f, c.txt, 0f) } else { a.dot(204f, 50f, 4f, c.green); a.text("Basic 3 Link", 214f, 54f, 11.5f, c.txt, 0f) }
             a.text("레시피 없이", 90f, 102f, 13f, c.txt, 0f); if (!on) a.text("+ 컵 저울", 294f, 102f, 13f, c.txt, 1f)
             a.dot(190f, 206f, 78f, c.disc); a.ring(190f, 206f, 78f, c.line, 1f); if (on) a.text("듀얼 모드", 190f, 212f, 20f, c.txt) else a.text("0.0", 190f, 220f, 40f, c.txt)

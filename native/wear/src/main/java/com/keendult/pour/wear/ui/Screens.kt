@@ -50,8 +50,8 @@ import com.keendult.pour.test.data.clock
 import com.keendult.pour.test.data.g
 import com.keendult.pour.test.data.n
 import com.keendult.pour.test.scale.Phase
-import com.keendult.pour.test.ui.BLOOM_H
 import com.keendult.pour.test.ui.bloom
+import com.keendult.pour.test.ui.bloomHeight
 import com.keendult.pour.test.ui.bloomWidth
 import com.keendult.pour.wear.At
 import com.keendult.pour.wear.WatchModel
@@ -80,7 +80,7 @@ fun Screen(a: At, vm: WatchModel, ask: (Boolean, () -> Unit) -> Unit) = when (a)
 }
 
 /** 겹친 BLOOM. 가운데 [cy], 너비 [w] (300칸) */
-private fun DrawScope.logo(k: Float, cy: Float, w: Float, t: Float = 9f, bg: Color = Disc) { val z = w * k / bloomWidth("BLOOM"); bloom("BLOOM", 150 * k - w * k / 2, cy * k - BLOOM_H * z / 2, z, Txt, Acc, bg, t) }
+private fun DrawScope.logo(k: Float, cy: Float, w: Float, t: Float = 9f, bg: Color = Disc) { val z = w * k / bloomWidth("BLOOM"); bloom("BLOOM", 150 * k - w * k / 2, cy * k - bloomHeight("BLOOM") * z / 2, z, Txt, Acc, bg, t) }
 
 /** 앱을 열면 로고가 튀어나온 채로 첫 화면이 됨 */
 @Composable

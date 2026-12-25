@@ -2,35 +2,46 @@ package com.keendult.pour.test.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.vector.PathParser
+import kotlin.math.PI
+import kotlin.math.sin
 
-// 더블블룸 로고 글자 그리기. 폰 앱과 워치 앱이 같이 씀
-/** 글자의 뼈대와 너비. 높이 100, 획 20 */
-private val LETTERS = mapOf(
-    'A' to ("M10,90L46,10L82,90M25,66H67" to 92f), 'B' to ("M10,90V10H37A18.5,18.5 0 0 1 37,47H10M37,47H40A21.5,21.5 0 0 1 40,90H10" to 71.5f), 'C' to ("M76.8,20.3A40,40 0 1 0 76.8,79.7" to 88f),
-    'E' to ("M50,10H10V90H50M10,50H44" to 60f), 'L' to ("M10,10V90H46" to 56f), 'M' to ("M10,90V10L50,64L90,10V90" to 100f), 'N' to ("M10,90V10L74,90V10" to 84f), 'O' to ("M10,50A40,40 0 1 1 90,50A40,40 0 1 1 10,50Z" to 100f),
-    'P' to ("M10,90V10H37A21,21 0 0 1 37,52H10" to 68f), 'R' to ("M10,90V10H37A21,21 0 0 1 37,52H10M34,52L64,90" to 74f), 'U' to ("M10,10V56A34,34 0 0 0 78,56V10" to 88f), 'V' to ("M10,10L46,90L82,10" to 92f),
-    '1' to ("M10,24L30,10V90" to 40f), '.' to ("M12,88h.1" to 24f),
-).mapValues { (_, v) -> PathParser().parsePathString(v.first).toPath() to v.second }
-private const val DROP = 54f; const val BLOOM_H = 100 + DROP
-fun bloomWidth(s: String) = s.sumOf { (if (it == ' ') 20f else LETTERS.getValue(it).second + 10).toDouble() }.toFloat() - 10
+// 더블블룸 로고 글자 그리기: 물결로 겹친 두 낱말 (시안: pour-guide mock/logo-wavy). 폰 앱과 워치 앱이 같이 씀
+internal class Wave(val w: Float, val h: Float, val amp: Float, val k: Float, front: String, back: String, plug: String) {
+    val front = read(front); val back = read(back); val plug = read(plug); val frontStill = path(this.front); val backStill = path(this.back)
+    private fun read(s: String): List<FloatArray> = if (s.isEmpty()) emptyList() else s.split('|').map { r -> r.split(' ', ',').let { n -> FloatArray(n.size) { n[it].toFloat() } } }
+}
+/** 점들을 이은 모양. [dy] = 그 자리의 물결이 얼마나 오르내렸는지 */
+private inline fun path(rings: List<FloatArray>, dy: (Float) -> Float = { 0f }) = Path().apply { fillType = PathFillType.EvenOdd; for (r in rings) { for (i in r.indices step 2) if (i == 0) moveTo(r[0], r[1] + dy(r[0])) else lineTo(r[i], r[i + 1] + dy(r[i])); close() } }
 
-/** [s]를 두 겹으로. ([x], [y])는 왼쪽 위, [z]는 한 칸의 크기, [t]는 시작한 뒤의 시각: 앞 글자가 하나씩 튀어나온 다음 뒤 글자가 내려옴 */
-fun DrawScope.bloom(s: String, x: Float, y: Float, z: Float, front: Color, back: Color, bg: Color, t: Float = 9f, gap: Float = 6f) {
+fun bloomWidth(s: String) = WAVES.getValue(s).w
+fun bloomHeight(s: String) = WAVES.getValue(s).h
+
+private const val DROP = 62f; private const val FLOW = 1.3f
+private fun ease(v: Float) = (1 - v.coerceIn(0f, 1f)).let { 1 - it * it * it }
+
+/** [s]를 두 겹으로. ([x], [y])는 왼쪽 위, [z]는 한 칸의 크기, [t]는 시작한 뒤의 시각: 물결이 한 번 지나가는 동안 뒤 글자가 내려와 자리를 잡음 */
+fun DrawScope.bloom(s: String, x: Float, y: Float, z: Float, front: Color, back: Color, bg: Color, t: Float = 9f) {
     if (t <= 0) return
-    fun line(w: Float) = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    fun each(draw: DrawScope.(Int, Char) -> Unit) { var at = 0f; var i = 0; for (ch in s) { if (ch == ' ') { at += 20; continue }; val n = i++; val left = at; translate(left, 0f) { draw(n, ch) }; at += LETTERS.getValue(ch).second + 10 } }
-    fun DrawScope.pop(i: Int, ch: Char, draw: DrawScope.() -> Unit) { val u = popUp((t - i * .06f) / .4f); if (t > i * .06f && u > .01f) scale(u, Offset(LETTERS.getValue(ch).second / 2, 100f), draw) }
+    val q = WAVES.getValue(s)
     translate(x, y) { scale(z, Offset.Zero) {
-        each { i, ch -> val v = (t - .5f - i * .06f) / .45f; if (v > 0) translate(0f, DROP * popUp(v)) { drawPath(LETTERS.getValue(ch).first, back, style = line(20f)) } }
-        each { i, ch -> pop(i, ch) { drawPath(LETTERS.getValue(ch).first, bg, style = line(20 + gap * 2)) } }
-        each { i, ch -> pop(i, ch) { drawPath(LETTERS.getValue(ch).first, front, style = line(20f)) } }
+        if (t >= FLOW) { drawPath(q.backStill, back); drawPath(q.frontStill, front); return@scale }
+        val v = t / FLOW; val ph = ease(v) - 1; val amp = q.amp * (1 + .8f * (1 - v) * (1 - v)); val turn = 2 * PI.toFloat()
+        fun wave(at: Float, a: Float, p: Float) = a * sin(turn * (at / q.w * q.k + .5f + p))
+        val move = { at: Float -> wave(at, amp, ph) - wave(at, q.amp, 0f) }
+        val f = path(q.front, move); val drop = DROP * ease(v * 1.5f); val u = popUp(t / .3f)
+        scale(.8f + .2f * u, Offset(q.w / 2, q.h / 2)) {
+            val a = (t / .12f).coerceAtMost(1f)
+            drawPath(path(q.front) { drop + wave(it, amp, ph + .02f) - wave(it, q.amp, 0f) }, back, a)
+            drawPath(f, bg, a, Stroke(14f, join = StrokeJoin.Round)); if (q.plug.isNotEmpty()) drawPath(path(q.plug, move), bg, a)
+            drawPath(f, front, a)
+        }
     } }
 }
 

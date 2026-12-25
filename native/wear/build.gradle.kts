@@ -22,8 +22,8 @@ android {
         manifestPlaceholders["appName"] = if (play) "더블블룸" else "더블블룸 베타"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1003
-        versionName = "2.1.0"
+        versionCode = 1004
+        versionName = "2.1.1"
     }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {

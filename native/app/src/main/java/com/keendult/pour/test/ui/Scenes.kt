@@ -85,7 +85,7 @@ private fun BoxWithConstraintsScope.frame(ring: Float, words: Float, gap: Float,
 }
 /** 축하 글자의 높이 (시안 칸) */
 private const val CHEER = 78f
-private fun DrawScope.cheer(s: String, f: Frame, c: PourColors, t: Float) { val z = CHEER * f.k / BLOOM_H; bloom(s, f.tx - bloomWidth(s) * z / 2, f.hy, z, c.txt, c.btn, c.bg, t) }
+private fun DrawScope.cheer(s: String, f: Frame, c: PourColors, t: Float) { val z = CHEER * f.k / bloomHeight(s); bloom(s, f.tx - bloomWidth(s) * z / 2, f.hy, z, c.txt, c.btn, c.bg, t) }
 
 /** 한 줄. [fit]보다 길면 줄임 */
 private fun DrawScope.say(tm: TextMeasurer, s: String, x: Float, y: Float, px: Float, col: Color, w: FontWeight = FontWeight.SemiBold, side: Float = .5f, alpha: Float = 1f, fit: Float = size.width * .92f) {
