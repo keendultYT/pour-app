@@ -115,6 +115,7 @@ import com.keendult.pour.test.ui.ResultPanel
 import com.keendult.pour.test.ui.ScaleActions
 import com.keendult.pour.test.ui.ScalePanel
 import com.keendult.pour.test.ui.ScaleScreen
+import com.keendult.pour.test.ui.word
 import com.keendult.pour.test.ui.pour
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -168,6 +169,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeViewModel, br: BrewViewModel, cv: CuppingViewModel, gv: GrindViewModel, cm: CommunityViewModel, pr: PracticeViewModel, fb: FeedbackViewModel, ai: LinkViewModel, adv: AdviceViewModel, opened: Int, go: androidx.compose.runtime.MutableState<Go?> = remember { mutableStateOf(null) }) {
     var settings by rememberSaveable { mutableStateOf(false) }
+    var wrist by rememberSaveable { mutableStateOf(false) }   // 워치 연결 화면
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
     var bookPart by rememberSaveable { mutableIntStateOf(0) }          // 레시피 · 기록 · 커뮤니티
@@ -192,6 +194,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         vm.records.load()
         if (vm.records.list.value.isNotEmpty() || vm.scale.known().isNotEmpty() && first == First.WAIT) greeted() else if (first == First.WAIT) first = First.HELLO
     }
+    val watch by app.watch.state.collectAsStateWithLifecycle()
     // 앱이 꺼지기 전에 내리던 것이 있으면 이어 갈지 물음
     var left by remember { mutableStateOf<Kept?>(null) }
     LaunchedEffect(Unit) {
@@ -204,6 +207,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 앱 사용 로그: 연 화면과 추출 시작·끝만. 원두·닉네임·기록 내용은 적지 않음
     val trail = remember { (ctx.applicationContext as PourApp).trail }
     val here = when {
+        wrist -> "워치 연결"
         ai.page != null -> "AI 연결"
         adv.page != null || adv.asking -> "AI 조언"
         br.open -> if (br.active) "레시피 추출 · 붓기" else if (br.result != null) "레시피 추출 · 결과" else "레시피 추출 · 준비"
@@ -243,12 +247,12 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun addCup() { if (scale.demo) { cup.startDemo(); return }; forCup = true; picking = true; if (allowed()) search() else ask.launch(BLE_PERMS) }
     fun openScale() { forCup = false; picking = true; if (scale.link == Link.OFF) { if (allowed()) search() else ask.launch(BLE_PERMS) } }
     LifecycleStartEffect(Unit) {
-        vm.visible = true; fb.visible(true); ai.visible(true)
+        vm.visible = true; fb.visible(true); ai.visible(true); app.watch.visible(true)
         vm.scale.active = true
         may = allowed(); blue = vm.scale.bluetoothOn
         if (allowed()) vm.scale.wake()
         else if (first == First.OFF) ctx.getSharedPreferences("scale", 0).let { p -> if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) } } // 처음 한 번만 물음
-        onStopOrDispose { vm.visible = false; fb.visible(false); ai.visible(false); vm.scale.rest(); trail.add("앱이 화면에서 내려감"); kotlin.concurrent.thread { trail.save() } }
+        onStopOrDispose { vm.visible = false; fb.visible(false); ai.visible(false); app.watch.visible(false); vm.scale.rest(); trail.add("앱이 화면에서 내려감"); kotlin.concurrent.thread { trail.save() } }
     }
 
     // 첫 연결 화면을 보는 동안 블루투스를 켜거나 권한을 주면 바로 찾음
@@ -273,7 +277,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         if (left != null) return@LaunchedEffect
         trail.add("위젯에서 열기")
         if (br.open || cv.open || gv.full || pr.open || cm.step != null || sh.portion != null || !vm.ui.idle) { if (g.at != Go.SCALE) vm.scale.say("하던 것을 끝내고 다시 눌러 주세요"); return@LaunchedEffect }
-        rc.sheet = null; rc.reading = null; settings = false; sh.sheet = null; ai.page = null; adv.close(); vm.closeResult()
+        rc.sheet = null; rc.reading = null; settings = false; sh.sheet = null; ai.page = null; adv.close(); wrist = false; vm.closeResult()
         when (g.at) {
             Go.BEANS -> { tab = 2; sh.showPart(0); sh.shelf.bean(g.id)?.let { sh.goTo = BeanKey(it.id) } }
             Go.RECIPES -> { tab = 1; bookPart = 0 }
@@ -432,7 +436,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
         )
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
-        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, listOf(adv.who, if (ai.pals.isEmpty()) "" else "PC의 ${ai.pals}").filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "조언 받기, PC의 AI와 함께 보기" }, ai.state.offers.size, tr.word, { settings = false; tr.page = true }, { settings = false; ai.page = LinkPage.Hub }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
+        com.keendult.pour.test.ui.SettingsPanel(settings, vm.bookFirst, vm::startWithBook, { settings = false; sh.guides = true }, { settings = false; bk.open = true }, { settings = false; fb.open() }, cm::plan, listOf(adv.who, if (ai.pals.isEmpty()) "" else "PC의 ${ai.pals}").filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "조언 받기, PC의 AI와 함께 보기" }, ai.state.offers.size, watch.word(), { settings = false; wrist = true }, tr.word, { settings = false; tr.page = true }, { settings = false; ai.page = LinkPage.Hub }, { settings = false; ai.page = LinkPage.Box }) { settings = false }
+        val askWatch = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { app.watch.look() }
+        com.keendult.pour.test.ui.WatchScreen(wrist, watch, remember { app.watch.let { w -> com.keendult.pour.test.ui.WatchActs({ if (allowed()) w.look() else askWatch.launch(BLE_PERMS) }, w::unlook, w::pick, w::forget, w::buzz, w::tap, w::test) } }) { wrist = false }
         com.keendult.pour.test.ui.LinkScreens(ai, adv.ai, adv::choose, beans = sh.shelf.beans.collectAsStateWithLifecycle().value, rc::save, rc::newId)
         if (first != First.OFF) {
             val hi = HelloActs(

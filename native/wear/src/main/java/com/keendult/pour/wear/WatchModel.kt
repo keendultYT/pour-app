@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.data.absorbOf
+import com.keendult.pour.test.data.toJson
 import com.keendult.pour.test.data.toRecord
 import com.keendult.pour.test.scale.Brew
 import com.keendult.pour.test.scale.Finished
@@ -20,6 +21,7 @@ import com.keendult.pour.test.scale.Meter
 import com.keendult.pour.test.scale.Phase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import kotlin.math.max
 
 sealed interface At {
@@ -78,7 +80,7 @@ class WatchModel(app: Application) : AndroidViewModel(app) {
                 was = s.link
             }
         }
-        phone.onTold = ::told
+        phone.onTold = ::told; phone.onMail = ::mail
     }
 
     // ---------- 오가기 ----------
@@ -172,9 +174,34 @@ class WatchModel(app: Application) : AndroidViewModel(app) {
     private var told = false
     private fun told(s: Told) {
         val l = lookOf(s); phoneLook = l
-        if (s.phase == Told.DONE && !told) { told = true; buzz(Cue.DONE); return }
-        if (s.phase != Told.DONE) { if (told || s.phase == Told.PREP) phoneCues.reset(); told = false; phoneCues.next(l, s.step, s.phase == Told.POUR, false, true)?.let { buzz(it) } }
+        if (s.phase == Told.DONE && !told) { told = true; felt(Cue.DONE); return }
+        if (s.phase != Told.DONE) { if (told || s.phase == Told.PREP) phoneCues.reset(); told = false; phoneCues.next(l, s.step, s.phase == Told.POUR, false, true)?.let { felt(it) } }
     }
-    fun phoneLost() = buzz(Cue.LOST)
+    /** 폰 설정에서 진동을 끄면 폰에서 내리는 동안에는 안 울림 */
+    private fun felt(c: Cue) { if (prefs.getBoolean("phoneBuzz", true)) buzz(c) }
+    fun phoneLost() = felt(Cue.LOST)
+    /** 폰의 다음 · 준비 끝 · 시작 단추를 대신 누름 */
+    fun phoneTap() { buzz(Cue.TICK); phone.mail(JSONObject().put("t", "tap")) }
+
+    /** 이 워치의 번호. 폰이 다음에도 내 워치인지 알아봄 */
+    private val id get() = prefs.getString("id", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit { putString("id", it) } }
+    private val name get() = try { bloom.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.name } catch (_: SecurityException) { null } ?: android.os.Build.MODEL
+    private fun mail(o: JSONObject) {
+        fun say(t: String) = JSONObject().put("t", t)
+        when (o.optString("t")) {
+            "hello" -> phone.mail(say("hello").put("id", id).put("name", name).put("ver", BuildConfig.VERSION_NAME).put("book", bloom.mineKey).put("n", bloom.own.size))
+            "set" -> prefs.edit { putBoolean("phoneBuzz", o.optBoolean("buzz", true)) }
+            "test" -> buzz(Cue.STOP)
+            "idle" -> { phoneLook = null; told = false; phoneCues.reset(); phone.rest() }
+            "book" -> { bloom.keepMine(o); phone.mail(say("book").put("n", bloom.own.size)) }
+            // 저울에 바로 붙어 내린 기록. 폰이 받았다고 할 때까지는 다음에도 다시 보냄. 체험은 안 보냄
+            "records" -> viewModelScope.launch {
+                records.load(); val sent = prefs.getStringSet("sent", emptySet()).orEmpty()
+                records.list.value.filter { !it.demo && it.id !in sent }.forEach { phone.mail(say("rec").put("r", it.toJson())) }; phone.mail(say("end"))
+            }
+            "got" -> { val a = o.optJSONArray("ids") ?: return; val have = records.list.value.map { it.id }.toSet()
+                prefs.edit { putStringSet("sent", (prefs.getStringSet("sent", emptySet()).orEmpty() + (0 until a.length()).map { a.optString(it) }).filter { it in have }.toSet()) } }
+        }
+    }
     fun phoneOn() = buzz(Cue.TICK)
 }

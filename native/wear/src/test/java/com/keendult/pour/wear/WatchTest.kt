@@ -12,7 +12,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.keendult.pour.test.scale.Brew
 import com.keendult.pour.test.scale.Phase
+import com.keendult.pour.test.scale.kept
+import com.keendult.pour.test.watch.Tell
+import com.keendult.pour.test.watch.Wire
+import com.keendult.pour.test.watch.tell
 import com.keendult.pour.wear.ui.Screen
 import com.keendult.pour.wear.ui.WatchApp
 import org.junit.Assert.*
@@ -107,6 +112,34 @@ class WatchTest(private val dp: Int) {
         val c = app.buzz.log.filter { it != Cue.TICK && it != Cue.LOST }
         assertEquals(listOf(Cue.GO, Cue.STOP, Cue.COUNT, Cue.COUNT, Cue.COUNT, Cue.GO, Cue.OVER, Cue.DONE), c)
         vm.back(); assertFalse(p.state.value.on)
+    }
+
+    /** 폰 앱이 진짜로 보내는 것: 폰에서 내리는 추출이 워치에서 직접 내릴 때와 같은 진동으로 */
+    @Test fun phone_app() {
+        show(); vm.open(At.Phone); val p = vm.phone; p.linked(true); val out = ArrayList<org.json.JSONObject>(); val j = Wire.Join(Wire.UP); p.wire = { b -> assertTrue(b.size <= 20); j.add(b)?.let { out += it } }
+        fun send(o: org.json.JSONObject) { Wire.frames(o, 20, Wire.DOWN).forEach { p.hear(it) }; run(100) }
+        fun t(k: String) = org.json.JSONObject().put("t", k)
+        send(t("hello")); val h = out.single(); assertEquals("2.1.0", h.getString("ver")); assertTrue(h.getString("id").length > 20); assertEquals("", h.getString("book"))
+        // 내 레시피 담기
+        val lib = vm.book.lib; val l = listOf(lib[0].copy(id = "c1", name = "내가 만든 것 하나"), lib[3].copy(id = "c2", name = "내가 만든 것 둘"))
+        send(t("book").put("key", "k1").put("l", org.json.JSONArray(l.map { it.kept() }))); assertEquals(2, out.last().getInt("n")); assertEquals("내가 만든 것 하나", vm.recipe("c1")!!.name); send(t("hello")); assertEquals("k1", out.last().getString("book"))
+        assertEquals("껐다 켜도 남음", listOf("c1", "c2"), WearApp().also { x -> android.content.ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", android.content.Context::class.java).apply { isAccessible = true }.invoke(x, app.baseContext) }.own.map { it.id })
+        // 기록 넘기기: 받았다고 하기 전까지는 다시 보냄. 체험은 안 보냄
+        val r = com.keendult.pour.test.data.recordFrom(org.json.JSONObject().put("id", "h5").put("date", 5L).put("name", "저울 추출").put("t", 100).put("w", 200).put("samples", org.json.JSONArray((0..400).map { org.json.JSONArray(listOf(it / 4.0, it / 2.0)) })))
+        kotlinx.coroutines.runBlocking { vm.records.load(); vm.records.add(r); vm.records.add(r.copy(id = "h6").tried(true)) }
+        fun recs(): List<String> { out.clear(); send(t("records")); run(200); assertEquals("end", out.last().getString("t")); return out.dropLast(1).map { it.getJSONObject("r").getString("id") } }
+        assertEquals(listOf("h5"), recs()); assertEquals(401, out[0].getJSONObject("r").getJSONArray("samples").length()); assertEquals(listOf("h5"), recs()); send(t("got").put("ids", org.json.JSONArray(listOf("h5")))); assertTrue(recs().isEmpty())
+        // 준비 단추
+        val b = Brew(lib.first { x -> "더블" in x.name && x.pours.all { it.at != null } }); var now = 0.0; b.tick(now, 0.0, true)
+        fun tell(q: Tell) { p.hear(Wire.words(q)); p.hear(Wire.state(q, 0)) }
+        tell(b.tell(true)); run(80); shot("app_prep"); out.clear(); tap("준비 끝"); assertEquals("tap", out.single().getString("t"))
+        b.prepared(0.0, true); app.buzz.log.clear(); val n = b.recipe.pours.size; var from = -1.0; val shots = HashSet<Int>()
+        while (b.phase != Phase.DONE && now < 400) { now += .1; if (from < 0 && now > 2) from = now; val w = if (from < 0) 0.0 else Brew.demo(b.recipe, now - from); b.tick(now, w, true); if (Math.round(now * 10) % 2 == 0L) { val q = b.tell(true); tell(q); if (q.code != Tell.POUR && shots.add(q.code) || q.code == Tell.POUR && q.weight > 25 && shots.add(2)) { run(30); shot("app_${q.code}") } } }
+        assertEquals(Phase.DONE, b.phase); tell(b.tell(true)); val c = app.buzz.log
+        assertEquals("$c", n, c.count { it == Cue.GO }); assertEquals("$c", n, c.count { it == Cue.STOP }); assertEquals("$c", 3 * (n - 1), c.count { it == Cue.COUNT }); assertEquals("$c", 1, c.count { it == Cue.DONE }); assertEquals("$c", 0, c.count { it == Cue.OVER })
+        send(t("idle")); assertNull(vm.phoneLook); shot("app_idle"); send(t("test")); assertEquals(Cue.STOP, c.last())
+        send(t("set").put("buzz", false)); c.clear(); p.hear(pack(2, 0, 3, 5.0, 45, 1.0, .1)); p.hear(pack(2, 0, 3, 44.5, 45, 5.0, 1.0)); assertTrue("끄면 안 울림 $c", c.isEmpty())
+        vm.back(); vm.scale.startDemo(); vm.open(At.Modes); vm.open(At.Groups); run(300); shot("app_groups"); tap("내 레시피"); shot("app_mine"); tap("내가 만든 것 둘"); assertEquals(At.Info("c2"), vm.at)
     }
 
     @Test fun words_fit() { assertEquals(listOf(0L, 90L, 60L, 90L, 60L, 90L), Cue.OVER.times().toList()); Cue.entries.forEach { assertEquals(it.times().size, it.amps().size) } }

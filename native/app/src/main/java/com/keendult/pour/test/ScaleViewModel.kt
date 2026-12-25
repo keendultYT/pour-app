@@ -29,6 +29,7 @@ import com.keendult.pour.test.data.g
 import com.keendult.pour.test.data.Kept
 import org.json.JSONObject
 import com.keendult.pour.test.scale.Sample
+import com.keendult.pour.test.watch.tell
 import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -164,7 +165,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val t = now()
         settle(); watchRoles(t)
         // 소분하는 동안은 원두 무게를 추출로 보지 않음
-        if (pour.portioning || pour.brewing || pour.holding) { away = true; return }
+        if (pour.portioning || pour.brewing || pour.holding) { away = true; pour.flowing = false; if (!pour.brewing) pour.watch.show(null); return }
         if (away) { away = false; if (meter.idle) meter.reset() }
         // 신호가 끊긴 동안은 마지막 무게로 끝을 판단하지 않음 (타이머는 실제 시간이라 계속 감)
         val live = scale.live
@@ -175,6 +176,8 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             if (b.finished != null && result == null) keep(b)
             publish(t, live)
             guard(t, b.active) { Now(b.recipe.name, b.time(), b.shownWeight, b.brief(live), b.far) }
+            pour.flowing = b.active
+            pour.watch.show(if (scale.isConnected || b.phase != Phase.PREP) b.tell(live) else null, if (b.phase == Phase.PREP) ::startStop else null)
             if (b.active) remember(t, Kept.SCALE, b.recipe.name, b.where) { b.keep() } else if (b.finished == null) pour.running.done()
             return
         }
@@ -182,6 +185,8 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         if (meter.tick(t, scale.raw, live, scale.rawAt, m)) scale.say("이어서 재요")
         publish(t, live)
         guard(t, meter.running) { Now(meter.ghost?.name ?: "저울 추출", meter.time(t), meter.weight, if (live) "유량 ${meter.flowShown.g()}g/s" else "저울 신호가 끊겼어요 · 시간은 계속 가요") }
+        pour.flowing = meter.running
+        pour.watch.show(if (scale.isConnected || !meter.idle) meter.tell(t, live) else null, if (meter.idle) ::startStop else null)
         // 결과 창에서 저장하거나 버릴 때까지는 적어 둔 것을 남김
         if (meter.running) remember(t, Kept.FREE, meter.ghost?.name ?: "저울 추출", "") { meter.keep(t) } else if (meter.idle) pour.running.done()
     }

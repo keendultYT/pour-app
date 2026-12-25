@@ -67,6 +67,17 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     /** Ollama · LM Studio의 기본 포트 */
     open fun pcPort(lm: Boolean) = if (lm) 1234 else 11434
     open fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = k.base
+    /** 워치 블루투스. 시험에서는 가짜로 바꿈 */
+    open val air: com.keendult.pour.test.watch.Air by lazy { com.keendult.pour.test.watch.BleAir(this) }
+    val watch by lazy {
+        com.keendult.pour.test.watch.WatchLink(air, getSharedPreferences("watch", 0), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate),
+            { recipes.takeIf { it.isNotEmpty() } }, { l -> records.merge(l, false).also { if (it > 0) com.keendult.pour.test.widget.updateWidgets(this) } }, { inBrew },
+        ).also { w -> w.say = { scale.say(it) }; w.log = { trail.add("워치 · $it") } }
+    }
+    /** 물을 붓는 중 (저울 화면이든 레시피북이든) */
+    val inBrew get() = pouring || flowing
+    /** 저울 화면에서 재는 중 */
+    var flowing = false
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
     val records by lazy { Records(this) }

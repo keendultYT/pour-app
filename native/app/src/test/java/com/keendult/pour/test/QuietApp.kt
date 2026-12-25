@@ -14,6 +14,7 @@ class QuietApp : PourApp() {
     override val locker get() = object : com.keendult.pour.test.ailink.Locker { override fun seal(b: ByteArray) = b.reversedArray(); override fun open(b: ByteArray) = b.reversedArray() }
     var pcPorts = 9 to 9; override fun pcPort(lm: Boolean) = if (lm) pcPorts.second else pcPorts.first
     var ai: String? = null; override fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = ai ?: error("시험은 진짜 AI에 묻지 않음")
+    val wrist = FakeWatch(); override val air get() = wrist
     override val cheers get() = false; override suspend fun finisherOpen() = false
     companion object { var logo = false }; override val opens get() = logo
     override val greets get() = false; override fun onCreate() { forget(); super.onCreate(); net = NoNet } }

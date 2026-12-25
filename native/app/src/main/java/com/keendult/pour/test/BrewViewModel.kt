@@ -41,6 +41,9 @@ import com.keendult.pour.test.scale.opt
 import com.keendult.pour.test.data.Kept
 import org.json.JSONObject
 import com.keendult.pour.test.scale.Prep
+import com.keendult.pour.test.data.g
+import com.keendult.pour.test.watch.Tell
+import com.keendult.pour.test.watch.tell
 import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -236,7 +239,13 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             if (link.isConnected || pour.guard.now != null) pour.guard.show(t, Now(b.recipe.name, b.time(), b.shownWeight, b.brief(live), b.far))
             pour.running.tick(t) { keep(b, p) }
         } else pour.guard.stop()
+        pour.watch.show(b?.tell(live) ?: p.tell(askDose != null), if (b == null && askDose == null && prepUi != null) ::next else null)
     }
+    /** 준비 단계: 워치에는 지금 할 일 하나만 */
+    private fun Prep.tell(asking: Boolean) = Tell(
+        Tell.PREP, if (asking) "폰에서 정해 주세요" else key?.title.orEmpty(), sub = if (asking) "원두 양이 달라요" else if (key == Prep.Key.BEANS || key == Prep.Key.DOSE) "목표 ${goal.g()}g" else "", act = if (step == steps.size - 1) "붓기로" else "다음",
+        weight = weight, ring = if (key == Prep.Key.BEANS || key == Prep.Key.DOSE) weight / goal else 0.0,
+    )
 
     private fun publish(live: Boolean = pour.scale.live) {
         val p = prep ?: return; val on = pour.scale.isConnected; val b = brew

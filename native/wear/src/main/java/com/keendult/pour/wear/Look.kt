@@ -55,7 +55,7 @@ fun lookOf(b: Brew, live: Boolean): Look {
 /** 폰이 보내 준 것 */
 fun lookOf(s: Told): Look = when (s.phase) {
     Told.POUR -> if (s.target <= 0) Look(s.name, whole(s.weight), "g", s.sub, small = clock(s.time), ring = s.ring, lead = true)
-        else pouring(s.step, s.steps, s.weight, s.target.toDouble(), if (s.over) s.target.toDouble() - 3 else 1e9, s.time, s.ring, false, 0.0).let { if (it.kind == Kind.OVER) it.copy(line = s.sub.ifEmpty { "멈춰요" }) else it }
+        else pouring(s.step, s.steps, s.weight, s.target.toDouble(), if (s.over) s.target.toDouble() - 3 else 1e9, s.time, s.ring, s.name == com.keendult.pour.test.watch.Tell.NOW, s.flow).let { if (it.kind == Kind.OVER) it.copy(line = s.sub.ifEmpty { "멈춰요" }) else it }
     Told.WAIT, Told.COUNT -> s.left?.let { waiting(it, s.add, s.time, s.ring) } ?: Look(s.name.ifEmpty { "기다려요" }, clock(s.time), "", s.sub.ifEmpty { s.hint }, ring = s.ring, lead = true)
     Told.DRAW -> Look("내려가는 중", clock(s.time), "", s.sub, if (s.tone == "warn") Ink.WARN else Ink.GOOD, "드리퍼를 들면 끝", s.ring, true)
     Told.DONE -> Look("완성", clock(s.time), "", "${whole(s.weight)}g", Ink.MAIN, "", 1f)

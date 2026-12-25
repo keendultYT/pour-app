@@ -26,7 +26,7 @@ import com.keendult.pour.test.Looks
 
 /** 설정: 글씨 크기 · 화면 밝기 · 처음 여는 화면 · 백업 · 버전 */
 @Composable
-fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, /** AI 연결: 지금 상태 · 확인할 제안 수 */ link: String = "", offers: Int = 0, /** 해본 것: 지금 상태 */ tried: String = "", onTried: () -> Unit = {}, onLink: () -> Unit = {}, onOffers: () -> Unit = {}, onClose: () -> Unit) = BottomPanel(open, onClose) {
+fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> Unit, onGuides: () -> Unit, onBackup: () -> Unit, onTell: () -> Unit, onAlert: () -> Unit, /** AI 연결: 지금 상태 · 확인할 제안 수 */ link: String = "", offers: Int = 0, /** 워치 연결: 지금 상태 */ watch: String = "", onWatch: () -> Unit = {}, /** 해본 것: 지금 상태 */ tried: String = "", onTried: () -> Unit = {}, onLink: () -> Unit = {}, onOffers: () -> Unit = {}, onClose: () -> Unit) = BottomPanel(open, onClose) {
     val ctx = LocalContext.current
     PanelTitle("설정")
     if (offers > 0) OfferBox(offers, onOffers, Modifier.padding(top = 10.dp))
@@ -60,6 +60,8 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     LinkRow("사용 안내", "움직이는 그림으로 다시 보기", onGuides)
     HorizontalDivider(color = pour.line)
     LinkRow("해본 것", tried, onTried)
+    HorizontalDivider(color = pour.line)
+    LinkRow("워치 연결", watch, onWatch)
     HorizontalDivider(color = pour.line)
     LinkRow("AI 연결", link, onLink)
     HorizontalDivider(color = pour.line)

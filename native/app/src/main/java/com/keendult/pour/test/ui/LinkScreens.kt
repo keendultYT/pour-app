@@ -58,12 +58,12 @@ internal fun OfferBox(n: Int, onClick: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun Plate(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
+internal fun Plate(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
     modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
 ) { Column(Modifier.padding(horizontal = 16.dp), content = content) }
 
 @Composable
-private fun SwitchLine(t: String, sub: String, on: Boolean, f: ((Boolean) -> Unit)?) = Row(
+internal fun SwitchLine(t: String, sub: String, on: Boolean, f: ((Boolean) -> Unit)?) = Row(
     Modifier.fillMaxWidth().then(if (f != null) Modifier.toggleable(on, role = Role.Switch, onValueChange = f) else Modifier).heightIn(min = 56.dp).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.titleSmall); Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }
@@ -71,11 +71,11 @@ private fun SwitchLine(t: String, sub: String, on: Boolean, f: ((Boolean) -> Uni
 }
 
 @Composable
-private fun Title2(t: String) = Text(t, Modifier.padding(start = 2.dp, top = 8.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall)
+internal fun Title2(t: String) = Text(t, Modifier.padding(start = 2.dp, top = 8.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall)
 @Composable
 private fun Small(t: String, modifier: Modifier = Modifier) = Text(t, modifier, color = pour.sub, style = MaterialTheme.typography.bodySmall)
 
-private fun ago(t: Long, now: Long) = when { now - t < 60_000 -> "방금"; now - t < 3_600_000 -> "${(now - t) / 60_000}분 전"; t >= today0(now) -> SimpleDateFormat("H:mm", Locale.US).format(Date(t)); else -> md(t) }
+internal fun ago(t: Long, now: Long) = when { now - t < 60_000 -> "방금"; now - t < 3_600_000 -> "${(now - t) / 60_000}분 전"; t >= today0(now) -> SimpleDateFormat("H:mm", Locale.US).format(Date(t)); else -> md(t) }
 
 @Composable
 fun LinkScreens(vm: LinkViewModel, /** 앱에서 바로 답하는 AI */ mine: MyAi?, onPick: () -> Unit, beans: List<Bean>, onRecipe: (Recipe) -> Unit, newId: () -> String) {

@@ -144,6 +144,7 @@ private fun Free(vm: WatchModel) {
 }
 
 // ---------- 레시피 ----------
+private const val MINE = "내 레시피"
 /** 이름 끝의 "· 15g"은 아랫줄에 있으니 뺌 */
 private fun Recipe.short() = name.removeSuffix(" · ${dose.n()}g")
 private fun Recipe.brief() = "${dose.n()}g · ${pourWater.n()}g · ${pours.size}번"
@@ -152,12 +153,13 @@ private fun Groups(vm: WatchModel) = Rows {
     val used = vm.recent.mapNotNull(vm::recipe)
     item { Head("레시피") }
     used.take(3).forEach { r -> item { Row1(r.short(), r.brief(), main = r === used[0]) { vm.open(At.Info(r.id)) } } }
-    vm.book.grouped(vm.book.shown.filter { !it.ratio }).forEach { l -> item { Row1(l[0].group, "${l.size}개") { vm.open(At.Group(l[0].group)) } } }
+    val mine = vm.book.own; if (mine.isNotEmpty()) item { Row1(MINE, "${mine.size}개") { vm.open(At.Group(MINE)) } }
+    vm.book.grouped(vm.book.lib).forEach { l -> item { Row1(l[0].group, "${l.size}개") { vm.open(At.Group(l[0].group)) } } }
 }
 @Composable
 private fun Group(name: String, vm: WatchModel) = Rows {
     item { Head(name) }
-    vm.book.shown.filter { !it.ratio && it.group == name }.forEach { r -> item { Row1(r.short(), r.brief()) { vm.open(At.Info(r.id)) } } }
+    (if (name == MINE) vm.book.own else vm.book.lib.filter { it.group == name }).forEach { r -> item { Row1(r.short(), r.brief()) { vm.open(At.Info(r.id)) } } }
 }
 @Composable
 private fun Info(r: Recipe, vm: WatchModel) = Rows {
@@ -237,7 +239,7 @@ private fun Phone(vm: WatchModel) {
     val e = s.error
     if (e != null && !s.connected) Dial(e) { disc(); text(150f, 146f, 24f, Warn, e.substringBefore(" · ")); text(150f, 180f, 20f, Sub, e.substringAfter(" · ", "")) }
     else if (s.lost) Dial("폰과 끊겼어요") { ring(l?.ring ?: 0f, false); disc(); text(150f, 112f, 25f, Warn, "폰과 끊겼어요"); text(150f, 176f, 54f, Txt, clock(s.told?.time ?: 0.0)); text(150f, 214f, 21f, Sub, "다시 연결하는 중") }
-    else if (l != null && s.connected) Dial(listOf(l.top, l.big + l.unit, l.line).filter { it.isNotEmpty() }.joinToString(", ")) { look(l) }
+    else if (l != null && s.connected) Dial(listOf(l.top, l.big + l.unit, l.line).filter { it.isNotEmpty() }.joinToString(", "), on = { s.told?.act?.takeIf { it.isNotEmpty() && s.told?.phase == com.keendult.pour.wear.Told.PREP }?.let { Pill(it, 95, 226, 110, 46, true) { vm.phoneTap() } } }) { look(l) }
     else Dial(if (s.connected) "폰과 연결됨" else "폰 기다리는 중") {
         ring(if (s.connected) 1f else a, !s.connected); disc(); it.logo(k, 96f, 120f)
         text(150f, 168f, 25f, if (s.connected) Good else Txt, if (s.connected) "폰과 연결됐어요" else "폰 기다리는 중"); text(150f, 202f, 20f, Sub, if (s.connected) "폰에서 내리면 보여요" else "폰에서 워치를 찾아 주세요")
