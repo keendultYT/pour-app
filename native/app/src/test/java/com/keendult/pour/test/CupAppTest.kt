@@ -77,7 +77,7 @@ class CupAppTest {
         cv.leave(); ShadowLooper.idleMainLooper(400, TimeUnit.SECONDS); pass(.5); cv.resume(); pass(1.0); see("균일성"); assertEquals("식으며", base, dial()); snap("cool")
         rule.onNodeWithContentDescription("클린컵 1번 컵").performClick(); pass(.3); assertFalse(cv.now!!.samples[cv.now!!.samples.indices.first { !cv.now!!.samples[it].check("clean", 0) }].check("clean", 0))
         tap("점수표 전체"); see("결점은"); snap("panel_full"); tap("확인"); assertNull(cv.sheet)
-        tap("결과 보기"); see("커핑 결과"); see("저울로 잰 양"); snap("result")
+        tap("결과 보기"); see("커핑 결과"); see("저울로 측정한 양"); snap("result")
         val top = cv.now!!.let { it.samples[it.rank()[0]].total(1) }
         tap("기록 저장"); until("saved") { cv.saved.size == 1 }; pass(1.0); assertFalse(cv.open); see("기록 1"); see("%.2f".format(top)); snap("history")
         rule.onNodeWithText("%.2f".format(top), useUnmergedTree = true).performClick(); pass(1.0); see("커핑 기록"); snap("record")

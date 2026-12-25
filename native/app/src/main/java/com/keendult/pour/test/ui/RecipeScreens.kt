@@ -46,12 +46,12 @@ import com.keendult.pour.test.data.n
 
 private val TAGS = listOf("" to "전체", "nocomp" to "대회 빼고", "공식" to "공식", "공유" to "공유", "대회" to "대회", "mine" to "내 것")
 
-/** 레시피북 제목 줄. 좁거나 글자를 크게 쓰면 개수와 제목부터 줄여 아이콘 자리를 지킴 */
+/** 레시피북 제목 줄. 좁거나 글자를 크게 쓰면 개수부터 빼서 아이콘 자리를 지킴 */
 @Composable
 fun BookBar(at: Int, count: Int, onPick: (Int) -> Unit, end: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) {
     val k = androidx.compose.ui.platform.LocalDensity.current.fontScale
     androidx.compose.foundation.layout.BoxWithConstraints { val h = LocalHinge.current?.takeIf { it.book }; val x = LocalStageEdge.current.x.coerceAtLeast(0f)
-        val w = (if (h != null) minOf(maxWidth, with(androidx.compose.ui.platform.LocalDensity.current) { (h.left - x).toDp() }) else maxWidth) / k; TopBar(if (w >= 350.dp) "레시피북" else null, { SubTabs(listOf(0 to "레시피", 1 to if (count > 0 && w >= 400.dp) "기록 $count" else "기록", 2 to "커뮤니티"), at, onPick) }, endPad = 4.dp, end = end) }
+        val w = (if (h != null) minOf(maxWidth, with(androidx.compose.ui.platform.LocalDensity.current) { (h.left - x).toDp() }) else maxWidth) / k; TopBar("레시피북", tabs = { SubTabs(listOf(0 to "레시피", 1 to if (count > 0 && w >= 400.dp) "기록 $count" else "기록", 2 to "커뮤니티"), at, onPick) }, endPad = 4.dp, end = end) }
 }
 
 @Composable

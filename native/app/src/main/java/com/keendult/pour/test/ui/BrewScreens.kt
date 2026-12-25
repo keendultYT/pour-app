@@ -92,15 +92,19 @@ fun BrewScreen(vm: BrewViewModel, book: Book, scale: ScaleState, beans: List<Bea
     val done = vm.result?.let { id -> records.find { it.id == id } }
     fun leave() { if (vm.result != null || vm.prepUi?.let { it.step == 0 } == true) vm.close() else quit = true }
     BackHandler { if (done != null) onSaved(); leave() }
-    Box(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().background(pour.bg)) {
         val p = vm.prepUi; val u = vm.ui
-        if (done != null) result(done)
+        if (done != null) Safe { result(done) }
         else if (p != null) PrepScreen(vm, r, book, p, scale, beans, waters, records, picks, hinge, ::leave)
-        else if (u != null) PourScreen(u, scale, vm.at, vm::time, PourActions(vm::zero, vm::pause, vm::stop, vm::back, ::leave, picks.scale), hinge, vm.setup.temp, listOfNotNull(beans.find { it.id == vm.setup.bean }?.label, listOf(vm.setup.grinder, vm.setup.setting).filter { it.isNotEmpty() }.joinToString(" ").takeIf { vm.setup.setting.isNotEmpty() }, waters.find { it.id == vm.setup.water }?.name).joinToString(" · ").ifEmpty { "원두와 분쇄도는 끝나고 넣어도 돼요" }, vm.goal?.let { it to vm.filled })
+        else if (u != null) Safe { PourScreen(u, scale, vm.at, vm::time, PourActions(vm::zero, vm::pause, vm::stop, vm::back, ::leave, picks.scale), hinge, vm.setup.temp, listOfNotNull(beans.find { it.id == vm.setup.bean }?.label, listOf(vm.setup.grinder, vm.setup.setting).filter { it.isNotEmpty() }.joinToString(" ").takeIf { vm.setup.setting.isNotEmpty() }, waters.find { it.id == vm.setup.water }?.name).joinToString(" · ").ifEmpty { "원두와 분쇄도는 끝나고 넣어도 돼요" }, vm.goal?.let { it to vm.filled }) }
     }
     vm.askDose?.let { d -> if (!quit) DoseDialog(r, d, vm::ratio) }
-    if (quit) AskDialog("그만 내릴까요?", if (vm.active) "지금까지 부은 것은 기록하지 않아요." else "준비하면서 잰 무게는 지워져요.", "그만두기", vm::close) { quit = false }
+    if (quit) AskDialog("그만 내릴까요?", if (vm.active) "지금까지 부은 것은 기록하지 않아요." else "준비하면서 측정한 무게는 지워져요.", "그만두기", vm::close) { quit = false }
 }
+
+/** 상태 줄과 아래 막대를 피한 자리. 떠오르는 창은 이 밖에 둬야 뒤가 끝까지 어두워짐 */
+@Composable
+private fun Safe(content: @Composable () -> Unit) = Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { content() }
 
 // ---------- 준비 ----------
 private class PrepSay(val text: String, val unit: String, val under: String, val turn: Double, val live: String)
@@ -173,7 +177,7 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
     val head = @Composable { StageHead(r.name, vm.plan(p.dose).let { q -> listOf("원두 ${(p.grounds ?: p.goal).n()}g", "물 ${(q ?: r).pourWater.n()}g", vm.setup.temp?.let { "${it.n()}℃" }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ") }, leave) { ScaleChip(scale, picks.scale, Modifier.widthIn(max = 170.dp)) } }
     val bar = @Composable { StepBar(p.keys.map { it.short }, p.step) }
     val details = @Composable { Details(vm, r, p, k, records, beans, picks, duo) }
-    StageFrame(
+    Safe { StageFrame(
         head, bar, { dial(it) }, { t -> say(); if (first && !t) amount(Modifier) }, { t -> if (first && t) amount(Modifier); low() },
         { m, t -> Surface(m, shape = RoundedCornerShape(16.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) { Column(Modifier.scrolls().padding(horizontal = 18.dp, vertical = if (t) 6.dp else 0.dp)) { aim(Modifier.padding(top = if (t) 6.dp else 16.dp)); if (t) Lines(k, true, Modifier, ::open) else details() } } },
         sayMin = 96.dp, hinge = hinge,
@@ -202,11 +206,12 @@ private fun PrepScreen(vm: BrewViewModel, r: Recipe, book: Book, p: PrepUi, scal
             } }
         }
     }
+    }
     PopPanel(sheet != null, from, "이번 추출", "${if (p.alive) shown(p.weight) else "-"}g", { sheet = null }) {
         val st = rememberScrollState(); val tops = remember { mutableStateMapOf<String, Int>() }
         LaunchedEffect(sheet) { if (sheet != null) { withFrameNanos { }; st.scrollTo(tops[part] ?: 0) } }
-        Column(Modifier.weight(1f, fill = false).scrolls(st).padding(horizontal = 18.dp)) { Details(vm, r, p, k, records, beans, picks, duo) { a, y -> tops[a] = y } }
-        MainButton("확인", { sheet = null }, Modifier.fillMaxWidth().padding(14.dp))
+        Column(Modifier.weight(1f, fill = false).scrolls(st).padding(horizontal = 20.dp)) { Details(vm, r, p, k, records, beans, picks, duo) { a, y -> tops[a] = y } }
+        MainButton("확인", { sheet = null }, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp))
     }
     BottomPanel(aims, { aims = false }) { GoalPicker(vm.offers, vm.goal) { vm.aim(it); aims = false } }
     BottomPanel(guide, { guide = false }) {

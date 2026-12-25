@@ -83,8 +83,8 @@ internal fun Foot(content: @Composable RowScope.() -> Unit) = Box(Modifier.fillM
 internal fun Cover(/** 접힌 줄을 스스로 피하면 false */ page: Boolean = true, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing).then(if (page) Modifier.onePage() else Modifier), content = content)
 /** 창 안의 설명과 버튼 */
 @Composable
-internal fun ColumnScope.PanelBody(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.weight(1f, fill = false).scrolls().padding(horizontal = 18.dp, vertical = 12.dp), content = content)
-@Composable internal fun PanelFoot(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp), content = content)
+internal fun ColumnScope.PanelBody(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.weight(1f, fill = false).scrolls().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), content = content)
+@Composable internal fun PanelFoot(content: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), Arrangement.spacedBy(10.dp), content = content)
 /** 고르거나 보기만 하는 맛 */
 @Composable
 internal fun Taste(w: String, fl: Flavors?, on: Boolean = false, onClick: (() -> Unit)? = null) {
@@ -118,7 +118,7 @@ fun CommunityTab(vm: CommunityViewModel, recipe: Recipe?, count: Int, onPart: (I
             "rank" -> if (w.recipe == null) line("late") { Quiet("", "이번 주 레시피가 정해지면 순위가 시작돼요.\n그동안 올린 기록은 자유 기록에 모여요.") } else {
                 if (ranks.isEmpty()) line("none") { Quiet("", "아직 순위에 오른 기록이 없어요.\n첫 번째로 올려 보세요.") }
                 ranks.forEach { e -> line(e.id) { EntryRow(vm, e, vm.rankOf(e), e.id == shown?.id, ::open) } }
-                line("foot") { Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(6.dp)) { w.winner?.takeIf { it.who !in vm.me.hidden }?.let { Words("지난주 1위는 ${it.who}, ${it.score}점이에요.") }; Words("저울로 잰 이번 주 레시피만 순위에 들어가요. 매주 월요일 0시에 새로 시작해요.") } }
+                line("foot") { Column(Modifier.padding(top = 14.dp), Arrangement.spacedBy(6.dp)) { w.winner?.takeIf { it.who !in vm.me.hidden }?.let { Words("지난주 1위는 ${it.who}, ${it.score}점이에요.") }; Words("저울로 측정한 이번 주 레시피만 순위에 들어가요. 매주 월요일 0시에 새로 시작해요.") } }
             }
             "free" -> { if (free.isEmpty()) line("none") { Quiet("", "이번 주에 올라온 자유 기록이 아직 없어요.") }; free.forEach { e -> line(e.id) { EntryRow(vm, e, null, e.id == shown?.id, ::open) } } }
             else -> {
@@ -243,7 +243,7 @@ private fun ColumnScope.NameStep(vm: CommunityViewModel) {
         GoLine("전에 쓰던 이름이 있어요", true) { vm.show(CmSheet.RESTORE, it) }
         Head("같이 지킬 것")
         listOf("내가 내린 기록만 올려요.", "욕설, 광고, 남의 개인정보는 적지 않아요.", "신고된 글은 운영자가 보고 지울 수 있어요.").forEachIndexed { i, t ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.size(26.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).background(pour.txt, CircleShape), Alignment.Center) { Text("${i + 1}", color = pour.bg, style = MaterialTheme.typography.labelLarge) }; Text(t, color = pour.txt, style = MaterialTheme.typography.bodyMedium) }
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Text("${i + 1}", color = pour.acc, style = MaterialTheme.typography.titleMedium); Text(t, color = pour.txt, style = MaterialTheme.typography.bodyMedium) }
         }
     }
     Foot { MainButton("약속하고 계속", vm::named, Modifier.weight(1f)) }
@@ -306,7 +306,7 @@ private fun ColumnScope.DoneStep(vm: CommunityViewModel, s: CmStep.Done) {
 fun CommunityPanels(vm: CommunityViewModel, records: List<Record>, acts: CmActs) {
     val ctx = LocalContext.current; val e = vm.on; val sh = vm.sheet
     fun send(i: Intent, what: String) = try { ctx.startActivity(Intent.createChooser(i, what)) } catch (_: Exception) { acts.say("보낼 앱을 열지 못했어요") }
-    @Composable fun pop(k: CmSheet, title: String, live: String = "", body: @Composable ColumnScope.() -> Unit) = PopPanel(sh == k, vm.from, title, live, vm::closeSheet, true, body)
+    @Composable fun pop(k: CmSheet, title: String, live: String = "", body: @Composable ColumnScope.() -> Unit) = PopPanel(sh == k, vm.from, title, live, vm::closeSheet, body)
     if (e != null) {
         pop(CmSheet.MORE, "이 기록") {
             val mine = vm.mine(e) || vm.canTake(e)

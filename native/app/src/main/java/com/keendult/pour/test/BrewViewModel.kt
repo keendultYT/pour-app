@@ -229,7 +229,7 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             }
         } else {
             val ended = b.finished
-            if (b.tick(t, link.raw, live, link.rawAt, m)) { undo(); link.say("이어서 재요") }
+            if (b.tick(t, link.raw, live, link.rawAt, m)) { undo(); link.say("이어서 측정해요") }
             if (b.finished != null && ended == null) save(b)
         }
         if (b?.finished != null && result == null) save(b)

@@ -34,7 +34,7 @@ fun BackupPanel(
         if (incoming.skipped > 0) Note("모양이 다른 기록 ${incoming.skipped}개는 건너뛰어요.")
         if (incoming.clashes.isNotEmpty()) {
             Note("이 앱에서 고친 원두·물 ${incoming.clashes.size}개가 백업의 내용과 달라요: ${incoming.clashes.take(3).joinToString(", ")}${if (incoming.clashes.size > 3) " 외" else ""}")
-            Chips(listOf(true to "이 앱 것 두기", false to "백업 것으로"), keepMine, onKeep, Modifier.padding(top = 8.dp))
+            Options(listOf(true to "이 앱 것 두기", false to "백업 것으로"), keepMine, onKeep, Modifier.padding(top = 8.dp))
         }
         Note("이 앱에만 있는 것은 지워지지 않아요. 레시피와 커핑, 입자 분석도 같이 가져와요.")
         Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {

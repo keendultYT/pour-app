@@ -31,7 +31,7 @@ class TriedViewModel(app: Application) : AndroidViewModel(app) {
     var hunt by mutableStateOf(false); private set
     val left get() = Feat.entries.filter { it !in done }
     val next get() = left.firstOrNull()
-    val word get() = if (left.isEmpty()) "모두 해봤어요 · 완주 카드 보기" else "${Feat.entries.size}가지 중 ${done.size} · 다음은 ${next!!.title}"
+    val word get() = if (left.isEmpty()) "모두 해봤어요 · 완주 카드 보기" else "${Feat.entries.size}개 중 ${done.size} · 다음은 ${next!!.title}"
     /** 알림에 보일 수: 뒤에 줄 선 것은 아직 안 셈 */
     fun count(f: Feat) = done.size - (queue - f).size
 

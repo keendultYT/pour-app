@@ -25,8 +25,8 @@ android {
         buildConfigField("boolean", "BETA", (!play).toString())   // 커뮤니티·의견·주문 읽기가 가는 곳: 플레이 앱은 공식, 나머지는 베타
         minSdk = 29
         targetSdk = 36
-        versionCode = 62
-        versionName = "0.62"
+        versionCode = 63
+        versionName = "0.63"
     }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {

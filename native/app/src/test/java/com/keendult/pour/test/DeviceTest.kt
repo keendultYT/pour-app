@@ -186,7 +186,7 @@ abstract class DeviceWalk {
 
         cv.discard(); cv.set { it.copy(pro = true) }; menu("커핑"); pass(6.0); page("cupping"); panel("cup_sample", { cv.show(CupSheet("smp", 0), null) }, { cv.closeSheet() })
         menu("저울")   // 덮는 화면 밑의 커핑 탭도 같이 바뀌어서 다른 탭에서 엶
-        over { cv.start() }; page("cup_dry"); cv.pour(); pass(4.0); page("cup_pour"); cv.peek(CupStage.TASTE); pass(.5); page("cup_taste"); cv.peek(CupStage.COOL); pass(.5); page("cup_cool"); cv.result(); pass(1.0); page("cup_result"); shut { cv.discard() }
+        over { cv.start() }; page("cup_dry"); cv.pour(); pass(4.0); page("cup_pour"); cv.peek(CupStage.TASTE); pass(.5); page("cup_taste"); cv.peek(CupStage.COOL); pass(.5); page("cup_cool"); cv.result(); pass(2.0) /* 물 붓기 알림이 다 사라진 뒤 */; page("cup_result"); shut { cv.discard() }
         if (bend != null) { app.scale.startDemo(); br.start(lance); until("fold pour") { br.active }; pass(3.0); bend?.let {
             // 붓는 중에 폈다가 다시 접어도 재던 값이 이어짐
             val t = br.ui!!.seconds; val n = br.ui!!.samples.size; fold(false); pass(1.0); check(br.active && br.ui!!.seconds > t && br.ui!!.samples.size > n) { "펴는 동안 추출이 끊김" }

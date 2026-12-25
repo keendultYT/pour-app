@@ -133,10 +133,7 @@ fun OrderScreen(d: OrderDesk) {
 }
 
 @Composable
-private fun Head(t: String, onBack: () -> Unit, end: (@Composable () -> Unit)? = null) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-    Text(t, (if (end != null) Modifier.weight(1f) else Modifier).padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); end?.invoke()
-}
+private fun Head(t: String, onBack: () -> Unit, end: (@Composable () -> Unit)? = null) = Box(Modifier.padding(horizontal = EDGE)) { StageHead(t, "", onBack, true) { end?.invoke() } }
 
 /** 캡처와 위아래 손잡이. 어둡게 덮인 곳은 보내지 않음 */
 @Composable

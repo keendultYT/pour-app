@@ -171,6 +171,7 @@ fun beanOrder(vm: ShelfViewModel, beans: List<Bean>): List<Bean> {
 
 @Composable
 fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (String) -> Unit) {
+    val caps = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(com.keendult.pour.test.OrderDesk.MOST)) { vm.order.open(it) }
     if (beans.isEmpty()) {
         Column(Modifier.fillMaxSize().scrolls().padding(28.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Text("원두를 등록해 두면 디개싱 상태와 남은 양을 알려 주고, 추출할 때 넣은 만큼 저절로 빼요.\n지금 쓰던 Pour 원두는 저울 옆 기록의 백업에서 가져올 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
@@ -184,12 +185,12 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
     val q = vm.query.trim(); val list = beanOrder(vm, beans)
     val sum = beans.sumOf { max(0.0, it.left) }; val doses by vm.doses.collectAsStateWithLifecycle()
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item("find") {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                Field("", vm.query, { vm.query = it }, Modifier.weight(1f), hint = "이름, 로스터리 찾기")
-                MainButton("원두 등록", { vm.form() })
+        item("acts") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MainButton("원두 등록", { vm.form() }, Modifier.weight(1f)); LineButton("캡처로 등록", { caps.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f))
             }
         }
+        item("query") { Field("", vm.query, { vm.query = it }, Modifier.fillMaxWidth(), hint = "이름, 로스터리 찾기") }
         item("filter") { ChipRow(names.map { it.first to "${it.second} ${it.third}" }, f, { vm.filter = it }) }
         item("sum") {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -213,15 +214,8 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
     var edit by rememberSaveable(b.id) { mutableStateOf<Edit?>(null) }
     val st = b.status(); val age = b.age(); val doses by vm.doses.collectAsStateWithLifecycle(); val dose = doses[b.id]; val one = dose ?: CUP_G.toDouble()
     fun save(f: (Bean) -> Bean) = vm.shelf.edit(b.id, f)
-    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Thumb(b, 64.dp)
-            Column(Modifier.weight(1f)) {
-                Text(b.label, color = pour.txt, style = MaterialTheme.typography.titleMedium)
-                Text(listOf(b.roaster, b.roast?.let { "${md(it)} 로스팅" }.orEmpty(), b.levelName).filter { it.isNotEmpty() }.joinToString(" · "), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            }
-        }
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(start = EDGE, end = EDGE, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+        StageHead(b.label, listOf(b.roaster, b.roast?.let { "${md(it)} 로스팅" }.orEmpty(), b.levelName).filter { it.isNotEmpty() }.joinToString(" · "), onBack.takeIf { showBack }, true, 2) { Thumb(b, 48.dp) }
         val state = when (st) {
             St.DONE -> "다 마심"; St.FROZEN -> if (b.left <= 0) "얼린 소분만 있어요" else (if (b.roast == null) "냉동 중" else "냉동 중 · ${age}일째에서 멈춤")
             St.RESTING -> "디개싱 중 · ${b.rest - age}일 뒤"; St.READY -> if (b.roast == null) "로스팅 날짜가 없어요" else "마시기 좋음 · ${age}일째"; St.OLD -> "향이 줄어드는 중 · ${age}일째"
@@ -344,12 +338,12 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
     val r = d.roast
     PickRow(if (r == null) "날짜 고르기" else fullDay(r), if (r == null) "" else ((today0() - r) / 86_400_000L).let { if (it <= 0) "오늘" else "${it}일 전" }, r == null, { date = true })
     Label("로스팅 정도"); Chips(LEVELS, d.level, { d.level = it })
-    Label("양"); Chips(listOf("100" to "100g", "200" to "200g", "250" to "250g", "500" to "500g"), d.total, { d.total = it })
+    Label("양"); Options(listOf("100" to "100g", "200" to "200g", "250" to "250g", "500" to "500g"), d.total, { d.total = it })
     Field("", d.total, { d.total = it }, Modifier.padding(top = 8.dp), "직접 적기", "g", true)
     Field("가격 (안 적어도 돼요)", d.price, { d.price = it.filter(Char::isDigit) }, Modifier.padding(top = 16.dp), "예: 22000", "원", true)
     val pay = d.won; val gr = d.grams
     Text(if (pay != null && gr != null) "${won(pay.toDouble())} · 한 잔(${CUP_G}g)에 ${won(pay / gr * CUP_G)} · 1g에 ${won(pay / gr)}" else "적으면 한 잔에 얼마인지 알려 줘요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-    Label("보관"); Chips(listOf(false to "상온", true to "냉동"), d.frozen, { d.frozen = it })
+    Label("보관"); Options(listOf(false to "상온", true to "냉동"), d.frozen, { d.frozen = it })
     if (d.frozen) Text("냉동하면 날짜 세기를 멈춰요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     if (!more) LineButton("이름 · 로스터리 · 노트 적기", { more = true }, Modifier.fillMaxWidth().padding(top = 16.dp))
     else Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {

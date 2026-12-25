@@ -74,7 +74,7 @@ class CheerTest {
         val g = pr.growth(r)!!; assertEquals(4, g.parts.size); assertTrue("${g.parts}", g.parts.sumOf { it.second } == r.score && g.parts[0].third!! > 0)
         of<ScaleViewModel>().result = r.id; until("skill") { has("실력 씨앗") }; pass(1.0); snap("result"); until("up") { pr.up != null }; assertEquals(1, pr.up!!.first)
         for ((i, d) in listOf(.6, .7, .8, 1.4).withIndex()) { pass(d); snap("up$i") }
-        assertTrue(has("한 단계 올랐어요. 새싹")); assertNull(tr.note); tap("결과 보기"); until("note") { tr.note != null }; assertEquals(Feat.RECIPE, tr.note); pass(1.4); snap("first"); assertTrue(has("레시피로 처음 내려 봤어요") && has("12가지 중 1") && has("다음은 책처럼 보기"))
+        assertTrue(has("한 단계 올랐어요. 새싹")); assertNull(tr.note); tap("결과 보기"); until("note") { tr.note != null }; assertEquals(Feat.RECIPE, tr.note); pass(1.4); snap("first"); assertTrue(has("레시피로 처음 내려 봤어요") && has("12개 중 1") && has("다음은 책처럼 보기"))
         // 한 번만: 다시 셈해도 안 뜸
         pass(7.0); assertNull(tr.note); assertTrue(tr.queue.isEmpty()); runBlocking { tr.see(setOf(Feat.RECIPE)) }; assertTrue(tr.queue.isEmpty())
         pr.climb(); pass(.3); assertEquals("한 번에 한 단계씩", 2, pr.top); pr.up = null
@@ -82,8 +82,8 @@ class CheerTest {
         runBlocking { tr.see(setOf(Feat.BOOK, Feat.TASTE)) }; of<ScaleViewModel>().closeResult(); until("note2") { tr.note == Feat.BOOK }; pass(1.2); tap("원두 등록 어때요"); pass(1.0); assertTrue(of<ShelfViewModel>().sheet is Sheet.BeanForm); of<ShelfViewModel>().sheet = null; pass(1.0)
         until("note3") { tr.note == Feat.TASTE }; tr.told(Feat.TASTE)
         // 화면과 완주 카드
-        tr.page = true; pass(1.5); snap("tried"); assertTrue(has("3가지를 해봤어요") && has("다 해보면 완주 카드가 나와요")); tr.page = false; pass(.5)
-        app.hunting = true; runBlocking { tr.see(Feat.entries.toSet()) }; while (tr.queue.size > 1) tr.told(tr.queue.first()); until("last") { tr.note == Feat.CUPPING }; pass(1.2); assertTrue(has("완주 카드 보기") && has("12가지 중 12")); tap("완주 카드 보기")
+        tr.page = true; pass(1.5); snap("tried"); assertTrue(has("3개를 해봤어요") && has("다 해보면 완주 카드가 나와요")); tr.page = false; pass(.5)
+        app.hunting = true; runBlocking { tr.see(Feat.entries.toSet()) }; while (tr.queue.size > 1) tr.told(tr.queue.first()); until("last") { tr.note == Feat.CUPPING }; pass(1.2); assertTrue(has("완주 카드 보기") && has("12개 중 12")); tap("완주 카드 보기")
         for ((i, d) in listOf(.5, 1.0, 1.1, .4, .8, 2.6).withIndex()) { pass(d); snap("fin$i") }
         assertTrue(has("@keen_dult")); tap("카드 그림 보내기"); java.io.File(app.cacheDir, "out/pour-finish.png").copyTo(java.io.File("build/shots/ch_card.png"), true); tap("닫기"); assertFalse(tr.card)
         app.hunting = false; tr.openCard(); pass(6.2); assertFalse(has("@keen_dult")); assertTrue(has("닫기")); snap("fin_later")

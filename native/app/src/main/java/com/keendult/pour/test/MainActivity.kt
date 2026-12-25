@@ -482,7 +482,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         // 넓은 화면은 제목 줄 오른쪽 빈자리에, 폰은 제목 줄 바로 아래에. 어느 쪽이든 본문을 되도록 안 가림
         val roomy = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 880.dp
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) Modifier.padding(start = 440.dp, end = 110.dp) else Modifier.padding(top = 56.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) {
-            SnackbarHost(snack, Modifier.widthIn(max = 460.dp))
+            SnackbarHost(snack, Modifier.widthIn(max = 460.dp)) { androidx.compose.material3.Snackbar(it, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) }
             tr.note?.let { f -> androidx.compose.runtime.key(f) { com.keendult.pour.test.ui.FirstNote(f, tr.count(f), tr.next, Modifier.padding(horizontal = 14.dp), { val n = tr.next; tr.told(f); if (n == null) tr.openCard() else tryIt(n) }) { tr.told(f) } } }
         }
     } }

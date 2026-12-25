@@ -36,10 +36,7 @@ fun WatchScreen(open: Boolean, s: WatchState, act: WatchActs, onBack: () -> Unit
     TopBack(open, onBack); if (!open) return
     DisposableEffect(Unit) { onDispose(act.unlook) }
     Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Capped { Text("워치 연결", Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleLarge, maxLines = 1) }
-        }
+        Box(Modifier.padding(horizontal = EDGE)) { StageHead("워치 연결", "", onBack, true) }
         if (s.name.isEmpty()) First(s, act, Modifier.weight(1f)) else Mine(s, act, Modifier.weight(1f))
     }
 }

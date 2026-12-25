@@ -98,13 +98,17 @@ fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true
                     if (help != null) Surface(help, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 58.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.sub, border = BorderStroke(1.dp, pour.line)) {
                         Box(contentAlignment = Alignment.Center) { Glyph(Ico.help, "안내 보기", 22.dp) }
                     }
-                    if (onDismiss != null) PressBox(onDismiss, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
-                        Box(contentAlignment = Alignment.Center) { Glyph(Ico.close, "창 닫기", 18.dp) }
-                    }
+                    if (onDismiss != null) CloseButton(onDismiss, Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp))
                 }
             }
         }
     }
+}
+
+/** 떠오르는 창의 닫기. 어느 창이든 같은 모양, 같은 자리 */
+@Composable
+internal fun CloseButton(f: () -> Unit, modifier: Modifier = Modifier) = PressBox(f, modifier.size(40.dp), shape = CircleShape, color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line)) {
+    Box(contentAlignment = Alignment.Center) { Glyph(Ico.close, "창 닫기", 18.dp) }
 }
 
 @Composable

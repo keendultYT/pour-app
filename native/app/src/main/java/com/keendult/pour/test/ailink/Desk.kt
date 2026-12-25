@@ -49,7 +49,7 @@ class Desk(private val beans: () -> List<Bean>, private val records: () -> List<
 
     // ---------- 제안: 모양과 범위를 여기서 다 확인하고, 아는 항목만 남김 ----------
     fun checkBeans(a: JSONObject): JSONObject {
-        val l = a.optJSONArray("beans") ?: throw Refuse("beans 목록이 없어요"); if (l.length() !in 1..20) throw Refuse("한 번에 1~20가지를 보내 주세요")
+        val l = a.optJSONArray("beans") ?: throw Refuse("beans 목록이 없어요"); if (l.length() !in 1..20) throw Refuse("한 번에 1~20개를 보내 주세요")
         return JSONObject().put("beans", JSONArray((0 until l.length()).map { i ->
             val x = l.optJSONObject(i) ?: throw Refuse("beans[$i] 모양이 달라요"); val name = str(x, "name", 80).ifEmpty { throw Refuse("beans[$i] 이름이 없어요") }
             val g = num(x, "weight_g", 10.0..10000.0) ?: throw Refuse("'$name'의 봉투 무게(weight_g)를 몰라요. 사용자에게 물어봐 주세요"); val bags = (num(x, "bags", 1.0..50.0) ?: 1.0).toInt()

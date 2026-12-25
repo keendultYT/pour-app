@@ -64,14 +64,7 @@ fun RecipeDetail(vm: RecipeViewModel, r0: Recipe?, records: List<Record>, showBa
     val fav = r0.key in vm.book.fav; val c = pour; val type = MaterialTheme.typography
     Column(Modifier.fillMaxSize().background(c.bg)) {
         Column(Modifier.weight(1f).scrolls().padding(horizontal = EDGE)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showBack) IconButton(onBack, Modifier.offset(x = (-10).dp)) { Glyph(Ico.back, "뒤로", tint = c.txt) }
-                Column(Modifier.weight(1f)) {
-                    Text(r.name, color = c.txt, style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOf(r.by, r.dripperText).filter { it.isNotEmpty() }.joinToString(" · "), color = c.sub, style = type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton({ vm.fav(r0) }) { Glyph(if (fav) Ico.starOn else Ico.star, if (fav) "즐겨찾기 빼기" else "즐겨찾기에 넣기", tint = if (fav) c.acc else c.sub) }
-            }
+            StageHead(r.name, listOf(r.by, r.dripperText).filter { it.isNotEmpty() }.joinToString(" · "), onBack.takeIf { showBack }, true, 2) { IconButton({ vm.fav(r0) }) { Glyph(if (fav) Ico.starOn else Ico.star, if (fav) "즐겨찾기 빼기" else "즐겨찾기에 넣기", tint = if (fav) c.acc else c.sub) } }
             Text("이렇게 진행돼요", Modifier.padding(top = 10.dp), color = c.t2, style = type.titleSmall)
             Text(times(r.pours.size) + "\n" + if (r.pours.size == 1) "부어요" else "나눠 부어요", Modifier.padding(top = 14.dp), color = c.txt, style = type.headlineMedium.copy(fontWeight = FontWeight.Bold, lineHeight = 36.sp))
             Text(buildString {
@@ -217,7 +210,7 @@ fun BookScreen(r: Recipe, records: List<Record>, onClose: () -> Unit, now: () ->
                     }
                     else -> {
                         lab("기록 (선택)"); Text("맛은 어땠어요?", color = c.txt, style = head)
-                        Chips(listOf("sour" to "시다", "bal" to "좋다", "bitter" to "쓰다"), acid, { acid = if (acid == it) null else it })
+                        Options(listOf("sour" to "시다", "bal" to "좋다", "bitter" to "쓰다"), acid, { acid = if (acid == it) null else it })
                         when (acid) { "sour" -> "다음엔 한 단계 곱게 갈거나 물을 1~2℃ 올려 보세요."; "bitter" -> "다음엔 한 단계 굵게 갈거나 물을 1~2℃ 낮춰 보세요."; "bal" -> "좋아요. 다음에도 그대로 내리면 돼요."; else -> null }?.let { Text(it, color = c.t2, style = type.bodyMedium) }
                         Field("총 시간", time, { time = it; bad = "" }, hint = "예: 2:35 또는 235", max = 5)
                         Field("그라인더", grinder, { grinder = it }, hint = "예: 코만단테 C40", max = 30); Field("분쇄도", setting, { setting = it }, hint = "예: 25", max = 12)

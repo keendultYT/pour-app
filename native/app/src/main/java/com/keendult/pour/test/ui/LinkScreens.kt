@@ -84,10 +84,7 @@ fun LinkScreens(vm: LinkViewModel, /** 앱에서 바로 답하는 AI */ mine: My
     if (p != null) {
         val o = (p as? LinkPage.One)?.let { x -> s.offers.find { it.id == x.id } }
         Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(vm::back) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-                Capped { Text(when { p is LinkPage.One && o?.kind == "beans" -> "새 원두"; p is LinkPage.One -> "새 레시피"; p == LinkPage.Box -> "AI가 보낸 제안"; p == LinkPage.Home -> "PC의 AI와 함께 보기"; else -> "AI 연결" }, Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
-            }
+            Box(Modifier.padding(horizontal = EDGE)) { StageHead(when { p is LinkPage.One && o?.kind == "beans" -> "새 원두"; p is LinkPage.One -> "새 레시피"; p == LinkPage.Box -> "AI가 보낸 제안"; p == LinkPage.Home -> "PC의 AI와 함께 보기"; else -> "AI 연결" }, "", vm::back, true) }
             when {
                 p == LinkPage.Hub -> Hub(vm, s, mine, onPick)
                 p == LinkPage.Home -> Home(vm, s)

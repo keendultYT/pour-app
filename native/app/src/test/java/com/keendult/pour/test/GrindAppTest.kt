@@ -80,7 +80,7 @@ class GrindAppTest {
         menu("입자 분석"); see("시트를 인쇄해요"); tap("기록 5"); see("코만단테 24"); snap("list"); vm.pick("a"); vm.pick("b"); pass(.5); snap("picked"); tap("2개 비교"); see("고와요"); snap("cmp")
         vm.leave(); pass(.5); tap("코만단테"); gone("98L 12"); vm.compare = listOf("a"); pass(1.0); see("대부분의 크기"); snap("one")
         vm.leave(); pass(.5); tap("그라인더"); see("번쯤"); snap("mill"); val c = Calib(emptyList(), "98L"); val s = c.set(1000.0)!!; assertTrue("$s", s > 12 && s < 18); assertEquals(1000, c.um("$s")!!, 40)
-        vm.aim(1700); pass(.5); see("잰 적 없는 범위"); snap("mill_out"); assertTrue(grinders(emptyList()).containsAll(listOf("98L", "코만단테")))
+        vm.aim(1700); pass(.5); see("측정한 적 없는 범위"); snap("mill_out"); assertTrue(grinders(emptyList()).containsAll(listOf("98L", "코만단테")))
     }
     private fun assertEquals(a: Int, b: Int, d: Int) = assertTrue("$a ≠ $b", Math.abs(a - b) <= d)
 

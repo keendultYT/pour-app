@@ -461,7 +461,7 @@ class Brew(first: Recipe, zero: Double = 0.0, /** 준비에서 잰 것 */ ground
             Phase.BYPASS -> {
                 val add = max(0.0, bypAdd); val goal = bypGoal(); val top = recipe.bypass?.let { if (it.total != null) goal else it.max } ?: goal
                 Guide(phase, "물 더하기", "더한 물(g)", if (recipe.bypass?.total == null && top > bypMin()) "목표 ${recipe.bypass!!.text}" else "목표 +${goal.n()}g",
-                    if (byCup && bypMoving) "저울이 움직이는 중 · 멈추면 다시 재요" else if (add > top + 3) "넘었어요 · 멈춰요" else if (add >= bypMin() - 2) "딱 좋아요 · 멈추면 끝나요" else "서버에 뜨거운 물을 바로 부어요",
+                    if (byCup && bypMoving) "저울이 움직이는 중 · 멈추면 다시 측정해요" else if (add > top + 3) "넘었어요 · 멈춰요" else if (add >= bypMin() - 2) "딱 좋아요 · 멈추면 끝나요" else "서버에 뜨거운 물을 바로 부어요",
                     if (add > top + 3) Tone.WARN else if (add >= bypMin() - 2) Tone.GOOD else Tone.GO, ring = (add / goal).coerceIn(0.0, 1.0), over = add > top + 3)
             }
             Phase.DONE -> Guide(phase, "완료", ring = 1.0)

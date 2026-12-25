@@ -82,19 +82,14 @@ fun LabelScreen(vm: ShelfViewModel, l: Sheet.Tag, record: Record?, onBack: () ->
     val part = vm.labelPart
 
     val head = @Composable { m: Modifier ->
-        Row(m, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text("라벨", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                Text(if (l is Sheet.Label) "${b!!.label} · ${pack!!.no}번 소분" else "${record?.name.orEmpty()} · ${record?.let { md(it.date) }.orEmpty()}", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+        Box(m) { StageHead("라벨", if (l is Sheet.Label) "${b!!.label} · ${pack!!.no}번 소분" else "${record?.name.orEmpty()} · ${record?.let { md(it.date) }.orEmpty()}", onBack, true) {
             if (l is Sheet.Label && packs.size > 1) {
                 fun go(d: Int) { vm.sheet = l.copy(at = (i + packs.size + d) % packs.size) }
                 IconButton({ go(-1) }) { Glyph(Ico.back, "앞 소분", tint = pour.t2) }
                 Text("${i + 1}/${packs.size}", color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
                 IconButton({ go(1) }) { Glyph(Ico.next, "다음 소분", tint = pour.t2) }
             }
-        }
+        } }
     }
     val stage = @Composable { m: Modifier ->
         BoxWithConstraints(m.background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), Alignment.Center) {
@@ -128,7 +123,7 @@ fun LabelScreen(vm: ShelfViewModel, l: Sheet.Tag, record: Record?, onBack: () ->
         when {
             table != null -> Column(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
                 // 플립처럼 좁으면 위쪽 반도 위아래로 쌓음
-                if (w < 600.dp) Column(Modifier.height(table.at - 12.dp)) { head(top); stage(Modifier.weight(1f).fillMaxWidth().padding(top = gap)); lost(Modifier.fillMaxWidth(), false) }
+                if (w < 600.dp) Column(Modifier.height(table.at - 12.dp)) { head(Modifier.fillMaxWidth()); stage(Modifier.weight(1f).fillMaxWidth().padding(top = gap)); lost(Modifier.fillMaxWidth(), false) }
                 else Row(Modifier.height(table.at - 12.dp).padding(top = gap), Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.width(min(260.dp * fs, w * .4f)).fillMaxHeight()) { head(Modifier.fillMaxWidth()); Spacer(Modifier.weight(1f)); lost(Modifier.fillMaxWidth(), true) }
                     stage(Modifier.weight(1f).fillMaxHeight())
@@ -136,13 +131,13 @@ fun LabelScreen(vm: ShelfViewModel, l: Sheet.Tag, record: Record?, onBack: () ->
                 Spacer(Modifier.height(20.dp + table.gap)); tabs(Modifier.fillMaxWidth()); opts(Modifier.weight(1f).fillMaxWidth()); foot(Modifier.fillMaxWidth().padding(vertical = 10.dp))
             }
             book != null || w >= 600.dp && w.value / h.value > .75f && (w / fs >= 600.dp || low) -> Row(Modifier.fillMaxSize().padding(horizontal = EDGE)) {
-                Column(Modifier.width(if (book != null) book.at - EDGE - 10.dp else (w - EDGE * 2 - 20.dp) * .46f).fillMaxHeight()) { head(top); stage(Modifier.weight(1f).fillMaxWidth().padding(top = gap)); lost(Modifier.fillMaxWidth(), false) }
+                Column(Modifier.width(if (book != null) book.at - EDGE - 10.dp else (w - EDGE * 2 - 20.dp) * .46f).fillMaxHeight()) { head(Modifier.fillMaxWidth()); stage(Modifier.weight(1f).fillMaxWidth().padding(top = gap)); lost(Modifier.fillMaxWidth(), false) }
                 Spacer(Modifier.width(20.dp + (book?.gap ?: 0.dp)))
                 Column(Modifier.weight(1f).fillMaxHeight()) { tabs(top); opts(Modifier.weight(1f).fillMaxWidth()); foot(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = if (low) 6.dp else 12.dp)) }
             }
             else -> Column(Modifier.fillMaxSize().padding(horizontal = EDGE), horizontalAlignment = Alignment.CenterHorizontally) {
                 val m = Modifier.widthIn(max = 640.dp).fillMaxWidth()
-                head(top); stage(Modifier.weight(1f).fillMaxWidth().padding(top = gap)); lost(Modifier.fillMaxWidth(), false); tabs(m)
+                head(Modifier.fillMaxWidth()); stage(Modifier.weight(1f).fillMaxWidth().padding(top = gap)); lost(Modifier.fillMaxWidth(), false); tabs(m)
                 opts(m.height(min(272.dp * fs, ((h - 250.dp * fs) * .5f).coerceAtLeast(96.dp)))); foot(m.padding(top = 6.dp, bottom = 12.dp))
             }
         }
@@ -202,7 +197,7 @@ private fun Items(vm: ShelfViewModel, l: Sheet.Label, count: Int) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         labelItems(kind).filter { it.first != "q" || ice || l.size.long && rec?.url != null }.forEach { (k, n) -> Pick(n, k in on, { vm.item(l, k) }, icon = Ico.check, side = 12.dp) }
     }
-    if (count > 1) { Label("뽑을 라벨"); Chips(listOf(true to "모두 ${count}장", false to "보이는 1장"), l.all, { vm.sheet = l.copy(all = it) }) }
+    if (count > 1) { Label("뽑을 라벨"); Options(listOf(true to "모두 ${count}장", false to "보이는 1장"), l.all, { vm.sheet = l.copy(all = it) }) }
     if (l.size.long && best.isNotEmpty()) {
         var open by remember { mutableStateOf(false) }
         Label("추출 기록")
@@ -214,7 +209,7 @@ private fun Items(vm: ShelfViewModel, l: Sheet.Label, count: Int) {
             }
         }
     }
-    if (packs.any { it.g != it.t }) { Label("무게 표시"); Chips(listOf(true to "잰 무게", false to "정한 무게"), l.real, { vm.sheet = l.copy(real = it) }) }
+    if (packs.any { it.g != it.t }) { Label("무게 표시"); Options(listOf(true to "측정한 무게", false to "정한 무게"), l.real, { vm.sheet = l.copy(real = it) }) }
     if (l.size.long && !ice) Field("한마디", vm.message, { vm.labelMessage(it) }, Modifier.padding(top = 16.dp), max = 20)
     if (ice) Note(if (l.bean == SAMPLE) "예시라서 QR을 찍어도 소분이 골라지지는 않아요. 소분 QR 촬영으로 잘 읽히는지만 볼 수 있어요." else "QR은 소분마다 달라요. 추출을 저장할 때 원두 고르기에서 찍으면 이 소분이 골라져요.")
     else if (l.size.long && rec?.url != null) Note("QR을 찍으면 누구나 이 기록을 볼 수 있어요.")
@@ -223,7 +218,7 @@ private fun Items(vm: ShelfViewModel, l: Sheet.Label, count: Int) {
 @Composable
 private fun RecordItems(vm: ShelfViewModel, l: Sheet.RecordLabel, r: Record?, onShare: (Sheet.RecordLabel, Record) -> Unit) {
     if (l.size.h < 40) { Text("QR은 세로 40mm 이상인 라벨에 넣을 수 있어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium); return }
-    if (r?.url != null) { Text("QR", Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall); Chips(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = l.copy(qr = it) }); Note("찍으면 누구나 이 기록을 볼 수 있어요.") }
+    if (r?.url != null) { Text("QR", Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall); Options(listOf(true to "넣기", false to "빼기"), l.qr, { vm.sheet = l.copy(qr = it) }); Note("찍으면 누구나 이 기록을 볼 수 있어요.") }
     else if (r?.sharable == true) { LineButton("이 기록을 공유하고 QR 넣기", { onShare(l, r) }, Modifier.fillMaxWidth()); Note("주소를 아는 사람만 볼 수 있고, 커뮤니티 목록에는 안 나와요.") }
     else Text("이 기록에는 넣을 QR이 없어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
 }

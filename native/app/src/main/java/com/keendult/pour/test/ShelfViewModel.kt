@@ -125,7 +125,7 @@ class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
 }
 
 /** 움직이는 사용 안내 */
-enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 측정", "부은 물과 커피를 따로 재요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 담아요"), PRINT("라벨 프린터", "님봇을 연결해 라벨을 뽑아요"), CUP("커핑", "가루 담기부터 결과까지"), GRIND("입자 분석", "가루 크기를 재요") }
+enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 측정", "부은 물과 커피를 따로 측정해요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 담아요"), PRINT("라벨 프린터", "님봇을 연결해 라벨을 뽑아요"), CUP("커핑", "가루 담기부터 결과까지"), GRIND("입자 분석", "가루 크기를 측정해요") }
 
 sealed interface Sheet {
     data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet

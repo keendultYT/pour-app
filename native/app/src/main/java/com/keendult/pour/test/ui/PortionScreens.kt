@@ -101,8 +101,8 @@ fun PackList(vm: ShelfViewModel, beans: List<Bean>, selected: PackKey?, onOpen: 
         }
         if (!any) item("empty") {
             Text(
-                whole("디개싱이 끝난 원두를 한 번 쓸 만큼 나눠 상온이나 냉동에 두거나 선물할 때 써요. 트레이에 담아 재고 소분 비닐이나 용기에 옮기면 하나마다 무게가 기록돼요." + if (beans.none { it.left > 0 }) "\n\n먼저 원두를 등록해 주세요." else ""),
-                Modifier.fillMaxWidth().padding(20.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
+                whole("디개싱이 끝난 원두를 한 번 쓸 만큼 나눠 상온이나 냉동에 두거나 선물할 때 써요. 트레이에 담아 측정하고 소분 비닐이나 용기에 옮기면 하나마다 무게가 기록돼요." + if (beans.none { it.left > 0 }) "\n\n먼저 원두를 등록해 주세요." else ""),
+                Modifier.fillMaxWidth().padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium,
             )
         }
         if (com.keendult.pour.test.data.showSample(beans)) item("sample") {
@@ -157,14 +157,8 @@ fun PackDetail(vm: ShelfViewModel, b: Bean?, key: PackKey, records: List<Record>
     val here = b.packs.find { it.no == key.no }?.k ?: key.k   // QR로 찾은 소분이 옮겨졌어도 지금 있는 곳
     val kinds = PLACES.map { it.first }.sortedBy { if (it == here) 0 else 1 }.filter { b.live(it).isNotEmpty() }
     val used = b.packs.filter { it.used != null }.sortedWith(compareByDescending<Pack> { it.no == key.no }.thenByDescending { it.used }).take(3)
-    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Column {
-                Text(b.label, color = pour.txt, style = MaterialTheme.typography.titleMedium)
-                Text(listOfNotNull("덜어 둔 것 말고 ${b.left.n()}g 남음", b.top?.let { "고점 ${it}일째" }).joinToString(" · "), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-            }
-        }
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(start = EDGE, end = EDGE, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+        StageHead(b.label, listOfNotNull("덜어 둔 것 말고 ${b.left.n()}g 남음", b.top?.let { "고점 ${it}일째" }).joinToString(" · "), onBack.takeIf { showBack }, true, 2)
         if (kinds.isEmpty()) Section("남은 소분", "") { Text("남은 소분이 없어요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium) }
         kinds.forEach { k ->
             val live = b.live(k).sortedByDescending { it.no == key.no }; val st = if (k == "r") live.first().let(b::readyOf) else null
@@ -225,7 +219,7 @@ fun SetupPanel(vm: ShelfViewModel, s: Sheet.Setup, b: Bean, onScale: () -> Unit)
     fun each(v: Double) { val e = r1(v.coerceIn(5.0, 500.0)); val m = vm.maxBags(b, e); vm.sheet = s.copy(each = e, count = if (s.count == most || s.count > m) m else s.count) }
     PanelTitle("소분하기")
     PickRow(b.label, "${b.days()} · ${b.left.n()}g", false, { vm.choosePortion() }, Modifier.padding(top = 12.dp))
-    Label("어디에 둘까요"); Chips(PLACES, s.kind, { vm.sheet = s.copy(kind = it) })
+    Label("어디에 둘까요"); Options(PLACES, s.kind, { vm.sheet = s.copy(kind = it) })
     Text(when (s.kind) { "r" -> "하나씩 꺼내 마셔요. 나중에 몇 개만 냉동으로 옮길 수 있어요."; "f" -> "담은 날에서 날짜 세기를 멈춰요."; else -> "라벨에 마시기 좋은 때를 적어요." }, Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     if (s.kind == "f" && b.status() == St.RESTING) Note("디개싱이 ${b.rest - b.age()}일 남았어요. 다 끝난 뒤에 얼리는 걸 권해요.")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

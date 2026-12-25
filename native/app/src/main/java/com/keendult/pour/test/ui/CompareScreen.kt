@@ -101,9 +101,7 @@ fun CompareScreen(a: Record, b: Record, onBack: () -> Unit, onOther: () -> Unit)
     // 같은 날이면 시각으로 구별
     val (na, nb) = remember(a, b) { val t = java.text.SimpleDateFormat("H:mm", java.util.Locale.US); if (md(a.date) != md(b.date)) md(a.date) to md(b.date) else t.format(a.date) to t.format(b.date) }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }; Text("두 추출 비교", color = pour.txt, style = MaterialTheme.typography.titleLarge)
-        }
+        Box(Modifier.padding(horizontal = EDGE)) { StageHead("두 추출 비교", if (a.name == b.name) a.name else "", onBack, true) }
         val two = twoUp(); val high = if (two) 300.dp else 210.dp
         val who = @Composable {
                 Who(na, a, false); Who(nb, b, true)
@@ -116,7 +114,7 @@ fun CompareScreen(a: Record, b: Record, onBack: () -> Unit, onOther: () -> Unit)
                 }
                 if (same.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 52.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                        Text("같은 것 ${same.size}가지", color = pour.txt, style = MaterialTheme.typography.titleSmall); Glyph(if (open) Ico.up else Ico.down, if (open) "접기" else "펼치기", 20.dp, pour.sub)
+                        Text("같은 것 ${same.size}개", color = pour.txt, style = MaterialTheme.typography.titleSmall); Glyph(if (open) Ico.up else Ico.down, if (open) "접기" else "펼치기", 20.dp, pour.sub)
                     }
                     if (open) same.forEach { d -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) { Text(d.name, Modifier.width(NAME), color = pour.sub, style = MaterialTheme.typography.bodyMedium); Text(d.a.orEmpty(), Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyLarge) }; HorizontalDivider(color = pour.line) }
                 }
@@ -129,10 +127,13 @@ fun CompareScreen(a: Record, b: Record, onBack: () -> Unit, onOther: () -> Unit)
 
 private val NAME = 80.dp
 
+/** 그래프에서 어느 선인지. 견줄 때는 어디서나 첫째 = 파란 실선, 둘째 = 주황 점선 */
+@Composable
+internal fun Swatch(col: Color, dash: Boolean) = Canvas(Modifier.size(22.dp, 3.dp)) { drawLine(col, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3.dp.toPx(), pathEffect = if (dash) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 3.dp.toPx())) else null) }
+
 @Composable
 private fun Who(n: String, r: Record, dash: Boolean) = Row(Modifier.padding(vertical = 2.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    val col = if (dash) pour.acc else pour.water
-    Canvas(Modifier.size(22.dp, 3.dp)) { drawLine(col, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 3.dp.toPx(), pathEffect = if (dash) PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 3.dp.toPx())) else null) }
+    Swatch(if (dash) pour.acc else pour.water, dash)
     Text(n, color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(r.name, color = pour.sub, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 

@@ -257,7 +257,7 @@ fun FirstNote(f: Feat, n: Int, next: Feat?, modifier: Modifier, onNext: () -> Un
                     Text(f.did, style = MaterialTheme.typography.titleMedium)
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Canvas(Modifier.weight(1f, false).width(180.dp).height(5.dp)) { val g = 4.dp.toPx(); val w = (size.width - g * (all - 1)) / all; for (i in 0 until all) drawRoundRect(if (i < n - 1 || i == n - 1 && s.t > .5f) c.acc else c.line, Offset(i * (w + g), 0f), Size(w, size.height), CornerRadius(size.height / 2)) }
-                        Text("${all}가지 중 $n", Modifier.padding(start = 8.dp), color = c.sub, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        Text("${all}개 중 $n", Modifier.padding(start = 8.dp), color = c.sub, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                     }
                 }
             }
@@ -276,12 +276,12 @@ fun TriedScreen(vm: TriedViewModel, onGo: (Feat) -> Unit) {
     if (!vm.page) return
     BackHandler { vm.page = false }
     val c = pour; val all = Feat.entries; val s = rememberScene("tried", .8f); val tm = rememberTextMeasurer()
-    val wheel = @Composable { m: Modifier -> Canvas(m.aspectRatio(1f).semantics { contentDescription = "${all.size}가지 중 ${vm.done.size}가지를 해봤어요" }) {
-        val k = size.width / 348; val r = 146 * k; drawCircle(c.line, r, style = Stroke(2 * k)); say(tm, "${vm.done.size}", center.x, center.y + 12 * k, 64 * k, c.txt, FontWeight.Bold); say(tm, "${all.size}가지 중", center.x, center.y + 40 * k, 14 * k, c.sub)
+    val wheel = @Composable { m: Modifier -> Canvas(m.aspectRatio(1f).semantics { contentDescription = "${all.size}개 중 ${vm.done.size}개를 해봤어요" }) {
+        val k = size.width / 348; val r = 146 * k; drawCircle(c.line, r, style = Stroke(2 * k)); say(tm, "${vm.done.size}", center.x, center.y + 12 * k, 64 * k, c.txt, FontWeight.Bold); say(tm, "${all.size}개 중", center.x, center.y + 40 * k, 14 * k, c.sub)
         all.forEachIndexed { i, f -> val q = onRing(i + 1f, 12, r, center); val u = part01(s.t, i * .04f, .3f + i * .04f, ::easeOut); val on = f in vm.done; drawCircle(c.card, 24 * k * u, q); drawCircle(if (on) c.acc else c.line, 24 * k * u, q, style = Stroke(2 * k)); icon(f, q, .95f * k * u, if (on) c.acc else c.sub) }
     } }
     val list = @Composable { Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-        if (vm.left.isEmpty()) { Text("열두 가지를 모두 해봤어요", style = MaterialTheme.typography.titleMedium, color = c.txt); MainButton("완주 카드 보기", vm::openCard, Modifier.fillMaxWidth()) }
+        if (vm.left.isEmpty()) { Text("12개를 모두 해봤어요", style = MaterialTheme.typography.titleMedium, color = c.txt); MainButton("완주 카드 보기", vm::openCard, Modifier.fillMaxWidth()) }
         else {
             Text("다음에 해볼 것", color = c.txt, style = MaterialTheme.typography.titleSmall)
             vm.left.forEach { f -> PressBox({ onGo(f) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line)) { Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -291,7 +291,7 @@ fun TriedScreen(vm: TriedViewModel, onGo: (Feat) -> Unit) {
         if (vm.done.isNotEmpty() && vm.left.isNotEmpty()) { Text("해본 것", Modifier.padding(top = 4.dp), color = c.txt, style = MaterialTheme.typography.titleSmall); Text(all.filter { it in vm.done }.joinToString(" · ") { it.title }, color = c.t2, style = MaterialTheme.typography.bodyMedium) }
     } }
     Cover {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) { IconButton({ vm.page = false }) { Glyph(Ico.back, "뒤로", tint = c.txt) }; Text("해본 것", color = c.txt, style = MaterialTheme.typography.titleLarge) }
+        Box(Modifier.padding(horizontal = EDGE)) { StageHead("해본 것", "", { vm.page = false }, true) }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val high = maxHeight
             if (maxWidth >= 640.dp && maxWidth > maxHeight * .9f) Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), Arrangement.spacedBy(32.dp), Alignment.CenterVertically) { Box(Modifier.weight(.8f), Alignment.Center) { wheel(Modifier.widthIn(max = minOf(high - 24.dp, 440.dp))) }; Column(Modifier.weight(1f).fillMaxHeight().scrolls().padding(vertical = 12.dp), Arrangement.Center) { list() } }
@@ -309,7 +309,7 @@ private fun DrawScope.card(tm: TextMeasurer, k: Float, pc: PlantColors, who: Str
     clipPath(edge) {
         for (q in listOf(60, 104, 148, 192, 236, 280)) drawCircle(Color.White, q * k, Offset(cx, 96 * k), .05f, Stroke(1.5f * k))
         translate(cx, 88 * k) { scale(.88f * k, Offset.Zero) { coffeeBean(pc, -24f, 0f, -14f, .95f, 1f, .4f); coffeeBean(pc, 24f, 4f, 16f, .95f, 1f, .4f) } }
-        say(tm, "$APP 완주", cx, 170 * k, 30 * k, CREAM, FontWeight.Bold, fit = w * .9f); say(tm, "열두 가지를 모두 해봤어요", cx, 197 * k, 14.5f * k, CREAM2, FontWeight.Medium, fit = w * .9f)
+        say(tm, "$APP 완주", cx, 170 * k, 30 * k, CREAM, FontWeight.Bold, fit = w * .9f); say(tm, "12개를 모두 해봤어요", cx, 197 * k, 14.5f * k, CREAM2, FontWeight.Medium, fit = w * .9f)
         Feat.entries.forEachIndexed { i, f -> val u = part01(t, 3.3f + i * .05f, 3.6f + i * .05f, ::easeOut); val cw = (w - 24 * k) / 4; val q = Offset(12 * k + cw * (i % 4 + .5f), (240 + i / 4 * 58) * k); icon(f, q, 1.05f * mix(1.6f, 1f, u) * k, Color(0xFFFFA552), u); say(tm, f.title, q.x, q.y + 27 * k, 11.5f * k, CREAM, alpha = u, fit = cw * .96f) }
         drawLine(Color.White, Offset(24 * k, h - 62 * k), Offset(w - 24 * k, h - 62 * k), 1.2f * k, alpha = .16f); say(tm, who, 24 * k, h - 27 * k, 15 * k, CREAM, side = 0f, fit = 190 * k); say(tm, day, w - 24 * k, h - 27 * k, 14 * k, CREAM2, FontWeight.Medium, 1f, fit = 100 * k)
         val s = clamp((t - 4.1f) / .9f); if (s > 0 && s < 1) translate(-80 * k + s * (w + 280 * k), 0f) { drawPath(Path().apply { moveTo(0f, 0f); lineTo(70 * k, 0f); lineTo(-50 * k, h); lineTo(-120 * k, h); close() }, Color.White, .16f) }
@@ -330,12 +330,12 @@ fun FinishScene(vm: TriedViewModel, /** 이름#숫자. 없으면 빈 글자 */ w
     val s = rememberScene("finish", 5.8f, true, .6f to Cue.FIRST, 1.1f to Cue.LAP, 2.95f to Cue.ALL)
     Box(Modifier.fillMaxSize().background(c.bg))
     val dm = vm.hunt
-    Board(s, "$APP 완주. 열두 가지를 모두 해봤어요. $name, $day" + if (dm) ". 첫 완주자를 찾고 있어요. 이 카드를 인스타 DM으로 보내 주세요. @keen_dult" else "", vm::closeCard) {
+    Board(s, "$APP 완주. 12개를 모두 해봤어요. $name, $day" + if (dm) ". 첫 완주자를 찾고 있어요. 이 카드를 인스타 DM으로 보내 주세요. @keen_dult" else "", vm::closeCard) {
         val f = frame(235f, if (dm) 124f else 60f, 30f, 176f, 92f)
         Canvas(Modifier.fillMaxSize()) {
             val t = s.t; val k = f.k; val m = Offset(f.cx, f.cy - if (f.wide) 0f else 30 * k); val rr = 146 * k; val hit = clamp((t - .5f) / .4f); val lap = clamp((t - 1.05f) / 1.25f); val mg = part01(t, 2.45f, 3.05f); val cd = part01(t, 2.9f, 3.45f, ::easeOut); val e = 1 - part01(t, 2.3f, 2.55f)
             val fit = if (f.wide) size.width * .5f else size.width * .9f
-            if (e > 0) { drawCircle(c.line, rr, m, e, Stroke(2 * k)); say(tm, if (hit > .3f) "12" else "11", m.x, m.y + 12 * k, 64 * k, c.txt, FontWeight.Bold, alpha = e); say(tm, "12가지 중 해본 것", m.x, m.y + 42 * k, 14 * k, c.sub, alpha = e); val y = if (f.wide) f.cy else m.y + rr + 76 * k; say(tm, if (hit > .3f) "마지막, ${last.title}까지 해봤어요" else "하나 남았어요", f.tx, y, 22 * k, c.txt, FontWeight.Bold, alpha = e, fit = fit); say(tm, "앱을 처음부터 끝까지 다 써 봤어요", f.tx, y + 28 * k, 15 * k, c.sub, FontWeight.Medium, alpha = e * clamp(hit * 2 - 1), fit = fit) }
+            if (e > 0) { drawCircle(c.line, rr, m, e, Stroke(2 * k)); say(tm, if (hit > .3f) "12" else "11", m.x, m.y + 12 * k, 64 * k, c.txt, FontWeight.Bold, alpha = e); say(tm, "12개 중 해본 것", m.x, m.y + 42 * k, 14 * k, c.sub, alpha = e); val y = if (f.wide) f.cy else m.y + rr + 76 * k; say(tm, if (hit > .3f) "마지막, ${last.title}까지 해봤어요" else "하나 남았어요", f.tx, y, 22 * k, c.txt, FontWeight.Bold, alpha = e, fit = fit); say(tm, "앱을 처음부터 끝까지 다 써 봤어요", f.tx, y + 28 * k, 15 * k, c.sub, FontWeight.Medium, alpha = e * clamp(hit * 2 - 1), fit = fit) }
             if (lap > 0 && e > 0) { drawArc(c.acc, -90f, 360 * lap, false, m - Offset(rr, rr), Size(rr * 2, rr * 2), if (lap < 1) 1f else e, Stroke(4 * k)); if (lap < 1) drawCircle(c.acc, 9 * k, onRing(lap * 72, 72, rr, m)) }
             if (mg < 1) (feats - last + last).forEachIndexed { i, x -> val q = onRing(i + 1 + mg * 4.6f, 12, rr * (1 - mg), m); val on = i < 11 || hit > .3f; val near = if (i == 11 && t < 1) sin(PI * hit).toFloat() else sin(PI * clamp((lap * 12.6f - i - .4f) / 1.6f)).toFloat(); val z = (1 + near * .32f) * (1 - mg * .5f) * k; val a = 1 - clamp(mg * 3 - 2); drawCircle(c.card, 24 * z, q, a); drawCircle(if (on) c.acc else c.line, 24 * z, q, a, Stroke(2 * k)); icon(x, q, .95f * z, if (on) c.acc else c.dotOff, a) }
             val w = 340 * k; val h = 470 * k; val o = Offset(f.cx - w / 2, f.cy - h / 2); val bu = clamp((t - 2.95f) / 1.1f)

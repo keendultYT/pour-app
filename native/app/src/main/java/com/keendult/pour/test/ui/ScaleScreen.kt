@@ -158,8 +158,7 @@ fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleAc
 /** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 연습' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
 fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
-    // 글자를 크게 쓰면 갈래와 저울 칩에 자리를 내줌
-    if (onPick == null || LocalDensity.current.fontScale < 1.25f) APP else null,
+    APP, onPick == null,
     { if (onPick != null) SubTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습"), at, onPick) }, start,
 ) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 
@@ -352,7 +351,7 @@ fun ResultPanel(
         if (re != null && re.endMin != null && re.endMax != null) EndNote(r.seconds, re.endMin!!, re.endMax!!)
         Stats(r.seconds, r.poured, d, Modifier.padding(top = 14.dp))
         if (LocalConfiguration.current.screenHeightDp >= 480) Curve(r.samples, Modifier.fillMaxWidth().height(150.dp).padding(top = 12.dp), recipe = re, duo = r.dual?.let { u -> Duo(u.cs, (d ?: 0.0) * 2) }, ghost = r.ghost, gaps = r.gaps)
-        r.cup?.takeIf { r.cupReal }?.let { Note("컵 저울로 잰 커피 ${it.g()}g") }
+        r.cup?.takeIf { r.cupReal }?.let { Note("컵 저울로 측정한 커피 ${it.g()}g") }
         if (r.steps.isNotEmpty()) StepTable(r.steps, Modifier.padding(top = 12.dp))
         if (r.bypass > 0) Note("서버에 더한 물 ${r.bypass.n()}g")
         Row(

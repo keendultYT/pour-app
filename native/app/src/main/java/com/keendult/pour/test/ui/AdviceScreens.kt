@@ -61,10 +61,7 @@ fun AdviceScreens(vm: AdviceViewModel, /** PC의 AI 연결 */ link: LinkState, o
     LaunchedEffect(p, vm.asking, r == null) { if (r == null && !vm.setting && (p != null || vm.asking)) vm.close() }   // 그 사이 기록을 지움
     TopBack(p != null, vm::back)
     if (p != null && (r != null || vm.setting)) Column(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(vm::back) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Capped { Text(when (p) { AdvicePage.Ways -> "AI 조언 받기"; AdvicePage.Pick -> "조언해 줄 AI"; is AdvicePage.Join -> if (p.kind == AiKind.PC) "내 PC에서 돌리는 AI" else p.kind.label; else -> "AI 조언" }, Modifier.padding(start = 4.dp), color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
-        }
+        Box(Modifier.padding(horizontal = EDGE)) { StageHead(when (p) { AdvicePage.Ways -> "AI 조언 받기"; AdvicePage.Pick -> "조언해 줄 AI"; is AdvicePage.Join -> if (p.kind == AiKind.PC) "내 PC에서 돌리는 AI" else p.kind.label; else -> "AI 조언" }, "", vm::back, true) }
         when (p) {
             AdvicePage.Ways -> if (r != null) Ways(vm, r, link, onOffers, onTurn)
             AdvicePage.Pick -> PickAi(vm, link)

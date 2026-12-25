@@ -452,7 +452,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         _state.update { it.copy(link = Link.ON, label = was.label, battery = was.battery) }
         prefs.edit { putString("dev:$target", name) }
         session = scope.launch { keepTalking() }
-        say("${was.label} 한 대로 재요")
+        say("${was.label} 한 대로 측정해요")
         return true
     }
 

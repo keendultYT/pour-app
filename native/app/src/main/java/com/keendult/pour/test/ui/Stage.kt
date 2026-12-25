@@ -60,13 +60,13 @@ fun stageDial(): Dp {
 
 /** 원이 있는 화면의 제목 줄 */
 @Composable
-fun StageHead(title: String, sub: String, /** null = 오른쪽 칸에 놓인 자세히라 닫을 곳이 없음 */ onClose: (() -> Unit)?, back: Boolean = false, end: @Composable () -> Unit = {}) = com.keendult.pour.test.Capped { Row(
-    Modifier.fillMaxWidth().height(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
+fun StageHead(title: String, sub: String, /** null = 오른쪽 칸에 놓인 자세히라 닫을 곳이 없음 */ onClose: (() -> Unit)?, back: Boolean = false, /** 이름이 길 수 있는 화면은 2 */ lines: Int = 1, end: @Composable () -> Unit = {}) = com.keendult.pour.test.Capped { Row(
+    Modifier.fillMaxWidth().heightIn(min = 56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
 ) {
     if (onClose != null) IconButton(onClose, Modifier.offset(x = (-10).dp)) { Glyph(if (back) Ico.back else Ico.close, if (back) "뒤로" else "그만두기", tint = pour.txt) }
     val page = LocalPage.current
     Column((if (page != null) Modifier.width(page - 48.dp) else Modifier.weight(1f)).padding(end = 8.dp)) {
-        Text(title, color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = pour.txt, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
         if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (page != null) Spacer(Modifier.weight(1f))
@@ -100,7 +100,7 @@ private fun StepName(s: String, size: Dp, on: Boolean) {
  * [from] = 누른 줄의 자리(창 기준). 폰에서 애니메이션을 끄면 바로 뜸 (Compose가 폰 설정을 따름)
  */
 @Composable
-fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: () -> Unit, /** 앱 맨 위에 바로 놓을 때: 상태 줄·내비게이션·자판을 피함 */ inset: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val p = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) { if (open) p.animateTo(1f, spring(dampingRatio = .82f, stiffness = 340f)) else p.animateTo(0f, tween(250, easing = FastOutLinearInEasing)) }
     TopBack(open, onClose)
@@ -108,23 +108,22 @@ fun PopPanel(open: Boolean, from: Rect?, title: String, live: String, onClose: (
     var box by remember { mutableStateOf<Rect?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val spot = panelSpot((maxHeight - 124.dp).coerceAtLeast(240.dp))
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .6f * p.value.coerceIn(0f, 1f))).clickable(remember { MutableInteractionSource() }, null, enabled = open, onClick = onClose))
-        Box(Modifier.align(spot.align).then(if (inset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier).padding(14.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).onGloballyPositioned { box = it.boundsInWindow() }) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .5f * p.value.coerceIn(0f, 1f))).clickable(remember { MutableInteractionSource() }, null, enabled = open, onClick = onClose))
+        Box(Modifier.align(spot.align).windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).onGloballyPositioned { box = it.boundsInWindow() }) {
             Surface(
                 Modifier.fillMaxWidth().semantics { paneTitle = title }.graphicsLayer {
                     val k = p.value; val b = box
                     scaleX = .1f + .9f * k; scaleY = .06f + .94f * k; alpha = (k * 3).coerceIn(0f, 1f)
                     if (from != null && b != null && b.width > 0 && b.height > 0) transformOrigin = TransformOrigin((from.center.x - b.left) / b.width, (from.center.y - b.top) / b.height)
                 }.clickable(remember { MutableInteractionSource() }, null) {},
-                shape = RoundedCornerShape(24.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
+                shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
             ) {
                 Column {
-                    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 10.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         Text(live, color = pour.acc, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
-                        IconButton(onClose) { Glyph(Ico.close, "닫기", tint = pour.txt) }
+                        CloseButton(onClose)
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(pour.line))
                     content()
                 }
             }

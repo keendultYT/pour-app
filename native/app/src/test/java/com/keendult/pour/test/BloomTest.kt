@@ -46,8 +46,9 @@ class BloomTest {
         rule.onRoot().performTouchInput { click(center) }; rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame(); assertFalse(on)
     }
 
+    /** 폭 360부터 이름이 보임. 334보다 좁으면 다섯 탭 모두 숨김 (DESIGN.md 규칙 1) */
     @Test fun headerSaysTheName() {
-        RuntimeEnvironment.setQualifiers("w320dp-h640dp-port-xhdpi")
+        RuntimeEnvironment.setQualifiers("w360dp-h740dp-port-xhdpi")
         rule.setContent { Column { for (d in listOf(false, true)) PourTheme(d) { Box(Modifier.background(pour.bg)) { ScaleBar(0, 12, {}) { Text("저울 연결") } } } } }
         assertEquals(2, rule.onAllNodesWithContentDescription("더블블룸").fetchSemanticsNodes().size); rule.onRoot().captureRoboImage("build/shots/open_head.png")
     }

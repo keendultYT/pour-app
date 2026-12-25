@@ -199,8 +199,8 @@ private fun ColumnScope.Tasting(vm: PracticeViewModel, x: TasteUi, records: List
 // ---------- 떠오르는 창 ----------
 @Composable
 fun PracticePanels(vm: PracticeViewModel, on: Boolean, onScale: () -> Unit) {
-    PopPanel(vm.sheet == "none", vm.from, "노트 맞히기", "", { vm.show("") }, true) { PanelBody { Words("저울이나 레시피북에서 한 잔 내리고 오면, 그 커피로 바로 할 수 있어요.") }; PanelFoot { MainButton("확인", { vm.show("") }, Modifier.weight(1f)) } }
-    PopPanel(vm.sheet == "train", vm.from, "유량 연습", "", { vm.show("") }, true) {
+    PopPanel(vm.sheet == "none", vm.from, "노트 맞히기", "", { vm.show("") }) { PanelBody { Words("저울이나 레시피북에서 한 잔 내리고 오면, 그 커피로 바로 할 수 있어요.") }; PanelFoot { MainButton("확인", { vm.show("") }, Modifier.weight(1f)) } }
+    PopPanel(vm.sheet == "train", vm.from, "유량 연습", "", { vm.show("") }) {
         PanelBody {
             Words("목표 유량에 맞춰 물을 부어요. 벌어진 만큼 점수가 깎여요."); Spacer(Modifier.height(6.dp))
             listOf(Game.STEP to "8초마다 2, 4, 6, 8, 10g/s로 올렸다가 내려와요", Game.PULSE to "6g/s로 5초 붓고 5초 쉬기를 여섯 번").forEach { (g, t) -> val b = vm.best(g)

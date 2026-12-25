@@ -174,8 +174,8 @@ fun RecordDetail(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         for (i in 1..5) IconButton({ set { it.taste("rating", if (r.rating == i) null else i) } }, Modifier.size(40.dp)) { Glyph(if (r.rating >= i) Ico.starOn else Ico.star, "평가 $i", 24.dp, if (r.rating >= i) pour.acc else pour.sub) }
                     }
-                    Chips(ACID, r.acid, { k -> set { it.taste("acid", k.takeIf { r.acid != k }) } }, Modifier.padding(top = 8.dp))
-                    Chips(BODY, r.body, { k -> set { it.taste("body", k.takeIf { r.body != k }) } }, Modifier.padding(top = 8.dp))
+                    Options(ACID, r.acid, { k -> set { it.taste("acid", k.takeIf { r.acid != k }) } }, Modifier.padding(top = 8.dp))
+                    Options(BODY, r.body, { k -> set { it.taste("body", k.takeIf { r.body != k }) } }, Modifier.padding(top = 8.dp))
                     val t = r.nextText(acts.all)
                     Text(t.ifEmpty { "고르면 다음에 어떻게 바꿀지 알려 드려요" }, Modifier.padding(top = 10.dp), color = if (t.isEmpty()) pour.sub else pour.txt, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -219,10 +219,10 @@ fun RecordDetail(
         Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(vertical = 16.dp), Arrangement.spacedBy(14.dp)) { if (r.score != null) Row(Modifier.fillMaxWidth(), Arrangement.End) { score() }; Column(Modifier.fillMaxWidth().rise(scene, .48f, .88f), Arrangement.spacedBy(14.dp)) { taste() }; Column(Modifier.fillMaxWidth().rise(scene, .56f, .96f), Arrangement.spacedBy(14.dp)) { rest() } }
         foot(Modifier.fillMaxWidth().padding(vertical = 10.dp).rise(scene, .64f, 1.04f))
     } else Column(modifier.fillMaxSize().background(pour.bg)) {
-        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(start = EDGE, end = EDGE, top = if (fresh) 16.dp else 0.dp, bottom = 16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
             val one = Modifier.widthIn(max = 640.dp).fillMaxWidth()
-            Row(one, verticalAlignment = Alignment.CenterVertically) {
-                if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
+            if (!fresh) Box(one) { StageHead(r.name, day(r.date), onBack.takeIf { showBack }, true, 2) { score() } }
+            else Row(one, verticalAlignment = Alignment.CenterVertically) {
                 title(Modifier.weight(1f).rise(scene, .15f, .5f, 8f)); score()
             }
             Column(one, Arrangement.spacedBy(14.dp)) { nums(); if (scene == null) { taste(); rest() } else { Column(Modifier.rise(scene, .48f, .88f), Arrangement.spacedBy(14.dp)) { taste() }; Column(Modifier.rise(scene, .56f, .96f), Arrangement.spacedBy(14.dp)) { rest() } } }
@@ -239,7 +239,7 @@ fun RecordDetail(
     if (set != null) when (edit) {
         "grind" -> GrindDialog(r.grinder.orEmpty(), r.setting.orEmpty(), grinders(acts.all), emptyList(), null, { g, s -> set { it.grind(g, s, Calib(acts.all.filter { x -> x.id != r.id }, g).um(s)) } }) { edit = "" }
         "temp" -> NumberDialog("물 온도", r.tempC?.n().orEmpty(), "℃", "60~100℃ 사이로 적어요. 비우면 지워요.", { v -> if (v == null || v in 60.0..100.0) set { it.temp(v) } }, { edit = "" })
-        "tds" -> NumberDialog("측정 TDS", r.tds?.f2().orEmpty(), "%", "TDS 측정기로 잰 값. 비우면 지워요.", { v -> if (v == null || v in .1..5.0) set { it.tds(v) } }, { edit = "" })
+        "tds" -> NumberDialog("측정 TDS", r.tds?.f2().orEmpty(), "%", "TDS 측정값이에요. 비우면 지워요.", { v -> if (v == null || v in .1..5.0) set { it.tds(v) } }, { edit = "" })
         "note" -> NoteDialog(r.flavors, r.memo.orEmpty(), acts.flavors, { f, m -> set { it.note(f, m) } }) { edit = "" }
     }
 }
@@ -259,7 +259,7 @@ private fun TdsBox(r: Record, e: Tds, onEdit: () -> Unit) = Section(if (r.tds !=
         else if (e.times > 0) "내 측정 ${e.times}번으로 보정했어요 (×${e.k.f2()})." else "비율과 조건으로 짐작한 농도예요. 진하기를 비교할 때만 보세요.", Modifier,
     )
     if (e.factors.isNotEmpty()) Note(e.factors)
-    LineButton(if (r.tds != null) "측정값 고치기" else "잰 TDS 적기", onEdit, Modifier.fillMaxWidth().padding(top = 12.dp))
+    LineButton(if (r.tds != null) "측정값 고치기" else "TDS 측정값 적기", onEdit, Modifier.fillMaxWidth().padding(top = 12.dp))
 }
 
 /** 맛 노트: 6개까지 고르고 메모 */

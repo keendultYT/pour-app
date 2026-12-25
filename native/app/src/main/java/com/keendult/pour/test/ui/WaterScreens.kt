@@ -103,7 +103,7 @@ fun WaterList(vm: ShelfViewModel, waters: List<Water>, records: List<Record>, se
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { MainButton("물 추가", { vm.sheet = com.keendult.pour.test.Sheet.AddWater }, Modifier.weight(1f)); LineButton("조합 만들기", { vm.waterForm(null) }, Modifier.weight(1f)) }
     }
     if (waters.isEmpty()) item("empty") {
-        Text("자주 쓰는 물을 저장해 두면 추출을 저장할 때 골라 기록에 남길 수 있어요. 생수는 수원지별로 고르고, 섞어 쓰거나 농축액을 넣으면 조합으로 만들어요.", Modifier.padding(16.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        Text("자주 쓰는 물을 저장해 두면 추출을 저장할 때 골라 기록에 남길 수 있어요. 생수는 수원지별로 고르고, 섞어 쓰거나 농축액을 넣으면 조합으로 만들어요.", Modifier.padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     }
     items(waters, key = { it.id }) { w ->
         val i = w.info(waters); val used = records.filter { it.waterId == w.id }; val rated = used.filter { it.rating > 0 }
@@ -134,11 +134,8 @@ fun WaterDetail(vm: ShelfViewModel, w: Water?, waters: List<Water>, records: Lis
     var gh by rememberSaveable(w.id, mg) { mutableStateOf(show(m.first)) }; var kh by rememberSaveable(w.id, mg) { mutableStateOf(show(m.second)) }
     var tds by rememberSaveable(w.id) { mutableStateOf(m.third?.roundToInt()?.toString().orEmpty()) }
     fun back(s: String, old: Double?) = if (s == show(old)) old else s.num()?.takeIf { it > 0 }?.let { if (mg) it else it * DKH }
-    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showBack) IconButton(onBack) { Glyph(Ico.back, "뒤로", tint = pour.txt) }
-            Column { Text(w.name, color = pour.txt, style = MaterialTheme.typography.titleMedium); Text(w.mixText(i), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
-        }
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(start = EDGE, end = EDGE, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
+        StageHead(w.name, w.mixText(i), onBack.takeIf { showBack }, true, 2)
         Section("경도", i.verdict.orEmpty()) {
             if (i.bar != null) HardBar(i)
             Box(Modifier.padding(top = 6.dp)) { HardLine(i.also { }) }
@@ -147,14 +144,14 @@ fun WaterDetail(vm: ShelfViewModel, w: Water?, waters: List<Water>, records: Lis
             i.filterOf?.let { FilterLine(it) }
         }
         if (w.isTap) LineButton("필터를 오늘 바꿨어요", { vm.shelf.put(w.copy(filter = Filter(today0(), w.filter?.days ?: 28))); vm.say("필터를 오늘 바꾼 것으로 적었어요") }, Modifier.fillMaxWidth())
-        Section(if (w.isTap) "오늘 잰 값" else "측정값") {
-            Chips(listOf(false to "dH", true to "mg/L"), mg, { vm.unit(it) })
+        Section(if (w.isTap) "오늘 측정값" else "측정값") {
+            Options(listOf(false to "dH", true to "mg/L"), mg, { vm.unit(it) })
             Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) {
                 Field("경도 GH", gh, { gh = it }, Modifier.weight(1f), number = true); Field("알칼리도 KH", kh, { kh = it }, Modifier.weight(1f), number = true)
                 if (w.isTap) Field("TDS ppm", tds, { tds = it }, Modifier.weight(1f), number = true)
             }
             LineButton("측정값 저장", { vm.shelf.put(w.measured(back(gh, m.first), back(kh, m.second), tds.num()?.takeIf { it > 0 })); vm.say("측정값을 저장했어요") }, Modifier.fillMaxWidth().padding(top = 12.dp))
-            Text("GH·KH 키트로 잰 값이에요. 비우고 저장하면 지워져요.", Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+            Text("GH·KH 키트로 측정한 값이에요. 비우고 저장하면 지워져요.", Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
         }
         if (w.meas.size > 1) Facts(w.meas.take(8).map { q -> (md(q.at) + (q.fd?.let { " · ${it}일째" } ?: "")) to listOfNotNull(q.gh?.let { "GH ${show(it)}" }, q.kh?.let { "KH ${show(it)}" }, q.tds?.let { "TDS ${it.roundToInt()}" }).joinToString(" · ") })
         val used = records.filter { it.waterId == w.id }
@@ -197,7 +194,7 @@ fun WaterFormPanel(vm: ShelfViewModel, d: WaterDraft, waters: List<Water>) {
     if (d.tap) {
         Label("필터 바꾼 날"); PickRow(fullDay(d.filterAt), "", false, { date = true })
         Field("교체 주기", d.filterDays, { d.filterDays = it }, Modifier.padding(top = 12.dp), unit = "일", number = true)
-        Note("브리타는 보통 4주예요. 경도는 저장한 뒤 잰 값으로 적어요.")
+        Note("브리타는 보통 4주예요. 경도는 저장한 뒤 측정값으로 적어요.")
     } else {
         Label("물")
         d.parts.forEachIndexed { j, (id, pc) ->

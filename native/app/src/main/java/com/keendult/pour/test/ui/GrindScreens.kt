@@ -72,7 +72,7 @@ private val WIDE = 640.dp
 fun GrindTab(vm: GrindViewModel, records: List<Record>, acts: GrindActs, /** 그라인더 화면 아래: 다른 사람의 분쇄도 */ others: @Composable (String?, Double) -> Unit = { _, _ -> }) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     val shown = Measured.shown
     BackHandler(vm.view != GrindView.MEASURE) { vm.view = GrindView.MEASURE }
-    TopBar(if (LocalDensity.current.fontScale < 1.15f) "입자 분석" else null, { SubTabs(listOf(GrindView.MEASURE to "측정", GrindView.RECORDS to if (shown.isEmpty()) "기록" else "기록 ${shown.size}", GrindView.MILL to "그라인더"), vm.view) { vm.view = it } })
+    TopBar("입자 분석", tabs = { SubTabs(listOf(GrindView.MEASURE to "측정", GrindView.RECORDS to if (shown.isEmpty()) "기록" else "기록 ${shown.size}", GrindView.MILL to "그라인더"), vm.view) { vm.view = it } })
     if (!vm.ready) return@Column
     when (vm.view) { GrindView.MEASURE -> Measure(vm, acts); GrindView.RECORDS -> Kept(vm, shown, records, acts); GrindView.MILL -> Mill(vm, records, others) }
 }
@@ -162,7 +162,7 @@ private fun CoasterPicture() = Canvas(Modifier.size(190.dp).semantics { contentD
 
 @Composable
 private fun Registered(vm: GrindViewModel, v: Double, acts: GrindActs) = Column(Modifier.onePage().fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-    Box(Modifier.padding(horizontal = EDGE)) { StageHead("인쇄 크기", "카드로 잰 값", vm::leave) }
+    Box(Modifier.padding(horizontal = EDGE)) { StageHead("인쇄 크기", "카드로 측정한 값", vm::leave) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         Text("등록했어요", color = pour.t2, style = MaterialTheme.typography.titleSmall)
         Text(pct(v), color = pour.txt, style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = TNUM), fontWeight = FontWeight.SemiBold)
@@ -205,9 +205,9 @@ private fun words(t: Tip, w: Work): Pair<String, String> = when (t) {
     Tip.FAR -> "멀리서 찍혔어요" to "사진 한 칸이 ${w.r.umPerPx.roundToInt()}µm라 가는 가루를 놓쳐요. 더 가까이, 화면 갈무리가 아닌 원본 사진으로 찍어 주세요."
     Tip.FAR_FINE -> "가는 가루는 덜 보여요" to "${(w.r.umPerPx * 2.5).roundToInt()}µm보다 작은 가루는 이 사진으로 측정하기 어려워요. 더 가까이 찍으면 나아져요."
     Tip.NO_SCALE -> "인쇄 크기를 아직 몰라요" to "지금은 100%로 보고 계산했어요. 카드와 같이 한 번 찍어 등록하면 정확해져요."
-    Tip.COIN_ONLY -> "동전으로 크기를 쟀어요" to "동전은 덜 정확해요. 카드로 한 번 등록해 두세요."
+    Tip.COIN_ONLY -> "동전으로 크기를 측정했어요" to "동전은 덜 정확해요. 카드로 한 번 등록해 두세요."
     Tip.NO_TOP_MARK -> "왼쪽 위 표식이 또렷하지 않아요" to "카드 자리를 찾지 못해 인쇄 크기를 새로 재지 않았어요."
-    Tip.SMALL -> "사진을 줄여서 쟀어요" to "사진이 아주 커서 1200만 화소로 줄였어요."
+    Tip.SMALL -> "사진을 줄여서 측정했어요" to "사진이 아주 커서 1200만 화소로 줄였어요."
     Tip.NO_RING -> "코스터 안쪽 고리를 못 찾았어요" to "보통 크기로 보고 계산했어요. 코스터 전체가 나오게 찍으면 나아져요."
     Tip.SOFT_EDGE -> "코스터 가장자리가 또렷하지 않아요" to "코스터보다 어두운 바닥에서 찍으면 더 정확해요."
     Tip.NOT_ROUND -> "비스듬히 찍혔어요" to "코스터가 둥글지 않게 나왔어요. 바로 위에서 다시 찍어 주세요."
@@ -278,15 +278,15 @@ private fun Done(vm: GrindViewModel, acts: GrindActs) {
 // ---------- 기록 ----------
 @Composable
 private fun Kept(vm: GrindViewModel, all: List<Grind>, records: List<Record>, acts: GrindActs) {
-    if (all.isEmpty()) { Empty("아직 잰 기록이 없어요.\n측정에서 찍고 저장하면 여기에 모여요."); return }
+    if (all.isEmpty()) { Empty("아직 측정한 기록이 없어요.\n측정에서 찍고 저장하면 여기에 모여요."); return }
     val gs = all.map { it.grinder }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }; val only = vm.only.takeIf { it in gs }.orEmpty(); val l = all.filter { only.isEmpty() || it.grinder.equals(only, true) }
     val two = twoUp(); var side by rememberSaveable { mutableStateOf("") }; val shown = if (two) l.find { it.id == side } ?: l.firstOrNull() else null
     val list = @Composable { Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (gs.size > 1) ChipRow(listOf("" to "모두") + gs.map { it to it }, only, { vm.only = it }, Modifier.padding(horizontal = EDGE).padding(bottom = 4.dp))
-        HintList(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), PaddingValues(start = 8.dp, end = EDGE, bottom = 16.dp)) {
+        HintList(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth(), PaddingValues(start = EDGE, end = EDGE, bottom = 16.dp)) {
             items(l.size, { l[it].id }) { i -> val g = l[i]; val on = g.id in vm.picked
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).toggleable(on, role = Role.Checkbox) { vm.pick(g.id) }.semantics { contentDescription = "${g.title} 고르기" }, Alignment.Center) {
+                    Box(Modifier.size(40.dp, 48.dp).toggleable(on, role = Role.Checkbox) { vm.pick(g.id) }.semantics { contentDescription = "${g.title} 고르기" }, Alignment.CenterStart) {
                         Box(Modifier.size(22.dp).background(if (on) pour.btn else pour.card, RoundedCornerShape(6.dp)).border(1.5.dp, if (on) pour.btn else pour.sub, RoundedCornerShape(6.dp)), Alignment.Center) { if (on) Glyph(Ico.check, null, 16.dp, pour.btnInk) }
                     }
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) { if (two) side = g.id else vm.compare = listOf(g.id) }.heightIn(min = 66.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -299,7 +299,7 @@ private fun Kept(vm: GrindViewModel, all: List<Grind>, records: List<Record>, ac
                 }
                 Rule()
             }
-            item { Text("큰 숫자는 부피 기준 가운데 크기(µm)예요", Modifier.fillMaxWidth().padding(12.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
+            item { Text("큰 숫자는 부피 기준 가운데 크기(µm)예요", Modifier.fillMaxWidth().padding(vertical = 12.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         }
         val n = vm.picked.size; if (n > 0) MainButton(if (n > 1) "${n}개 비교" else "1개 보기", { vm.compare = all.filter { it.id in vm.picked }.map { it.id } }, Modifier.padding(horizontal = EDGE, vertical = 10.dp).widthIn(max = WIDE).fillMaxWidth())
     } }
@@ -310,7 +310,7 @@ private fun Kept(vm: GrindViewModel, all: List<Grind>, records: List<Record>, ac
 @Composable
 private fun Compare(vm: GrindViewModel, l: List<Grind>, records: List<Record>, acts: GrindActs, /** 목록 옆 칸에 놓임 */ side: Boolean = false) {
     if (l.isEmpty()) return
-    val col = listOf(pour.btn, pour.water, pour.green, pour.amber, pour.red); val one = l.singleOrNull(); var ask by rememberSaveable { mutableStateOf(false) }; var grind by rememberSaveable { mutableStateOf(false) }
+    val one = l.singleOrNull(); val col = if (one != null) listOf(pour.btn) else listOf(pour.water, pour.acc, pour.green, pour.amber, pour.red); var ask by rememberSaveable { mutableStateOf(false) }; var grind by rememberSaveable { mutableStateOf(false) }
     val two = !side && twoUp()
     val graph = @Composable {
             if (one != null) { Both(one.stats); Text(coarseness(one.stats.d50), Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), color = pour.acc, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center); Three(one.stats); Spacer(Modifier.height(14.dp)) }
@@ -320,7 +320,7 @@ private fun Compare(vm: GrindViewModel, l: List<Grind>, records: List<Record>, a
     val facts = @Composable {
             if (one == null) {
                 Cells(null, "", listOf("D10", "D50", "면적", "D90", "미분"), true)
-                l.forEachIndexed { i, g -> Cells(col[i % col.size], g.title, g.stats.let { listOf(um(it.d10), um(it.d50), um(it.d50a), um(it.d90), "%.1f%%".format(Locale.US, it.fines)) }) }
+                l.forEachIndexed { i, g -> Cells(col[i % col.size], g.title, g.stats.let { listOf(um(it.d10), um(it.d50), um(it.d50a), um(it.d90), "%.1f%%".format(Locale.US, it.fines)) }, dash = i == 1) }
                 val (a, b) = l; val d = b.stats.d50 - a.stats.d50
                 Text("${a.title}보다 ${b.title}의 가운데 크기가 " + if (abs(d) < 5) "거의 같아요." else "${um(abs(d))}µm ${if (d < 0) "고와요" else "굵어요"}.", Modifier.padding(top = 14.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
             } else {
@@ -346,8 +346,8 @@ private fun Compare(vm: GrindViewModel, l: List<Grind>, records: List<Record>, a
 @Composable
 private fun Facts2(k: String, v: String) { Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(k, Modifier.width(72.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), color = pour.sub, style = MaterialTheme.typography.bodySmall); Text(v, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium) }; Rule() }
 @Composable
-private fun Cells(dot: Color?, name: String, l: List<String>, head: Boolean = false) = Column {
-    if (name.isNotEmpty()) Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { if (dot != null) Box(Modifier.size(10.dp).background(dot, CircleShape)); Text(name, color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+private fun Cells(dot: Color?, name: String, l: List<String>, head: Boolean = false, dash: Boolean = false) = Column {
+    if (name.isNotEmpty()) Row(Modifier.padding(top = 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { if (dot != null) Swatch(dot, dash); Text(name, color = pour.txt, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     com.keendult.pour.test.Capped(com.keendult.pour.test.tight(230)) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) { l.forEach { Text(it, Modifier.weight(1f), color = if (head) pour.sub else pour.txt, style = (if (head) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium).copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center, maxLines = 1) } }
     }
@@ -358,7 +358,7 @@ private fun Cells(dot: Color?, name: String, l: List<String>, head: Boolean = fa
 @Composable
 private fun Mill(vm: GrindViewModel, records: List<Record>, others: @Composable (String?, Double) -> Unit) {
     val gs = Measured.shown.filter { it.grinder.isNotEmpty() && it.number != null }.map { it.grinder }.distinctBy { it.lowercase() }
-    if (gs.isEmpty()) { Page(Modifier.fillMaxSize()) { Empty("아직 잰 그라인더가 없어요.\n그라인더와 분쇄도를 적어 저장하면\n원하는 크기의 분쇄도를 알려 줘요.", Modifier.fillMaxWidth().heightIn(min = 220.dp)); others(null, vm.target.toDouble()) }; return }
+    if (gs.isEmpty()) { Page(Modifier.fillMaxSize()) { Empty("아직 측정한 그라인더가 없어요.\n그라인더와 분쇄도를 적어 저장하면\n원하는 크기의 분쇄도를 알려 줘요.", Modifier.fillMaxWidth().heightIn(min = 220.dp)); others(null, vm.target.toDouble()) }; return }
     val g = vm.mill?.takeIf { it in gs } ?: gs[0]; val k = remember(g, Measured.all) { Calib(records, g) }; val t = vm.target.toDouble(); val at = k.set(t)?.takeIf { it > 0 }; val inside = k.pts.size > 1 && t in k.pts.minOf { it.second }..k.pts.maxOf { it.second }
     val two = twoUp()
     val pickSize = @Composable {
@@ -373,7 +373,7 @@ private fun Mill(vm: GrindViewModel, records: List<Record>, others: @Composable 
         MillGraph(k.pts, t, at, Modifier.fillMaxWidth().padding(top = 8.dp).height(if (two) 300.dp else 200.dp))
     }
     val about = @Composable {
-        Text(if (k.pts.size < 2) "한 가지 분쇄도만 쟀어요. 다른 분쇄도로 한 번 더 재면 숫자를 알려 줄 수 있어요." else if (at == null) "잰 값이 서로 비슷해서 숫자를 구하지 못했어요." else if (!inside) "잰 적 없는 범위라 대략이에요. 한 번 재면 정확해져요." else "잰 분쇄도 ${k.pts.size}가지 사이를 이어서 구했어요.", Modifier.padding(top = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+        Text(if (k.pts.size < 2) "분쇄도 하나만 측정했어요. 다른 분쇄도로 한 번 더 측정하면 숫자를 알려 줄 수 있어요." else if (at == null) "측정값이 서로 비슷해서 숫자를 구하지 못했어요." else if (!inside) "측정한 적 없는 범위라 대략이에요. 한 번 측정하면 정확해져요." else "측정한 분쇄도 ${k.pts.size}개 사이를 이어서 구했어요.", Modifier.padding(top = 12.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
         Text("이 숫자는 레시피 준비와 커핑의 분쇄도 추천에도 쓰여요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     }
     if (two) TwoPage(Modifier.fillMaxHeight(), { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 14.dp)) { pickSize(); about() } }) { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 14.dp)) { graph(); others(g, t) } }
@@ -385,8 +385,8 @@ private fun Mill(vm: GrindViewModel, records: List<Record>, others: @Composable 
 fun GrindPanels(vm: GrindViewModel, acts: GrindActs) {
     val kept = remember { arrayOfNulls<String>(1) }; vm.sheet?.let { kept[0] = it }; val k = kept[0] ?: return; val w = vm.work
     val title = when (k) { "zoom" -> "붙은 가루 골라내기"; "which" -> "어떤 값이 맞나요?"; "way" -> "측정 방법"; "cal" -> "인쇄 크기"; "sheet" -> "시트 받기"; else -> "정확하게 찍는 법" }
-    PopPanel(vm.sheet != null, vm.from, title, if (k == "zoom" && w != null) "${w.stats.n}개" else "", vm::close, inset = true) {
-        Column(Modifier.weight(1f, fill = false).scrolls().padding(horizontal = 18.dp, vertical = 14.dp)) {
+    PopPanel(vm.sheet != null, vm.from, title, if (k == "zoom" && w != null) "${w.stats.n}개" else "", vm::close) {
+        Column(Modifier.weight(1f, fill = false).scrolls().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)) {
             when (k) {
                 "zoom" -> if (w != null) Zoom(vm, w)
                 "which" -> if (w != null) Which(w) { vm.show("zoom") }
@@ -396,14 +396,14 @@ fun GrindPanels(vm: GrindViewModel, acts: GrindActs) {
                 else -> listOf("위에서 똑바로" to "기울면 가까운 쪽이 크게 찍히고 먼 쪽은 흐려져요", "1배나 2배로" to "광각(0.5배)은 가장자리가 휘어요", "그림자 없이" to "창가처럼 옆에서 오는 빛이 좋아요", "얇게 펴기" to "가루가 붙으면 한 덩어리로 읽혀요", "원본 사진으로" to "화면 갈무리나 메신저로 받은 사진은 작아져 있어요").forEach { (a, b) -> Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) { Text(a, color = pour.txt, style = MaterialTheme.typography.titleSmall); Text(b, color = pour.sub, style = MaterialTheme.typography.bodySmall) }; Rule() }
             }
         }
-        if (k != "sheet" && !(k == "zoom" && flat())) MainButton("확인", vm::close, Modifier.fillMaxWidth().padding(14.dp))
+        if (k != "sheet" && !(k == "zoom" && flat())) MainButton("확인", vm::close, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp))
     }
 }
 
 @Composable
 private fun Which(w: Work, onZoom: () -> Unit) = Column {
     val s = w.stats; val m = maxOf(s.d50, s.d50a)
-    Text("둘 다 맞아요. 재는 기준이 다를 뿐이에요.", color = pour.txt, style = MaterialTheme.typography.titleSmall)
+    Text("둘 다 맞아요. 측정 기준이 다를 뿐이에요.", color = pour.txt, style = MaterialTheme.typography.titleSmall)
     for ((t, v, x) in listOf(Triple("부피 기준", s.d50, "굵은 가루가 더 크게 반영돼요"), Triple("면적 기준", s.d50a, "DiFluid 옴니와 비교할 때 봐요"))) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp)) { Text(t, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium); Text("${um(v)}µm", color = pour.txt, style = num()) }
         Box(Modifier.fillMaxWidth().height(8.dp).background(pour.line, CircleShape)) { Box(Modifier.fillMaxWidth((v / m).toFloat()).fillMaxHeight().background(if (t == "부피 기준") pour.btn else pour.sub, CircleShape)) }

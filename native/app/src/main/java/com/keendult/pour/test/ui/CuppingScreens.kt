@@ -81,7 +81,7 @@ fun CuppingTab(vm: CuppingViewModel, scale: ScaleState, acts: CuppingActs) = Col
     BackHandler(vm.history) { if (old != null) vm.view = null else vm.history = false }
     val two = twoUp()
     if (vm.history && old != null && !two) { CupResult(old, { vm.view = null }, { vm.delete(old.id) }); return@Column }
-    TopBar("커핑", { SubTabs(listOf(false to "준비", true to if (vm.saved.isEmpty()) "기록" else "기록 ${vm.saved.size}"), vm.history) { vm.history = it; vm.view = null } }) {
+    TopBar("커핑", tabs = { SubTabs(listOf(false to "준비", true to if (vm.saved.isEmpty()) "기록" else "기록 ${vm.saved.size}"), vm.history) { vm.history = it; vm.view = null } }) {
         Box(Modifier.weight(1f), Alignment.CenterEnd) { ScaleChip(scale, acts.scale, Modifier.widthIn(max = 170.dp)) }
     }
     val c = vm.now ?: return@Column
@@ -103,7 +103,7 @@ private fun Resume(vm: CuppingViewModel, c: Cupping) = Column(Modifier.fillMaxSi
     }
     MainButton(if (c.step == Cupping.RESULT) "결과 보기" else "이어서 하기", vm::resume, one)
     LineButton("버리고 새로 시작", { ask = true }, one)
-    if (ask) AskDialog("이번 커핑을 버릴까요?", "적은 점수와 잰 무게가 지워져요. 고른 원두는 남아요.", "버리기", vm::discard) { ask = false }
+    if (ask) AskDialog("이번 커핑을 버릴까요?", "적은 점수와 측정한 무게가 지워져요. 고른 원두는 남아요.", "버리기", vm::discard) { ask = false }
 }
 
 @Composable
@@ -313,7 +313,7 @@ private fun Slot(vm: CuppingViewModel, c: Cupping, i: Int, at: Int, st: List<Cup
         at == 3 -> when { st[i] >= CupStage.TASTE -> "끝" to false; st[i] == CupStage.SKIM -> "걷어내기" to true; st[i] == CupStage.BREAK -> "지금" to true; else -> "${soon(left(3.0))} 뒤" to false }
         else -> "" to false
     }
-    Row(Modifier.fillMaxWidth().then(if (weighing && got.any { it != null }) Modifier.clickable(onClickLabel = "잰 값 고치기") { vm.show(CupSheet("cell", i), null) } else Modifier).heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().then(if (weighing && got.any { it != null }) Modifier.clickable(onClickLabel = "측정값 고치기") { vm.show(CupSheet("cell", i), null) } else Modifier).heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Key("${CUP_L[i]}")
         Text(c.short(i), Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (text.isNotEmpty()) Text(text, color = if (hot) pour.acc else pour.t2, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
@@ -390,7 +390,7 @@ private fun Checks(vm: CuppingViewModel, c: Cupping, i: Int) = CUP_CHECKS.forEac
 @Composable
 private fun DefRow(vm: CuppingViewModel, c: Cupping, i: Int) = Line2("결점 빼기") { MiniBox(c.samples[i].def.let { if (it > 0) "−$it" else "0" }, "결점") { up -> vm.set { it.edit(i) { x -> x.copy(def = (x.def + if (up) 2 else -2).coerceIn(0, 40)) } } } }
 @Composable
-private fun LikeRow(vm: CuppingViewModel, c: Cupping, i: Int) = Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) { Text("어땠어요?", color = pour.txt, style = MaterialTheme.typography.bodyMedium); Chips(CUP_LIKES, c.samples[i].like, { k -> vm.set { it.edit(i) { x -> x.copy(like = if (x.like == k) "" else k) } } }) }
+private fun LikeRow(vm: CuppingViewModel, c: Cupping, i: Int) = Column(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) { Text("어땠어요?", color = pour.txt, style = MaterialTheme.typography.bodyMedium); Options(CUP_LIKES, c.samples[i].like, { k -> vm.set { it.edit(i) { x -> x.copy(like = if (x.like == k) "" else k) } } }) }
 
 // ---------- 결과 ----------
 @Composable
@@ -423,7 +423,7 @@ fun CupResult(c: Cupping, /** null = 목록 옆 칸 */ onBack: (() -> Unit)?, on
                 Cells(listOf("결점") + rank.map { c.samples[it].def.let { d -> if (d > 0) "−$d" else if (c.rated(it)) "0" else "-" } })
             }
             if ((c.g + c.wa).any { r -> r.any { it != null } }) {
-                Label("저울로 잰 양"); Cells(listOf("", "가루(g)", "물(g)", "비율"), true)
+                Label("저울로 측정한 양"); Cells(listOf("", "가루(g)", "물(g)", "비율"), true)
                 c.samples.indices.forEach { i ->
                     repeat(c.cups) { n ->
                         val a = c.cell("g", i, n); val b = c.cell("wa", i, n); val odd = c.oddDose(i, n)
@@ -431,7 +431,7 @@ fun CupResult(c: Cupping, /** null = 목록 옆 칸 */ onBack: (() -> Unit)?, on
                     }
                 }
                 if (c.samples.indices.any { i -> (0 until c.cups).any { c.oddDose(i, it) != null } }) Note("주황은 같은 샘플의 다른 잔과 가루가 0.3g 넘게 달라요.")
-                if (onCell != null) Note("줄을 누르면 잰 값을 고칠 수 있어요.")
+                if (onCell != null) Note("줄을 누르면 측정값을 고칠 수 있어요.")
             }
             if (onDelete != null) LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth().padding(top = 22.dp), pour.red)
         }
@@ -455,10 +455,10 @@ fun CuppingPanels(vm: CuppingViewModel, records: List<Record>, acts: CuppingActs
     val s = kept[0] ?: return; val i = s.i.coerceIn(c.samples.indices)
     if (s.kind == "note") { if (vm.sheet != null) c.samples[i].let { x -> NoteDialog(x.flavors, x.memo, vm.flavors, { f, m -> vm.set { it.edit(i) { y -> y.copy(flavors = f, memo = m) } } }, vm::closeSheet) }; return }
     val L = CUP_L[i]
-    val title = when (s.kind) { "smp" -> "샘플 $L"; "cup" -> "한 컵"; "gap" -> "붓는 간격"; "how" -> "적는 방식"; "acid" -> "산미 세기"; "body" -> "바디 세기"; "cell" -> "$L 잰 값"; else -> "점수표 전체" }
+    val title = when (s.kind) { "smp" -> "샘플 $L"; "cup" -> "한 컵"; "gap" -> "붓는 간격"; "how" -> "적는 방식"; "acid" -> "산미 세기"; "body" -> "바디 세기"; "cell" -> "$L 측정값"; else -> "점수표 전체" }
     var full by remember(s) { mutableIntStateOf(i) }; val fi = full.coerceIn(c.samples.indices)
-    PopPanel(vm.sheet != null, vm.from, title, if (s.kind == "full" && c.pro && c.rated(fi)) f2(c.samples[fi].total(c.cups)) else "", vm::closeSheet, inset = true) {
-        Column(Modifier.weight(1f, fill = false).scrolls().padding(horizontal = 18.dp, vertical = 12.dp)) {
+    PopPanel(vm.sheet != null, vm.from, title, if (s.kind == "full" && c.pro && c.rated(fi)) f2(c.samples[fi].total(c.cups)) else "", vm::closeSheet) {
+        Column(Modifier.weight(1f, fill = false).scrolls().padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp)) {
             when (s.kind) {
                 "smp" -> SamplePanel(vm, c, i, records, acts)
                 "cup" -> {
@@ -473,7 +473,7 @@ fun CuppingPanels(vm: CuppingViewModel, records: List<Record>, acts: CuppingActs
                 }
                 "acid", "body" -> {
                     val a = s.kind == "acid"; val x = c.samples[i]
-                    Chips((if (a) listOf("낮음", "보통", "높음") else listOf("가벼움", "보통", "무거움")).map { it to it }, if (a) x.acidI else x.bodyI, { v -> vm.set { it.edit(i) { y -> if (a) y.copy(acidI = if (y.acidI == v) "" else v) else y.copy(bodyI = if (y.bodyI == v) "" else v) } } })
+                    Options((if (a) listOf("낮음", "보통", "높음") else listOf("가벼움", "보통", "무거움")).map { it to it }, if (a) x.acidI else x.bodyI, { v -> vm.set { it.edit(i) { y -> if (a) y.copy(acidI = if (y.acidI == v) "" else v) else y.copy(bodyI = if (y.bodyI == v) "" else v) } } })
                     Note("점수는 얼마나 좋았는지, 세기는 얼마나 강했는지예요.")
                 }
                 "cell" -> CellPanel(vm, c, i)
@@ -484,7 +484,7 @@ fun CuppingPanels(vm: CuppingViewModel, records: List<Record>, acts: CuppingActs
                 }
             }
         }
-        MainButton("확인", vm::closeSheet, Modifier.fillMaxWidth().padding(14.dp))
+        MainButton("확인", vm::closeSheet, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp))
     }
 }
 
@@ -505,7 +505,7 @@ private fun SamplePanel(vm: CuppingViewModel, c: Cupping, i: Int, records: List<
 @Composable
 private fun GapPanel(vm: CuppingViewModel, c: Cupping) {
     val ag = autoGap(c.samples.size, c.cups); val (late, two) = cupDelay(c.off, c.cups)
-    Chips(listOf(0 to "한꺼번에", ag to "자동 · ${ag}초씩", 60 to "1분씩").distinctBy { it.first }, c.gap, { g -> vm.set { it.spread(g) } })
+    Options(listOf(0 to "한꺼번에", ag to "자동 · ${ag}초씩", 60 to "1분씩").distinctBy { it.first }, c.gap, { g -> vm.set { it.spread(g) } })
     Column(Modifier.padding(top = 10.dp)) {
         c.samples.indices.forEach { i ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -525,5 +525,5 @@ private fun CellPanel(vm: CuppingViewModel, c: Cupping, i: Int) {
     listOf("g" to "가루", "wa" to "물").forEach { (f, name) ->
         repeat(c.cups) { n -> Tap({ edit = "$f$n" }, Modifier.heightIn(min = 46.dp)) { Text(name + if (c.cups > 1) " ${n + 1}번 컵" else "", Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyMedium); Text(c.cell(f, i, n)?.let { "${it.g()}g" } ?: "적기", color = if (c.cell(f, i, n) == null) pour.acc else pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)) } }
     }
-    edit?.let { e -> val f = e.dropLast(1); val n = e.last().digitToInt(); NumberDialog("${CUP_L[i]} ${n + 1}번 컵 ${if (f == "g") "가루" else "물"}", c.cell(f, i, n)?.g().orEmpty(), "g", "비우면 안 잰 것으로 둬요.", { v -> vm.cell(f, i, n, v?.takeIf { it > 0 }?.let { com.keendult.pour.test.data.r1(it) }) }) { edit = null } }
+    edit?.let { e -> val f = e.dropLast(1); val n = e.last().digitToInt(); NumberDialog("${CUP_L[i]} ${n + 1}번 컵 ${if (f == "g") "가루" else "물"}", c.cell(f, i, n)?.g().orEmpty(), "g", "비우면 측정하지 않은 것으로 둬요.", { v -> vm.cell(f, i, n, v?.takeIf { it > 0 }?.let { com.keendult.pour.test.data.r1(it) }) }) { edit = null } }
 }

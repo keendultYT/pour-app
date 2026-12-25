@@ -56,7 +56,7 @@ fun GrindCurve(l: List<Pair<DoubleArray, GrindStats>>, colors: List<Color>, modi
         y.forEachIndexed { k, b ->
             val col = colors[k % colors.size]; val p = Path().apply { b.forEachIndexed { i, v -> val a = (i + .5f) / BINS * size.width; if (i == 0) moveTo(a, yy(v)) else lineTo(a, yy(v)) } }
             if (l.size == 1) drawPath(Path().apply { addPath(p); lineTo(size.width, h); lineTo(0f, h); close() }, col.copy(alpha = .18f))
-            drawPath(p, col, style = Stroke(2.4.dp.toPx(), join = StrokeJoin.Round))
+            drawPath(p, col, style = Stroke(2.4.dp.toPx(), join = StrokeJoin.Round, pathEffect = if (k == 1) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())) else null))
             val m = x(l[k].second.d50.coerceIn(LO, HI)); val r = 5.dp.toPx(); drawPath(Path().apply { moveTo(m, h); lineTo(m - r, h + r * 1.4f); lineTo(m + r, h + r * 1.4f); close() }, col)
         }
     }

@@ -46,11 +46,11 @@ fun SettingsPanel(open: Boolean, bookFirst: Boolean, onBookFirst: (Boolean) -> U
     }
     Text("폰의 글자 크기와 글씨 굵게 설정은 앱에 적용되지 않아요.", Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     Head("화면 밝기")
-    Options(listOf("" to "폰 설정대로", "light" to "밝게", "dark" to "어둡게"), Looks.light) { Looks.light(ctx, it) }
+    Options(listOf("" to "폰 설정대로", "light" to "밝게", "dark" to "어둡게"), Looks.light, { Looks.light(ctx, it) })
     Head("처음 여는 화면")
     Options(listOf(false to "저울", true to "레시피북"), bookFirst, onBookFirst)
     Head("소리")
-    Options(com.keendult.pour.test.Sounds.LEVELS, com.keendult.pour.test.Sounds.level) { com.keendult.pour.test.Sounds.set(ctx, it); com.keendult.pour.test.Sounds.play(com.keendult.pour.test.Cue.HIT) }
+    Options(com.keendult.pour.test.Sounds.LEVELS, com.keendult.pour.test.Sounds.level, { com.keendult.pour.test.Sounds.set(ctx, it); com.keendult.pour.test.Sounds.play(com.keendult.pour.test.Cue.HIT) })
     Text("폰이 무음이나 진동이면 소리가 나지 않아요.", Modifier.padding(top = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     HorizontalDivider(Modifier.padding(top = 18.dp), color = pour.line)
     AlertRow("챌린지가 끝난 월요일 아침에 한 번 알려요", onAlert)
@@ -88,10 +88,18 @@ internal fun LinkRow(t: String, sub: String, f: () -> Unit) = PressBox(f, color 
 @Composable
 private fun Option(on: Boolean, f: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) = PressBox(
     f, modifier.semantics { selected = on; role = Role.RadioButton }, shape = RoundedCornerShape(12.dp),
-    color = if (on) MaterialTheme.colorScheme.secondaryContainer else pour.card, contentColor = if (on) pour.acc else pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
+    color = if (on) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (on) pour.acc else pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
 ) { Box(contentAlignment = Alignment.Center) { content() } }
 
+/** 정해진 2~4개에서 하나 고르기. 낱말이 칸보다 길면(좁은 폰에서 글씨를 키움) 두 개씩 두 줄로 */
 @Composable
-internal fun <T> Options(l: List<Pair<T, String>>, now: T, f: (T) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
-    l.forEach { (k, t) -> Option(k == now, { f(k) }, Modifier.weight(t.length.coerceIn(3, 5).toFloat()).fillMaxHeight().heightIn(min = 48.dp)) { Text(t, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center) } }
+internal fun <T> Options(l: List<Pair<T, String>>, now: T?, f: (T) -> Unit, modifier: Modifier = Modifier) {
+    val need = 76 + l.sumOf { (_, t) -> 20 + t.split(' ').maxOf { w -> w.sumOf { c -> (if (c.code > 0x2E80) 14 else 9).toInt() } } }
+    Column(modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        l.chunked(if (l.size > 2 && com.keendult.pour.test.tight(need)) 2 else l.size.coerceAtLeast(1)).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+                row.forEach { (k, t) -> Option(k == now, { f(k) }, Modifier.weight(t.length.coerceIn(3, 5).toFloat()).fillMaxHeight().heightIn(min = 48.dp)) { Text(t, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center) } }
+            }
+        }
+    }
 }

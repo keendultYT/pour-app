@@ -113,7 +113,7 @@ fun grindRec(r: Recipe, grinder: String, bean: String, all: List<Record>): Grind
         else -> BASE_UM to "레시피에 권장값이 없어 ${BASE_UM}µm로 잡았어요."
     }
     val s = c.set(um.toDouble())
-    return GrindRec(s?.let(::setText), if (s != null) c.um(setText(s)) ?: um else um, why + if (s == null) " 이 그라인더 숫자로 바꾸려면 입자 분석으로 잰 기록이 두 가지 필요해요." else "")
+    return GrindRec(s?.let(::setText), if (s != null) c.um(setText(s)) ?: um else um, why + if (s == null) " 이 그라인더 숫자로 바꾸려면 입자 분석으로 측정한 기록이 두 개 필요해요." else "")
 }
 /** 다른 그라인더로 더 좋았던 기록 */
 fun betterGrinder(r: Recipe, grinder: String, bean: String, all: List<Record>): Record? {

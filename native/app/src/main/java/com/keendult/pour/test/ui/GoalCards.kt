@@ -32,7 +32,7 @@ class GoalEnd(val goal: Goal, val judged: Judged, val beans: Int, val mine: Bool
 
 @Composable
 private fun Choice(tag: String, title: String, why: String, on: Boolean?, modifier: Modifier = Modifier, f: () -> Unit) = PressBox(
-    f, modifier.fillMaxWidth().then(if (on != null) Modifier.semantics { selected = on } else Modifier), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (on == true) 1.5.dp else 1.dp, if (on == true) pour.acc else pour.line),
+    f, modifier.fillMaxWidth().then(if (on != null) Modifier.semantics { selected = on } else Modifier), shape = RoundedCornerShape(14.dp), color = if (on == true) pour.acc.copy(alpha = .1f) else pour.card, contentColor = pour.txt, border = BorderStroke(if (on == true) 1.5.dp else 1.dp, if (on == true) pour.acc else pour.line),
 ) {
     Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Glyph(Ico.flag, null, 22.dp, pour.acc)

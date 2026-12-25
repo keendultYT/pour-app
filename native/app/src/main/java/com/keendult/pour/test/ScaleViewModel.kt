@@ -172,7 +172,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val m = pour.mug.tick(t); mug = m
         brew?.let { b ->
             demo()
-            if (b.tick(t, scale.raw, live, scale.rawAt, m)) { undo(); scale.say("이어서 재요") }
+            if (b.tick(t, scale.raw, live, scale.rawAt, m)) { undo(); scale.say("이어서 측정해요") }
             if (b.finished != null && result == null) keep(b)
             publish(t, live)
             guard(t, b.active) { Now(b.recipe.name, b.time(), b.shownWeight, b.brief(live), b.far) }
@@ -182,7 +182,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         demo()
-        if (meter.tick(t, scale.raw, live, scale.rawAt, m)) scale.say("이어서 재요")
+        if (meter.tick(t, scale.raw, live, scale.rawAt, m)) scale.say("이어서 측정해요")
         publish(t, live)
         guard(t, meter.running) { Now(meter.ghost?.name ?: "저울 추출", meter.time(t), meter.weight, if (live) "유량 ${meter.flowShown.g()}g/s" else "저울 신호가 끊겼어요 · 시간은 계속 가요") }
         pour.flowing = meter.running

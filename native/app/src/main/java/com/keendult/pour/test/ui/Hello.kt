@@ -128,8 +128,8 @@ fun FirstScale(s: ScaleState, ui: ScaleUi, time: () -> Double, /** 권한 */ ok:
             else -> { Plain("지원 저울 보기") { list = true }; Plain("나중에 연결하기", act.done) }
         }
     } }
-    Box(Modifier.fillMaxSize().background(pour.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-        StageFrame(head, { Spacer(Modifier.height(STAGE_LINE)) }, dial, { }, { }, { m, _ -> Column(m.scrolls(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { say(); foot() } }) {
+    Box(Modifier.fillMaxSize().background(pour.bg)) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) { StageFrame(head, { Spacer(Modifier.height(STAGE_LINE)) }, dial, { }, { }, { m, _ -> Column(m.scrolls(), Arrangement.spacedBy(24.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { say(); foot() } }) {
             if (maxWidth > maxHeight && maxWidth >= 560.dp) Row(Modifier.fillMaxSize().padding(horizontal = EDGE).padding(bottom = 10.dp), Arrangement.spacedBy(20.dp)) {
                 dial(Modifier.padding(top = 10.dp).fillMaxHeight().align(Alignment.CenterVertically))
                 Column(Modifier.weight(1f).fillMaxHeight()) { head(); Column(Modifier.weight(1f).fillMaxWidth().scrolls(), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { say(); foot() } }
@@ -137,7 +137,7 @@ fun FirstScale(s: ScaleState, ui: ScaleUi, time: () -> Double, /** 권한 */ ok:
                 head(); Spacer(Modifier.height(STAGE_LINE + STAGE_GAP))
                 Stand { dial(Modifier.size(stageDial())); Column(Modifier.weight(1f).fillMaxWidth().scrolls().padding(top = 12.dp)) { say() }; foot() }
             }
-        }
+        } }
         BottomPanel(list, { list = false }) {
             PanelTitle("지원 저울")
             Note(com.keendult.pour.test.scale.SUPPORTED.joinToString(" · "))

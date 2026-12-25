@@ -33,11 +33,14 @@ val EDGE = 16.dp
  * [start] = 부모가 이미 여백을 줬으면 0, [endPad] = 아이콘 버튼은 자기 여백이 있어 작게
  */
 @Composable
-fun TopBar(title: String?, tabs: @Composable () -> Unit = {}, start: Dp = EDGE, endPad: Dp = start, end: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) = com.keendult.pour.test.Capped { Row(
+fun TopBar(title: String?, /** 갈래가 없을 때: 자리가 남으니 늘 보임 */ keep: Boolean = false, tabs: @Composable () -> Unit = {}, start: Dp = EDGE, endPad: Dp = start, end: @Composable RowScope.() -> Unit = { Spacer(Modifier.weight(1f)) }) = com.keendult.pour.test.Capped { Row(
     Modifier.fillMaxWidth().height(56.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)).padding(start = start, end = endPad), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
 ) {
-    if (title != null) {
-        val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360; val logo = title == APP
+    // 다섯 탭이 같은 규칙: 폭 ÷ 글자 배율이 360 아래면 제목을 줄이고, 334 아래면 모두 숨겨 갈래와 버튼에 자리를 줌. 책처럼 접었으면 왼쪽 면의 폭으로 봄
+    val den = LocalDensity.current; val h = LocalHinge.current?.takeIf { it.book }; val x = LocalStageEdge.current.x.coerceAtLeast(0f)
+    val room = (if (h != null) with(den) { (h.left - x).toDp().value } else androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.toFloat()) / den.fontScale.coerceAtLeast(1f)
+    if (title != null && (keep || room >= 334f)) {
+        val narrow = room < 360f; val logo = title == APP
         androidx.compose.foundation.layout.Box(Modifier.padding(end = 8.dp).height(28.dp * LocalDensity.current.fontScale).testTag("title"), Alignment.Center) { BloomMark((if (logo) 32.dp else 30.dp) * (if (narrow) .82f else 1f), Modifier.wrapContentHeight(unbounded = true), if (logo) "BLOOM" else title) }
     }
     tabs(); end()
