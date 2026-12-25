@@ -125,10 +125,12 @@ class WaterDraft(val old: Water?, val tap: Boolean, first: String? = null) {
 }
 
 /** 움직이는 사용 안내 */
-enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 측정", "부은 물과 커피를 따로 재요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 얼려요"), PRINT("라벨 프린터", "님봇을 연결해 라벨을 뽑아요"), CUP("커핑", "가루 담기부터 결과까지"), GRIND("입자 분석", "가루 크기를 재요") }
+enum class Guide(val title: String, val sub: String) { DUAL("저울 두 대로 측정", "부은 물과 커피를 따로 재요"), PORTION("원두 소분하기", "한 번 쓸 만큼 나눠 담아요"), PRINT("라벨 프린터", "님봇을 연결해 라벨을 뽑아요"), CUP("커핑", "가루 담기부터 결과까지"), GRIND("입자 분석", "가루 크기를 재요") }
 
 sealed interface Sheet {
     data class Setup(val bean: String, val kind: String, val each: Double, val count: Int) : Sheet
+    /** 소분을 냉동으로 옮기거나([out] = false) 상온으로 꺼내기 */
+    data class Move(val bean: String, val out: Boolean, val count: Int, val top: Boolean) : Sheet
     /** 라벨 인쇄 */
     data class Print(val label: Tag) : Sheet
     /** 라벨로 뽑을 수 있는 것: 봉지 또는 추출 기록 */
@@ -164,6 +166,8 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     var part by mutableIntStateOf(prefs.getInt("shelfPart", 0)); private set
     var filter by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
+    /** 소분 목록에서 보는 곳. null이면 전체 */
+    var place by mutableStateOf<String?>(null)
     var byAdded by mutableStateOf(prefs.getBoolean("byAdded", false)); private set
     var sheet by mutableStateOf<Sheet?>(null)
     var picker by mutableStateOf<Picker?>(null)
@@ -227,7 +231,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     private fun setup(id: String) {
         val b = shelf.bean(id) ?: return
         val each = prefs.getFloat("portionG", 18f).toDouble().let(::r1)
-        sheet = Sheet.Setup(id, prefs.getString("portionK", "f")!!, each, maxBags(b, each))
+        sheet = Sheet.Setup(id, prefs.getString("portionK", "r")!!, each, maxBags(b, each))
     }
     private fun keep(s: Sheet.Setup) = prefs.edit { putFloat("portionG", s.each.toFloat()); putString("portionK", s.kind) }
 
@@ -287,6 +291,16 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     fun labelBean(id: String) = if (id == SAMPLE) sample else shelf.bean(id)
 
     fun packUse(id: String, no: Int, used: Boolean) { shelf.edit(id) { it.usePack(no, if (used) System.currentTimeMillis() else null) }; say(if (used) "${no}번 소분을 뺐어요" else "${no}번 소분을 되살렸어요") }
+    fun startMove(b: Bean, out: Boolean) {
+        val l = b.live(if (out) "f" else "r"); if (l.isEmpty()) return
+        sheet = Sheet.Move(b.id, out, (l.size + 1) / 2, !out && b.top == null && l.first().let(b::readyOf).let { it != null && it != com.keendult.pour.test.data.St.RESTING })
+    }
+    fun move(s: Sheet.Move) {
+        val b = shelf.bean(s.bean) ?: return; val nos = b.live(if (s.out) "f" else "r").take(s.count).map { it.no }; sheet = null; if (nos.isEmpty()) return
+        val top = if (!s.out && s.top) b.ageOf(b.packs.first { it.no == nos[0] }) else null
+        shelf.edit(b.id) { it.movePacks(nos, if (s.out) "r" else "f").let { x -> if (top != null) x.copy(top = top) else x } }
+        say(if (s.out) "${nos.size}개를 상온으로 꺼냈어요" else "${nos.size}개를 냉동으로 옮겼어요")
+    }
     fun packBack(id: String, no: Int) { shelf.edit(id) { it.dropPack(no) }; say("남은 양에 다시 더했어요") }
 
     // ---------- 라벨 ----------
@@ -294,18 +308,21 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     var labelPart by mutableIntStateOf(0)
     fun labels(id: String, nos: List<Int>) {
         val b = labelBean(id) ?: return; val x = b.packs.find { it.no == nos.firstOrNull() } ?: return
-        labelPart = 0; sheet = Sheet.Label(id, nos, size = Mm.of(prefs.getString("labelSize_${x.k}", null)) ?: if (x.k == "f") Mm.SMALL else Mm.LONG, items = prefs.getString("labelItems_${x.k}", null)?.split(",")?.filter { it.isNotEmpty() }?.toSet(), record = bestFor(id).firstOrNull()?.id)
+        labelPart = 0; sheet = Sheet.Label(id, nos, size = Mm.of(prefs.getString("labelSize_${slot(x.k)}", null)) ?: if (x.k != "g") Mm.SMALL else Mm.LONG, items = prefs.getString("labelItems_${slot(x.k)}", null)?.split(",")?.filter { it.isNotEmpty() }?.toSet(), record = bestFor(id).firstOrNull()?.id)
     }
     fun recordLabel(id: String, dripper: String) { labelPart = 0; sheet = Sheet.RecordLabel(id, dripper, Mm.of(prefs.getString("labelSize_r", null)) ?: Mm.SMALL) }
+    /** 라벨 설정을 적어 두는 이름. "r"은 추출 기록 라벨이 먼저 쓰고 있음 */
+    private fun slot(k: String) = if (k == "r") "room" else k
+    private fun slot(l: Sheet.Tag) = if (l is Sheet.Label) slot(kind(l)) else "r"
     private fun kind(l: Sheet.Tag) = if (l is Sheet.Label) labelBean(l.bean)?.packs?.find { it.no == l.nos.firstOrNull() }?.k ?: "f" else "r"
     /** 크기 바꾸기. 다음에도 이 크기로 열림 */
     fun resize(l: Sheet.Tag, m: Mm) {
-        prefs.edit { putString("labelSize_${kind(l)}", m.key) }; if (m in NARROW) desk.label(m.h)
+        prefs.edit { putString("labelSize_${slot(l)}", m.key) }; if (m in NARROW) desk.label(m.h)
         val x = if (l is Sheet.Label) l.copy(size = m) else (l as Sheet.RecordLabel).copy(size = m); sheet = if (sheet is Sheet.Print) Sheet.Print(x) else x
     }
-    fun items(l: Sheet.Label): Set<String> = l.items ?: firstItems(kind(l) == "f", l.size.long && (l.record == null || bestFor(l.bean).none { it.id == l.record }))
+    fun items(l: Sheet.Label): Set<String> = l.items ?: firstItems(kind(l), l.size.long && (l.record == null || bestFor(l.bean).none { it.id == l.record }))
     fun item(l: Sheet.Label, k: String) {
-        val on = items(l).let { if (k in it) it - k else it + k }; prefs.edit { putString("labelItems_${kind(l)}", on.joinToString(",")) }
+        val on = items(l).let { if (k in it) it - k else it + k }; prefs.edit { putString("labelItems_${slot(l)}", on.joinToString(",")) }
         val x = l.copy(items = on); sheet = if (sheet is Sheet.Print) Sheet.Print(x) else x
     }
     /** 실제로 뽑을 크기: 좁은 프린터에 큰 라벨을 고르면 끼운 작은 라벨로 */

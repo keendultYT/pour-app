@@ -34,10 +34,10 @@ data class Mm(val w: Int, val h: Int) {
 }
 
 /** 라벨에서 넣고 뺄 수 있는 것. 이름과 무게는 늘 들어감 */
-fun labelItems(ice: Boolean): List<Pair<String, String>> = listOf("s" to "로스터리", "no" to "로스터리 노트", "o" to "원산지", "v" to "품종", "p" to "가공", "r" to "로스팅 날") +
-    (if (ice) listOf("f" to "얼린 날", "a" to "얼릴 때 며칠째", "k" to "소분 번호") else listOf("f" to "담은 날", "a" to "마시기 좋은 때")) + ("q" to "QR")
+fun labelItems(k: String): List<Pair<String, String>> = listOf("s" to "로스터리", "no" to "로스터리 노트", "o" to "원산지", "v" to "품종", "p" to "가공", "r" to "로스팅 날") +
+    (if (k == "f") listOf("f" to "얼린 날", "a" to "얼릴 때 며칠째", "k" to "소분 번호") else listOfNotNull("f" to "담은 날", "a" to "마시기 좋은 때", ("k" to "소분 번호").takeIf { k == "r" })) + ("q" to "QR")
 /** 처음 넣는 것. [bare] = 긴 라벨인데 추출 기록이 없어 빈자리가 큼 → 원두 정보로 채움 */
-fun firstItems(ice: Boolean, bare: Boolean): Set<String> = (if (ice) setOf("s", "no", "f", "a", "k", "q") else setOf("s", "no", "r", "f", "a", "q")) + if (bare) setOf("o", "v", "p") else emptySet()
+fun firstItems(k: String, bare: Boolean): Set<String> = (if (k == "f") setOf("s", "no", "f", "a", "k", "q") else if (k == "r") setOf("s", "no", "r", "f", "k", "q") else setOf("s", "no", "r", "f", "a", "q")) + if (bare) setOf("o", "v", "p") else emptySet()
 
 /** 봉지 라벨 한 장에 들어갈 것. grams: 라벨에 적을 무게 글 */
 data class LabelSpec(val bean: Bean, val pack: Pack, val grams: String, val size: Mm, val items: Set<String>, val record: Record? = null, val message: String = "")
@@ -137,30 +137,30 @@ class LabelPrinter(ctx: Context) {
 
     private fun until(b: Bean) = b.roast?.let { md((it + b.peak * DAY).toLong()) + "까지" }.orEmpty()
     private fun roasted(b: Bean) = b.roast?.let(::md).orEmpty()
-    private fun agedAt(b: Bean, x: Pack) = if (b.roast == null) "" else "${x.age}일째"
+    private fun agedAt(b: Bean, x: Pack) = if (b.roast == null) "" else "${b.ageOf(x)}일째"
 
     /** 이 라벨에 실제로 적을 것: 고른 것 가운데 값이 있는 것 */
-    private fun has(o: LabelSpec): Set<String> { val b = o.bean; val ice = o.pack.k == "f"
-        return o.items.filterTo(mutableSetOf()) { when (it) { "s" -> b.roaster.isNotEmpty(); "no" -> b.notes.isNotEmpty(); "o" -> b.origin.isNotEmpty(); "v" -> b.variety.isNotEmpty(); "p" -> b.process.isNotEmpty(); "r" -> b.roast != null; "a" -> b.roast != null; "k" -> ice; "q" -> ice || o.record?.url != null; else -> true } }
+    private fun has(o: LabelSpec): Set<String> { val b = o.bean; val own = o.pack.k != "g"
+        return o.items.filterTo(mutableSetOf()) { when (it) { "s" -> b.roaster.isNotEmpty(); "no" -> b.notes.isNotEmpty(); "o" -> b.origin.isNotEmpty(); "v" -> b.variety.isNotEmpty(); "p" -> b.process.isNotEmpty(); "r" -> b.roast != null; "a" -> b.roast != null; "k" -> own; "q" -> own || o.record?.url != null; else -> true } }
     }
     private fun dates(o: LabelSpec, use: Set<String>): List<Pair<String, String>> { val b = o.bean; val x = o.pack; val ice = x.k == "f"
-        return listOfNotNull(("얼린 날" to md(x.at)).takeIf { ice && "f" in use }, ("얼릴 때" to agedAt(b, x)).takeIf { ice && "a" in use }, ("담은 날" to md(x.at)).takeIf { !ice && "f" in use }, ("로스팅" to roasted(b)).takeIf { "r" in use }, ("마시기 좋은 때" to until(b)).takeIf { !ice && "a" in use })
+        return listOfNotNull(("얼린 날" to md(x.frozenOn)).takeIf { ice && "f" in use }, ("얼릴 때" to agedAt(b, x)).takeIf { ice && "a" in use }, ("담은 날" to md(x.at)).takeIf { !ice && "f" in use }, ("로스팅" to roasted(b)).takeIf { "r" in use }, ("마시기 좋은 때" to until(b)).takeIf { !ice && "a" in use })
     }
-    private fun names(ice: Boolean, lost: Collection<String>) = labelItems(ice).filter { it.first in lost }.map { it.second }
-    private fun code(o: LabelSpec) = if (o.pack.k == "f") packQr(o.bean, o.pack) else o.record?.url
+    private fun names(k: String, lost: Collection<String>) = labelItems(k).filter { it.first in lost }.map { it.second }
+    private fun code(o: LabelSpec) = if (o.pack.k != "g") packQr(o.bean, o.pack) else o.record?.url
 
     /** 얇은 라벨: 이름 두 줄 · 무게 · 날짜와 번호 · QR만. 15mm 라벨도 좁은 프린터에서는 가운데 12mm만 찍힘 */
     private fun slim(o: LabelSpec, w: Float, h: Float): List<String> {
-        val x = o.pack; val ice = x.k == "f"; val big = h > 13; val m = if (big) 1.9f else 1.2f; val z = if (big) 9.6f else 9.2f; val use = has(o)
-        val q = ice && "q" in use && w >= 30; val r = if (q) w - z - m - 1.2f else w - m
+        val x = o.pack; val ice = x.k == "f"; val day = if (ice) x.frozenOn else x.at; val big = h > 13; val m = if (big) 1.9f else 1.2f; val z = if (big) 9.6f else 9.2f; val use = has(o)
+        val q = x.k != "g" && "q" in use && w >= 30; val r = if (q) w - z - m - 1.2f else w - m
         name(o.bean.label, m, if (big) 4.8f else 3.8f, r - m, if (big) 4f else 3.6f, if (big) 3.2f else 2.9f, if (big) 2.7f else 2.5f)
         val y = h - if (big) 2.3f else 1.4f
         val g = tx(o.grams + "g", m, y, if (big) 3.5f else 3.1f, 700)
-        val t = listOfNotNull((md(x.at) + if (ice) " 얼림" else " 담음").takeIf { "f" in use }, "${x.no}번".takeIf { "k" in use }).joinToString(" · ")
-        val room = r - m - g - 1.4f; val s = if (wd(t, 1.7f, 700) > room) t.substringBefore(" · ").let { if (wd(it, 1.7f, 700) > room) md(x.at).takeIf { "f" in use }.orEmpty() else it } else t
+        val t = listOfNotNull((md(day) + if (ice) " 얼림" else " 담음").takeIf { "f" in use }, "${x.no}번".takeIf { "k" in use }).joinToString(" · ")
+        val room = r - m - g - 1.4f; val s = if (wd(t, 1.7f, 700) > room) t.substringBefore(" · ").let { if (wd(it, 1.7f, 700) > room) md(day).takeIf { "f" in use }.orEmpty() else it } else t
         if (room > 5) tx(s, m + g + 1.4f, y, if (big) 2.4f else 2.2f, 700, mx = room, lo = 1.7f)
         if (q) qr(packQr(o.bean, x), w - z - m, (h - z) / 2, z)
-        return names(ice, use - setOf("f", "k") - (if (q) setOf("q") else emptySet()))
+        return names(x.k, use - setOf("f", "k") - (if (q) setOf("q") else emptySet()))
     }
 
     // ---------- 크기가 자유로운 배치 ----------
@@ -245,7 +245,7 @@ class LabelPrinter(ctx: Context) {
     private fun brewed(r: Record) = listOfNotNull(r.dose?.let { "원두 ${it.n()}g" }, "물 ${r.poured.roundToInt()}g") to listOfNotNull(r.temp?.let { "${it.n()}°C" }, r.seconds.takeIf { it > 0 }?.let(::clock))
 
     private fun free(o: LabelSpec, w: Float, h: Float): List<String> {
-        val b = o.bean; val x = o.pack; val ice = x.k == "f"; val rec = o.record.takeIf { o.size.long }
+        val b = o.bean; val x = o.pack; val ice = x.k != "g"; val rec = o.record.takeIf { o.size.long }
         val all = has(o) + (if (rec != null) setOf("rec") else emptySet()) + if (!ice && o.message.isNotBlank() && o.size.long) setOf("msg") else emptySet()
         val lost = solve(w, h, all, listOf("rec", "p", "v", "o", "msg", "r", "a", "k", "s", "no", "f", "q"), code(o)) { u ->
             title(b.label); if ("s" in u) text(b.roaster, 2.5f, .9f); if ("no" in u) text(b.notes, 2.7f, .9f, w < 36 || h >= 40); rule(.3f, 1.5f)
@@ -254,7 +254,7 @@ class LabelPrinter(ctx: Context) {
             if (rec != null && "rec" in u) { rule(.4f, 1.9f); text(if (ice) "가장 좋았던 추출" else "이렇게 내려 보세요", 2f, .7f); text(rec.name, 2.9f, .8f); val (a, c) = brewed(rec); text(a.joinToString(" · "), 2.3f, .7f); text(c.joinToString(" · "), 2.3f, .3f) }
             if ("msg" in u) text(o.message, 2.6f, .3f)
         }
-        return names(ice, lost) + (if ("rec" in lost) listOf("추출 기록") else emptyList()) + if ("msg" in lost) listOf("한마디") else emptyList()
+        return names(x.k, lost) + (if ("rec" in lost) listOf("추출 기록") else emptyList()) + if ("msg" in lost) listOf("한마디") else emptyList()
     }
 
     private fun recFree(o: RecordSpec, w: Float, h: Float): List<String> {
@@ -346,7 +346,7 @@ class LabelPrinter(ctx: Context) {
 
     /** 50 × 30. 뺀 줄만큼 이름과 남은 글자가 커짐 */
     private fun small(o: LabelSpec) {
-        val b = o.bean; val x = o.pack; val u = has(o); val q = x.k == "f" && "q" in u; val r = if (q) 33.5f else 47.5f
+        val b = o.bean; val x = o.pack; val u = has(o); val q = x.k != "g" && "q" in u; val r = if (q) 33.5f else 47.5f
         val a = listOf(b.roaster.takeIf { "s" in u }, b.origin.takeIf { "o" in u }, b.variety.takeIf { "v" in u }, b.process.takeIf { "p" in u }).filterNotNull().joinToString(" · "); val n = if ("no" in u) b.notes else ""
         val rows = listOf(a, n).count { it.isNotEmpty() }; val (l, z) = fit(b.label, listOf(7f, 5.8f, 4.6f)[rows], 45f, 2.8f)
         if (l.size > 1) l.forEachIndexed { i, t -> tx(t, 2.5f, 4.3f + i * 3.7f, min(z, 3.3f), mx = 45f, lo = 2.4f) } else tx(b.label, 2.5f, listOf(9.6f, 7.4f, 6.2f)[rows], z, mx = 45f)
@@ -361,7 +361,7 @@ class LabelPrinter(ctx: Context) {
 
     /** 50 × 80. 위에서부터 고른 것만 쌓고, 남은 자리에 추출 기록 */
     private fun tall(o: LabelSpec) {
-        val b = o.bean; val x = o.pack; val rec = o.record; val l = 3f; val r = 47f; val ice = x.k == "f"; val has = has(o)
+        val b = o.bean; val x = o.pack; val rec = o.record; val l = 3f; val r = 47f; val ice = x.k != "g"; val has = has(o)
         val u = if ("q" in has) code(o) else null; var y = 7.4f
         val (t, z) = fit(b.label, 5f, 44f, 3f); t.forEachIndexed { i, q -> if (i > 0) y += z * 1.16f; tx(q, l, y, z, mx = 44f, lo = min(z, 2.6f)) }
         if ("s" in has) { y += 5; tx(b.roaster, l, y, 2.8f, mx = 44f) }

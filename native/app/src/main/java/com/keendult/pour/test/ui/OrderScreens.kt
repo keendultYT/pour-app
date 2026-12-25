@@ -230,7 +230,7 @@ private fun ItemCard(x: OrderItem, onFlip: () -> Unit, d: OrderDesk, i: Int) = S
 
 // ---------- 작은 창 ----------
 @Composable
-private fun CheckLine(t: String, sub: String, on: Boolean, f: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = f).heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+internal fun CheckLine(t: String, sub: String, on: Boolean, f: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = f).heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Tick(on); Column(Modifier.weight(1f)) { Text(t, style = MaterialTheme.typography.bodyLarge); if (sub.isNotEmpty()) Text(sub, color = pour.sub, style = MaterialTheme.typography.bodySmall) }
 }
 

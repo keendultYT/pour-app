@@ -148,7 +148,7 @@ class ShelfTest {
     @Test fun everySize() {
         val p = LabelPrinter(ApplicationProvider.getApplicationContext()); val rec = com.keendult.pour.test.data.sampleRecord()
         val rich = beans()[1].copy(region = "예가체프", variety = "74110, 74112 토착종", process = "무산소 내추럴 72시간"); val plain = Bean("b3", "케냐 AA", left = 40.0, total = 200.0).addPack(18.0, 18.0, "f")
-        val mid = sampleBean(); val all = com.keendult.pour.test.data.labelItems(true).map { it.first }.toSet(); val bad = mutableListOf<String>(); var n = 0
+        val mid = sampleBean(); val all = com.keendult.pour.test.data.labelItems("f").map { it.first }.toSet(); val bad = mutableListOf<String>(); var n = 0
         val sizes = Mm.ALL + listOf(Mm(20, 12), Mm(20, 100), Mm(25, 25), Mm(50, 20), Mm(50, 19), Mm(35, 45), Mm(50, 100), Mm(30, 15))
         fun look(tag: String, a: com.keendult.pour.test.data.Art, qr: String?, dpi: Int) {
             val b = a.pic; val w = b.width; val h = b.height; val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h); val e = (.7 * dpi / 25.4).toInt(); n++
@@ -161,7 +161,8 @@ class ShelfTest {
             look(tag, a, packQr(b, x).takeIf { _ -> "q" in it && !(m.slim && m.w < 30) }, dpi)
             if (dpi == 300 && r != null && k != "none" && bn != "plain") a.pic.captureRoboImage("build/shots/sz_${bn}_${k}_${m.key}.png")
         }
-        val gift = beans()[1]; for (m in sizes) { val a = p.art(LabelSpec(gift, gift.packs[3], "30", m, com.keendult.pour.test.data.firstItems(false, false), rec.takeIf { m.long }, "맛있게 드세요"), 203); look("${m.key} gift", a, null, 203); a.pic.captureRoboImage("build/shots/sz_gift_${m.key}.png") }
+        for (m in sizes) for (b in listOf(rich, mid)) { val o = b.addPack(18.0, 18.0, "r").copy(left = 40.0); val x = o.live("r").first(); val a = p.art(LabelSpec(o, x, "18.0", m, com.keendult.pour.test.data.firstItems("r", false), rec.takeIf { m.long }), 203); look("${m.key} room", a, packQr(o, x).takeIf { _ -> !(m.slim && m.w < 30) }, 203); a.pic.captureRoboImage("build/shots/sz_room_${b.id}_${m.key}.png") }
+        val gift = beans()[1]; for (m in sizes) { val a = p.art(LabelSpec(gift, gift.packs[3], "30", m, com.keendult.pour.test.data.firstItems("g", false), rec.takeIf { m.long }, "맛있게 드세요"), 203); look("${m.key} gift", a, null, 203); a.pic.captureRoboImage("build/shots/sz_gift_${m.key}.png") }
         println("SIZES $n"); assertTrue(bad.joinToString("\n"), bad.isEmpty())
     }
     @Test fun cupsAndPrice() {
@@ -240,6 +241,38 @@ class ShelfScreenTest {
         vm().shelf.edit("b1") { it.copy(price = 22000, priceG = 200.0) }; vm().showPart(0); pass(1.0); tap("콜롬비아 핑크 버번"); snap("bean_price"); rule.onNodeWithText("110원").assertExists()
     }
 
+    /** 상온 소분: 하나씩 마시다 몇 개만 얼리면 그것만 날짜가 멈추고, 꺼내면 이어서 셈 */
+    @Test fun roomPacks() {
+        val t = today0(); val r = t - 15 * D; var b = Bean("m", "예가체프 첼베사", "프릳츠", level = "중", roast = r, total = 100.0, left = 72.0, created = 1)
+        repeat(4) { b = b.addPack(18.0, 18.0, "r", t - 5 * D) }
+        assertEquals(0.0, b.left, 1e-9); assertEquals(15, b.ageOf(b.packs[0], t)); assertEquals(St.READY, b.status()); assertEquals("15일째", b.days()); assertEquals(28.0, b.drunk, 1e-9)
+        b = b.movePacks(listOf(1, 2), "f", t); assertEquals(2, b.live("r").size); assertEquals(2, b.live("f").size); assertEquals(t - 5 * D, b.packs[0].at)
+        val later = t + 10 * D; assertEquals(15, b.ageOf(b.packs[0], later)); assertEquals(25, b.ageOf(b.packs[2], later))
+        b = b.movePacks(listOf(1), "r", later); assertEquals(15, b.ageOf(b.packs[0], later)); assertEquals(18, b.ageOf(b.packs[0], later + 3 * D)); assertEquals(null, b.packs[0].iced)
+        b = b.movePacks(listOf(1), "f", later + 3 * D); assertEquals(18, b.ageOf(b.packs[0], later + 90 * D))                    // 두 번 얼려도
+        assertEquals(b, beanFrom(b.toJson())); assertEquals(b, b.movePacks(listOf(1), "f", later + 9 * D))
+        // 예전에 얼린 소분(날수 기록이 없음)을 꺼내도 얼릴 때 날짜부터
+        val old = Bean("o", "옛 원두", roast = t - 30 * D, left = 0.0, total = 18.0, packs = listOf(com.keendult.pour.test.data.Pack(1, 18.0, 18.0, "f", t - 20 * D, 10, 18.0)))
+        assertEquals(10, old.ageOf(old.packs[0], t)); assertEquals(St.FROZEN, old.status()); val out = old.movePacks(listOf(1), "r", t); assertEquals(10, out.ageOf(out.packs[0], t)); assertEquals(14, out.ageOf(out.packs[0], t + 4 * D)); assertEquals(St.READY, out.status())
+        // 로스팅 날짜가 없어도, 통째로 얼려 둔 원두를 나눠도
+        val nod = Bean("n", "날짜 없음", left = 36.0, total = 36.0).addPack(18.0, 18.0, "r"); assertEquals(null, nod.ageOf(nod.packs[0])); assertEquals(null, nod.movePacks(listOf(1), "f").let { it.ageOf(it.packs[0]) })
+        val ice = Bean("i", "얼린 원두", roast = t - 40 * D, left = 36.0, total = 36.0, frozenAt = t - 20 * D).addPack(18.0, 18.0, "r", t); assertEquals(20, ice.ageOf(ice.packs[0], t)); assertEquals(21, ice.ageOf(ice.packs[0], t + D))
+        // 라벨 QR은 옮겨도 그대로
+        assertEquals(packQr(b, b.packs[0]), packQr(b.movePacks(listOf(1), "r"), b.packs[0]))
+        // 고점: 같은 원두를 다시 살 때
+        val top = listOf(b.copy(top = 19), Bean("z", "예가체프 첼베사", "다른 곳", top = 30, created = 9)); assertEquals(19, com.keendult.pour.test.data.lastTop(top, "예가체프  첼베사", "프릳츠")); assertEquals(null, com.keendult.pour.test.data.lastTop(top, "", "")); assertEquals(null, com.keendult.pour.test.data.lastTop(top, "케냐", "프릳츠")); assertEquals(19, beanFrom(top[0].toJson()).top)
+    }
+
+    /** 화면에서: 원두 하나를 상온으로 나누고 몇 개만 얼렸다가 하나 꺼내기 */
+    @Test fun roomMoves() {
+        go(part = 1); vm().sheet = Sheet.Setup("b1", "r", 18.0, 6); pass(1.0); snap("room_setup"); vm().portionNoScale(vm().sheet as Sheet.Setup); vm().sheet = null; pass(1.0)
+        fun b() = vm().shelf.bean("b1")!!
+        assertEquals(6, b().live("r").size); rule.onNodeWithText("상온 6").assertExists(); snap("room_list")
+        vm().goTo = PackKey("b1", "r"); pass(1.0); snap("room_one"); tap("냉동으로 옮기기"); assertEquals(3, (vm().sheet as Sheet.Move).count); snap("room_move")
+        tap("3개 옮기기"); assertEquals(3, b().live("f").size); assertEquals(3, b().live("r").size); assertEquals(20, b().top); snap("room_after")
+        tap("상온으로 꺼내기"); vm().sheet = (vm().sheet as Sheet.Move).copy(count = 1); pass(1.0); tap("1개 꺼내기"); assertEquals(4, b().live("r").size); assertEquals(20, b().ageOf(b().live("r").first()))
+    }
+
     /** 예시 소분: 라벨까지 되고, 저장되지 않고, 첫 소분을 기록하면 사라짐 */
     @Test fun sample() {
         go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) } }; pass(1.0); rule.onNodeWithText("예시 소분").assertExists(); snap("sample")
@@ -263,15 +296,15 @@ class ShelfScreenTest {
         go(part = 1); vm().shelf.run { beans.value.forEach { removeBean(it.id) }; put(beans()[0]) }; pass(1.0)
         fun hit(s: String) = rule.onAllNodesWithText(s).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick).also { pass(1.0) }
         fun scenes(name: String, at: List<List<Double>>) = at.forEachIndexed { i, l -> rule.onNode(androidx.compose.ui.test.hasContentDescription("${i + 1}번째 장면", substring = true)).performClick(); l.forEachIndexed { k, t -> pass(t); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/g_$name${i + 1}${"abc"[k]}.png") } }
-        hit("소분하기"); assertEquals(Guide.PORTION, vm().guide); rule.onNodeWithText("얼마씩 나눌지 정해요").assertExists()
+        tap("소분하기"); assertEquals(Guide.PORTION, vm().guide); rule.onNodeWithText("얼마씩 나눌지 정해요").assertExists()
         scenes("portion", listOf(listOf(1.5, 1.5), listOf(1.0, 1.8), listOf(1.5, 2.6), listOf(1.6, 2.4), listOf(1.2, 2.6), listOf(1.0, 2.0)))
-        hit("소분 시작하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
-        hit("소분하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription("소분 안내 보기")).performClick(); pass(1.0); assertEquals(Guide.PORTION, vm().guide); hit("닫기"); assertEquals(null, vm().guide)
+        tap("소분 시작하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
+        tap("소분하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("소분 안내 보기")).performClick(); pass(1.0); assertEquals(Guide.PORTION, vm().guide); tap("닫기"); assertEquals(null, vm().guide)
         vm().guides = true; pass(1.0); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/g_list.png")
-        hit("저울 두 대로 측정"); assertEquals(Guide.DUAL, vm().guide)
+        tap("저울 두 대로 측정"); assertEquals(Guide.DUAL, vm().guide)
         scenes("dual", listOf(listOf(1.4, 1.6), listOf(1.4, 2.4), listOf(1.6, 1.8), listOf(1.8, 1.2), listOf(2.0, 2.4), listOf(1.6, 1.8)))
-        hit("닫기"); vm().shelf.removeBean("b1")
+        tap("닫기"); vm().shelf.removeBean("b1")
     }
 
     /** 원두 등록 → 체험 저울로 3봉 소분 → 라벨 → 추출 저장에 얼린 봉지 고르기 → 기록 지우면 봉지가 돌아옴 */
@@ -288,16 +321,16 @@ class ShelfScreenTest {
         snap("portion_mid")
         wait("end") { vm().portion?.phase == Portioner.Phase.END }; snap("portion_end")
         assertTrue(sc.ui.idle)                                                            // 소분이 추출로 새지 않음
-        tap("닫기"); assertEquals(3, vm().shelf.bean(id)!!.live("f").size); assertTrue(vm().sheet is Sheet.Label)
+        tap("닫기"); assertEquals(3, vm().shelf.bean(id)!!.live("r").size); assertTrue(vm().sheet is Sheet.Label)
         assertEquals(200 - vm().shelf.bean(id)!!.packs.sumOf { it.g }, vm().shelf.bean(id)!!.left, .01)
         vm().sheet = null; pass(1.0); rule.onNodeWithText("저울").performClick(); pass(1.0)
         sc.scale.disconnect(); pass(.5); sc.toggleAuto(true); sc.scale.startDemo(); wait("brew") { pass(2.0); sc.ui.finished != null }
-        tap("원두 고르기"); snap("pick"); val x = vm().shelf.bean(id)!!.live("f").first()
+        tap("원두 고르기"); snap("pick"); val x = vm().shelf.bean(id)!!.live("r").first()
         rule.onNodeWithText("1번부터", substring = true).performClick(); pass(1.0); snap("result_pack")
         tap("기록 저장"); pass(2.0)
-        val r = sc.records.list.value.first(); assertEquals(listOf(Use(id, x.g, 1)), r.uses); assertEquals(2, vm().shelf.bean(id)!!.live("f").size)
+        val r = sc.records.list.value.first(); assertEquals(listOf(Use(id, x.g, 1)), r.uses); assertEquals(2, vm().shelf.bean(id)!!.live("r").size)
         rule.onNodeWithText("기록 ", substring = true).performClick(); pass(1.0); rule.onNodeWithText("250", substring = true).performClick(); pass(2.0); snap("record")
-        sc.delete(r.id); wait("back") { vm().shelf.bean(id)!!.live("f").size == 3 }
+        sc.delete(r.id); wait("back") { vm().shelf.bean(id)!!.live("r").size == 3 }
     }
 
     @Test fun portionSizes() {

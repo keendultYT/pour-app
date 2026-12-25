@@ -374,7 +374,7 @@ fun ResultPanel(
         if (re == null) PickRow(recipe?.name ?: "레시피 붙이기", if (recipe == null) "무슨 레시피로 내렸는지 적어 두면 레시피별로 모여요" else "레시피", recipe == null, onRecipe, Modifier.padding(top = 10.dp))
         val x = bean?.pack(pack)
         PickRow(
-            bean?.label ?: "원두 고르기", when { bean == null -> "고르면 쓴 만큼 남은 양에서 빠져요"; x != null -> "얼린 소분 ${x.no}번 · ${x.g.n()}g · 저장하면 이 소분이 빠져요"
+            bean?.label ?: "원두 고르기", when { bean == null -> "고르면 쓴 만큼 남은 양에서 빠져요"; x != null -> "${packName(x)} ${x.no}번 · ${x.g.n()}g · 저장하면 이 소분이 빠져요"
                 d == null -> "원두 양을 적으면 남은 ${bean.left.n()}g에서 빠져요"; d > bean.left -> "${bean.left.n()}g 남아서 ${(d - bean.left).n()}g 모자라요 · 있는 만큼만 빠져요"; else -> "저장하면 ${bean.left.n()}g에서 ${d.n()}g 빠져요" },
             bean == null, onBean, Modifier.padding(top = 10.dp),
         )

@@ -158,7 +158,7 @@ private fun Tab(title: String, now: String, on: Boolean, modifier: Modifier, onC
 }
 
 @Composable
-private fun Pick(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, side: Dp = 2.dp) = PressBox(
+internal fun Pick(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, side: Dp = 2.dp) = PressBox(
     onClick, modifier.heightIn(min = 40.dp).semantics { selected = on }, shape = CircleShape, color = if (on) pour.acc.copy(alpha = .1f) else pour.card, contentColor = if (on) pour.acc else pour.t2, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
 ) {
     Row(Modifier.padding(horizontal = side, vertical = 8.dp), Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -197,10 +197,10 @@ private fun Sizes(now: Mm, onPick: (Mm) -> Unit) = BoxWithConstraints {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Items(vm: ShelfViewModel, l: Sheet.Label, count: Int) {
-    val packs = vm.labelBean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty(); val ice = packs.firstOrNull()?.k == "f"
+    val packs = vm.labelBean(l.bean)?.let { b -> l.nos.mapNotNull { n -> b.packs.find { it.no == n } } }.orEmpty(); val kind = packs.firstOrNull()?.k ?: "f"; val ice = kind != "g"
     val best = vm.bestFor(l.bean); val rec = best.find { it.id == l.record }; val on = vm.items(l)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        labelItems(ice).filter { it.first != "q" || ice || l.size.long && rec?.url != null }.forEach { (k, n) -> Pick(n, k in on, { vm.item(l, k) }, icon = Ico.check, side = 12.dp) }
+        labelItems(kind).filter { it.first != "q" || ice || l.size.long && rec?.url != null }.forEach { (k, n) -> Pick(n, k in on, { vm.item(l, k) }, icon = Ico.check, side = 12.dp) }
     }
     if (count > 1) { Label("뽑을 라벨"); Chips(listOf(true to "모두 ${count}장", false to "보이는 1장"), l.all, { vm.sheet = l.copy(all = it) }) }
     if (l.size.long && best.isNotEmpty()) {

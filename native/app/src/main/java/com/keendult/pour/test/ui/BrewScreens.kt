@@ -240,7 +240,7 @@ private fun Alert(text: String, label: String, f: () -> Unit) = Row(
 @Composable
 private fun Lines(k: Look, first: Boolean, modifier: Modifier, open: (String, Rect?) -> Unit) = Column(modifier.fillMaxWidth()) {
     if (k.none && !first) { Line("", "원두 · 분쇄도 · 물 고르기", "", false, true) { open("bean", it) }; return@Column }
-    Line("원두", k.b?.let { it.label + (k.mix?.let { m -> " + ${m.label}" } ?: "") } ?: "고르기", k.b?.let { b -> k.x?.let { "얼린 ${it.no}번 · ${it.g.n()}g" } ?: "${b.days()} · ${b.left.n()}g 남음" }.orEmpty(), k.b == null) { open("bean", it) }
+    Line("원두", k.b?.let { it.label + (k.mix?.let { m -> " + ${m.label}" } ?: "") } ?: "고르기", k.b?.let { b -> k.x?.let { "${packName(it)} ${it.no}번 · ${it.g.n()}g" } ?: "${b.days()} · ${b.left.n()}g 남음" }.orEmpty(), k.b == null) { open("bean", it) }
     Line("분쇄도", if (k.set.setting.isEmpty()) "적기" else k.grind, if (k.set.setting.isNotEmpty() && k.set.setting == k.rec?.set) "추천" else if (k.set.setting.isEmpty() && k.rec == null) "" else k.um?.let { "약 ${it}µm" }.orEmpty(), k.set.setting.isEmpty()) { open("grind", it) }
     Line("물", listOfNotNull(k.w?.name ?: "고르기", k.set.temp?.takeIf { k.w != null }?.let { "${it.n()}℃" }).joinToString(" · "), k.set.temp?.takeIf { k.w == null }?.let { "${it.n()}℃" }.orEmpty(), k.w == null, !k.none) { open("water", it) }
     if (k.none) Text("안 골라도 돼요. 기록에서 나중에 넣을 수 있어요", Modifier.fillMaxWidth().padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
@@ -281,9 +281,9 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
             } else {
                 Text(b.label, style = bold); if (b.sub.isNotEmpty()) Text(b.sub, color = pour.t2, style = small)
                 if (k.x == null && b.left > 0) AgeBar(b, Modifier.fillMaxWidth().padding(vertical = 4.dp))
-                Text(k.x?.let { "얼린 소분 ${it.no}번 · ${it.g.n()}g · 끝나면 이 소분이 빠져요" } ?: ("${b.days()} · ${b.left.n()}g 남음" + if (b.status() == St.RESTING) " · 디개싱 중이라 물이 조금 늦게 빠질 수 있어요" else ""), color = pour.sub, style = small)
-                val ice = b.live("f").size
-                if (k.x == null && ice > 0) LineButton("얼린 소분에서 꺼내기 · ${ice}개 남음", picks.bean, Modifier.fillMaxWidth().padding(top = 8.dp))
+                Text(k.x?.let { "${packName(it)} ${it.no}번 · ${it.g.n()}g · 끝나면 이 소분이 빠져요" } ?: ("${b.days()} · ${b.left.n()}g 남음" + if (b.status() == St.RESTING) " · 디개싱 중이라 물이 조금 늦게 빠질 수 있어요" else ""), color = pour.sub, style = small)
+                val mine = listOf("r", "f").map { com.keendult.pour.test.data.placeName(it) to b.live(it).size }.filter { it.second > 0 }
+                if (k.x == null && mine.isNotEmpty()) LineButton("소분에서 고르기 · " + mine.joinToString(" · ") { "${it.first} ${it.second}개" }, picks.bean, Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (k.short > 0) PickRow(k.mix?.let { "섞을 원두 · ${it.label}" } ?: "섞을 원두 고르기", if (k.mix == null) "${k.short.n()}g 모자라요 · 안 섞으면 있는 만큼만 빠져요" else "모자란 ${k.short.n()}g을 여기서 빼요", k.mix == null, { picks.mix(k.short) }, Modifier.padding(top = 8.dp))
             }
         }

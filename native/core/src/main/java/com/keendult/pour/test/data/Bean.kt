@@ -29,8 +29,16 @@ fun today0(now: Long = System.currentTimeMillis()): Long = Calendar.getInstance(
 }
 fun md(t: Long): String = SimpleDateFormat("M/d", Locale.US).format(Date(t))
 
-/** 소분한 봉지. k: f 냉동, g 선물. cut: 담을 때 남은 양에서 뺀 g */
-data class Pack(val no: Int, val g: Double, val t: Double, val k: String, val at: Long, val age: Int, val cut: Double, val used: Long? = null)
+/**
+ * 소분한 봉지. k: r 상온, f 냉동, g 선물. at: 담은 날. cut: 담을 때 남은 양에서 뺀 g
+ * off: 지금까지 얼려 둔 날수(날짜 세기에서 뺌, 예전 기록엔 없음). iced: 나중에 냉동으로 옮긴 날(없으면 담은 날에 얼림). age: 담거나 옮긴 날의 로스팅 며칠째
+ */
+data class Pack(val no: Int, val g: Double, val t: Double, val k: String, val at: Long, val age: Int, val cut: Double, val used: Long? = null, val off: Double? = null, val iced: Long? = null) {
+    val frozenOn get() = iced ?: at
+}
+/** 소분을 두는 곳. 보이는 순서 */
+val PLACES = listOf("r" to "상온", "f" to "냉동", "g" to "선물")
+fun placeName(k: String) = PLACES.find { it.first == k }?.second ?: "냉동"
 
 enum class St { READY, RESTING, OLD, FROZEN, DONE }
 
@@ -42,6 +50,7 @@ data class Bean(
     val packs: List<Pack> = emptyList(), val more: String = "",
     /** 산 가격(원)과 그때의 양(g). 양을 나중에 고쳐도 1g 값이 그대로이게 따로 둠 */
     val price: Int? = null, val priceG: Double = 0.0,
+    /** 고점: 로스팅 며칠째에 가장 맛있었는지 */ val top: Int? = null,
 ) {
     /** 1g에 몇 원 */
     val perG get() = price?.let { it / (if (priceG > 0) priceG else total) }?.takeIf { it.isFinite() && it > 0 }
@@ -56,9 +65,19 @@ data class Bean(
     val levelName get() = LEVELS.find { it.first == level }?.second.orEmpty()
     fun live(k: String? = null) = packs.filter { it.used == null && (k == null || it.k == k) }
     fun pack(no: Int) = packs.find { it.no == no && it.used == null }
+    /** 덜어 두지 않은 원두는 없고 상온 소분만 남았을 때, 날짜를 대신 셀 소분 */
+    private val roomOnly get() = if (left <= 0) live("r").firstOrNull() else null
+
+    /** 그 소분이 로스팅 며칠째인지. 냉동은 얼린 날에서 멈춤. 로스팅 날짜가 없으면 null */
+    fun ageOf(x: Pack, now: Long = System.currentTimeMillis()): Int? {
+        val r = roast ?: return null; val end = today0(if (x.k == "f") x.frozenOn else now)
+        return if (x.off == null) (if (x.k == "f") x.age else x.age + floor((end - today0(x.at)) / DAY).toInt()) else max(0.0, floor((end - r) / DAY - x.off)).toInt()
+    }
+    fun readyOf(x: Pack, now: Long = System.currentTimeMillis()): St? = ageOf(x, now)?.let { a -> if (a < rest) St.RESTING else if (a <= peak) St.READY else St.OLD }
 
     /** 로스팅 며칠째. 냉동해 둔 날은 세지 않음 */
     fun age(now: Long = System.currentTimeMillis()): Int {
+        roomOnly?.let { return ageOf(it, now) ?: 0 }
         val t = today0(now).toDouble()
         var a = (t - (roast ?: return 0)) / DAY - frozenDays
         frozenAt?.let { a -= (t - it) / DAY }
@@ -66,8 +85,8 @@ data class Bean(
     }
 
     fun status(now: Long = System.currentTimeMillis()): St = when {
-        left <= 0 -> if (live("f").isNotEmpty()) St.FROZEN else St.DONE
-        frozenAt != null -> St.FROZEN
+        left <= 0 && roomOnly == null -> if (live("f").isNotEmpty()) St.FROZEN else St.DONE
+        left > 0 && frozenAt != null -> St.FROZEN
         roast == null -> St.READY
         age(now) < rest -> St.RESTING
         age(now) <= peak -> St.READY
@@ -87,7 +106,7 @@ data class Bean(
     // ---- 바꾸기 ----
     fun addPack(g: Double, t: Double, k: String, now: Long = System.currentTimeMillis()): Bean {
         val cut = r1(min(left, g))
-        return copy(left = r1(left - cut), packs = packs + Pack((packs.maxOfOrNull { it.no } ?: 0) + 1, r1(g), t, k, now, age(now), cut))
+        return copy(left = r1(left - cut), packs = packs + Pack((packs.maxOfOrNull { it.no } ?: 0) + 1, r1(g), t, k, now, age(now), cut, off = frozenDays + (frozenAt?.let { (today0(now) - it) / DAY } ?: 0.0)))
     }
     fun fixPack(no: Int, g: Double): Bean {
         val x = packs.find { it.no == no } ?: return this
@@ -98,6 +117,14 @@ data class Bean(
         val x = packs.find { it.no == no } ?: return this
         return copy(left = r1(left + x.cut), packs = packs - x)
     }
+    /** 상온 ↔ 냉동. 얼리면 그날에서 날짜가 멈추고, 꺼내면 멈춘 날부터 이어서 셈 */
+    fun movePacks(nos: List<Int>, k: String, now: Long = System.currentTimeMillis()) = copy(packs = packs.map { x ->
+        if (x.no !in nos || x.k == k || x.used != null) x else {
+            val was = x.off ?: if (x.k == "f" && roast != null) (today0(x.frozenOn) - roast) / DAY - x.age else if (roast != null) (today0(x.at) - roast) / DAY - x.age else 0.0
+            val off = if (x.k == "f") was + (today0(now) - today0(x.frozenOn)) / DAY else was
+            x.copy(k = k, off = off, iced = if (k == "f") now else null).let { it.copy(age = ageOf(it, now) ?: 0) }
+        }
+    })
     fun usePack(no: Int, at: Long?) = copy(packs = packs.map { if (it.no == no) it.copy(used = at) else it })
     fun freeze(on: Boolean, t: Long = today0()) = when {
         on && frozenAt == null -> copy(frozenAt = t)
@@ -110,7 +137,7 @@ data class Bean(
 fun List<Bean>.byReady() = sortedWith(compareBy<Bean> { rank(it) }.thenBy { if (rank(it) == 1) it.rest - it.age() else -it.age() })
 private fun rank(b: Bean) = when (b.status()) { St.READY -> if (b.roast == null) 3 else 0; St.RESTING -> 1; St.OLD -> 2; else -> 4 }
 
-private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs", "price", "priceG")
+private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs", "price", "priceG", "top")
 private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)
 private fun JSONObject.lng(k: String) = if (isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }?.toLong()
 private fun JSONObject.dbl(k: String) = if (isNull(k)) 0.0 else optDouble(k).let { if (it.isNaN()) 0.0 else it }
@@ -124,10 +151,10 @@ fun beanFrom(o: JSONObject): Bean {
         o.str("level").ifEmpty { null }, o.lng("roast"), o.dbl("total"), o.dbl("left"), o.lng("frozenAt")?.takeIf { it > 0 }, o.dbl("frozenDays"),
         o.str("photo").ifEmpty { null }, o.lng("created") ?: 0, o.lng("rest")?.toInt()?.takeIf { it > 0 }, o.lng("peak")?.toInt()?.takeIf { it > 0 },
         (0 until p.length()).mapNotNull { i ->
-            p.optJSONObject(i)?.let { x -> Pack(x.optInt("no"), x.dbl("g"), x.dbl("t"), x.optString("k", "f"), x.lng("at") ?: 0, x.optInt("age"), x.dbl("cut"), x.lng("used")?.takeIf { it > 0 }) }
+            p.optJSONObject(i)?.let { x -> Pack(x.optInt("no"), x.dbl("g"), x.dbl("t"), x.optString("k", "f"), x.lng("at") ?: 0, x.optInt("age"), x.dbl("cut"), x.lng("used")?.takeIf { it > 0 }, if (x.isNull("off")) null else x.dbl("off"), x.lng("iced")?.takeIf { it > 0 }) }
         },
         if (more.length() == 0) "" else more.toString(),
-        o.lng("price")?.toInt()?.takeIf { it > 0 }, o.dbl("priceG"),
+        o.lng("price")?.toInt()?.takeIf { it > 0 }, o.dbl("priceG"), o.lng("top")?.toInt()?.takeIf { it > 0 },
     )
 }
 
@@ -137,12 +164,19 @@ fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObjec
     level?.let { put("level", it) }; roast?.let { put("roast", it) }
     put("total", total); put("left", left); put("frozenAt", frozenAt ?: JSONObject.NULL); put("frozenDays", frozenDays)
     put("photo", photo ?: JSONObject.NULL); if (created > 0) put("created", created)
-    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }; price?.let { put("price", it); put("priceG", priceG) }
+    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }; price?.let { put("price", it); put("priceG", priceG) }; top?.let { put("top", it) }
     if (packs.isNotEmpty()) put("packs", JSONArray().apply {
         packs.forEach { x ->
-            put(JSONObject().put("no", x.no).put("g", x.g).put("t", x.t).put("k", x.k).put("at", x.at).put("age", x.age).put("cut", x.cut).apply { x.used?.let { put("used", it) } })
+            put(JSONObject().put("no", x.no).put("g", x.g).put("t", x.t).put("k", x.k).put("at", x.at).put("age", x.age).put("cut", x.cut).apply { x.used?.let { put("used", it) }; x.off?.let { put("off", it) }; x.iced?.let { put("iced", it) } })
         }
     })
+}
+
+/** 같은 원두를 전에 샀을 때 적어 둔 고점(로스팅 며칠째). 이름이 같고, 로스터리는 같거나 한쪽이 비어 있을 때 */
+fun lastTop(beans: List<Bean>, name: String, roaster: String, except: String? = null): Int? {
+    fun k(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
+    val n = k(name); val r = k(roaster); if (n.isEmpty()) return null
+    return beans.filter { it.id != except && it.top != null && k(it.name) == n && k(it.roaster).let { x -> x == r || x.isEmpty() || r.isEmpty() } }.maxByOrNull { it.created }?.top
 }
 
 /** 원두마다 지난번에 넣은 g */

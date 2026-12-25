@@ -87,7 +87,7 @@ fun PrintPanel(vm: ShelfViewModel, l: Sheet.Tag) {
                 val now = vm.printSize(l); Preview(vm, l, now)
                 if (now != l.size) Note("${m.label}에 맞춰 작은 라벨로 바꿨어요.")
                 if (now in NARROW) { Label("끼운 라벨 (mm)"); Chips(NARROW.map { it to "$it" }, now, { if (l.size.h <= 15) vm.resize(l, it) else d.label(it.h) }) } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text("${now}mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
-                if (l is Sheet.Label && vm.packs(l).first().k == "f") { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), "q" in vm.items(l), { if (it != "q" in vm.items(l)) vm.item(l, "q") }) }
+                if (l is Sheet.Label && vm.packs(l).first().k != "g") { Label("QR"); Chips(listOf(true to "넣기", false to "빼기"), "q" in vm.items(l), { if (it != "q" in vm.items(l)) vm.item(l, "q") }) }
             } else Setting("라벨", "끼운 라벨이 이 크기인지 봐 주세요") { Text("${l.size}mm", color = pour.txt, style = MaterialTheme.typography.titleSmall) }
             Setting("진하기", "흐리면 올리고, 번지면 내려요") { Stepper("${d.dark}", "진하기", { d.darker(-1) }, { d.darker(1) }, Modifier.width(140.dp)) }
             if (!d.narrow) Preview(vm, l, l.size)

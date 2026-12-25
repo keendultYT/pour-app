@@ -62,7 +62,9 @@ import com.keendult.pour.test.data.CUP_G
 import com.keendult.pour.test.data.won
 import com.keendult.pour.test.data.LEVELS
 import com.keendult.pour.test.data.Record
+import com.keendult.pour.test.data.Pack
 import com.keendult.pour.test.data.St
+import com.keendult.pour.test.data.lastTop
 import com.keendult.pour.test.data.Water
 import com.keendult.pour.test.data.byReady
 import com.keendult.pour.test.data.hardFor
@@ -96,7 +98,7 @@ fun Thumb(b: Bean, size: Dp = 52.dp) {
 @Composable
 fun AgeBar(b: Bean, modifier: Modifier = Modifier) {
     val c = pour
-    val off = b.frozenAt != null || b.left <= 0
+    val off = b.status() == St.FROZEN || b.status() == St.DONE
     Canvas(modifier.height(8.dp)) {
         val h = 4.dp.toPx(); val y = (size.height - h) / 2; val r = CornerRadius(h / 2)
         if (off || b.roast == null) { drawRoundRect(if (off) c.water.copy(alpha = .35f) else c.line, Offset(0f, y), Size(size.width, h), r); return@Canvas }
@@ -113,7 +115,7 @@ fun AgeBar(b: Bean, modifier: Modifier = Modifier) {
 @Composable
 fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, pack: Int = 0, /** 지난번에 넣은 g */ dose: Double? = null) {
     val cups = b.cups(dose)
-    val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size; val low = com.keendult.pour.test.tight() || LocalHinge.current?.book == true   // 글씨가 크고 폰이 좁으면 날짜와 양을 이름 아래로
+    val st = b.status(); val x = b.pack(pack); val ice = b.live("f").size; val room = b.live("r").size; val low = com.keendult.pour.test.tight() || LocalHinge.current?.book == true   // 글씨가 크고 폰이 좁으면 날짜와 양을 이름 아래로
     PressBox(
         onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,
         border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line),
@@ -123,9 +125,10 @@ fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
             Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                 Text(b.label, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (b.sub.isNotEmpty()) Text(b.sub, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (x == null && room > 0) Text("상온 소분 $room", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                 if (x == null && ice > 0) Ice("얼린 소분 $ice")
                 if (low) FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    if (x != null) Text("${x.no}번부터 · ${md(x.at)}", color = pour.sub, style = MaterialTheme.typography.bodySmall)
+                    if (x != null) Text("${packName(x)} ${b.live(x.k).size} · ${x.no}번부터", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                     else Text(b.days(), color = when { st == St.READY && b.roast != null -> pour.green; st == St.FROZEN -> pour.water; else -> pour.sub }, style = MaterialTheme.typography.bodySmall)
                     if (x == null && cups > 0) Text("약 ${cups}잔", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
                     Text("${(x?.g ?: b.left).n()}g", color = if (x == null && cups > 0) pour.sub else pour.txt, style = (if (x == null && cups > 0) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall).copy(fontFeatureSettings = TNUM))
@@ -133,8 +136,8 @@ fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
             }
             if (!low) Column(Modifier.width(86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.35f)), Arrangement.spacedBy(4.dp), Alignment.End) {
                 if (x != null) {
-                    Ice("얼린 소분 $ice")
-                    Text("${x.no}번부터 · ${md(x.at)}", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    if (x.k == "f") Ice("얼린 소분 $ice") else Text("상온 소분 $room", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                    Text("${x.no}번부터" + (b.ageOf(x)?.let { " · ${it}일째" } ?: ""), color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     Text("${x.g.n()}g", style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM))
                 } else {
                     Text(b.days(), color = when { st == St.READY && b.roast != null -> pour.green; st == St.FROZEN -> pour.water; else -> pour.sub }, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, maxLines = 2)
@@ -147,6 +150,9 @@ fun BeanCard(b: Bean, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mod
         }
     }
 }
+
+/** 상온 소분 · 얼린 소분 · 선물 소분 */
+fun packName(x: Pack) = when (x.k) { "r" -> "상온 소분"; "g" -> "선물 소분"; else -> "얼린 소분" }
 
 @Composable
 fun Ice(s: String) = Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,7 +205,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
 }
 
 // ---------- 상세 ----------
-private enum class Edit { LEFT, PRICE, REST, PEAK, DELETE }
+private enum class Edit { LEFT, PRICE, REST, PEAK, TOP, DELETE }
 
 @Composable
 fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Boolean, onBack: () -> Unit, onRecord: (String) -> Unit) {
@@ -231,6 +237,13 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
                 LineButton(if (b.frozenAt != null) "꺼내기" else "냉동", { save { it.freeze(it.frozenAt == null) }; vm.say(if (b.frozenAt != null) "꺼냈어요 · 날짜를 다시 세요" else "냉동해 두는 동안 날짜 세기를 멈춰요") }, Modifier.weight(1f))
             }
         }
+        if (b.roast != null || b.top != null) {
+            val before = lastTop(vm.shelf.beans.value, b.name, b.roaster, b.id)
+            Section("고점", b.top?.let { "로스팅 ${it}일째" }.orEmpty()) {
+                Text(if (b.top != null) "같은 원두를 다시 등록하면 알려 줘요." else if (before != null) "지난번 고점은 로스팅 ${before}일째였어요." else "가장 맛있었던 날을 적어 두면, 같은 원두를 다시 살 때 알려 줘요.", color = pour.sub, style = MaterialTheme.typography.bodySmall)
+                LineButton(if (b.top != null) "고치기" else "고점 적기", { edit = Edit.TOP }, Modifier.fillMaxWidth().padding(top = 10.dp))
+            }
+        }
         Section("남은 양", "추출하면 넣은 만큼 빠져요") {
             val c = pour
             Canvas(Modifier.fillMaxWidth().height(6.dp)) {
@@ -240,7 +253,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
             val cups = b.cups(dose); val big = MaterialTheme.typography.titleMedium.toSpanStyle().copy(color = pour.txt)
             Text(buildAnnotatedString {
                 if (cups > 0) { withStyle(big) { append("약 ${cups}잔") }; append(if (dose != null) " · 지난번처럼 ${one.n()}g씩" else " · 한 잔 ${one.n()}g으로 계산") }
-                else append(if (b.left > 0) "한 잔(${one.n()}g)보다 적게 남았어요" else "${b.total.n()}g을 다 마셨어요")
+                else append(if (b.left > 0) "한 잔(${one.n()}g)보다 적게 남았어요" else if (b.live().isNotEmpty()) "남은 원두는 모두 소분해 뒀어요" else "${b.total.n()}g을 다 마셨어요")
             }, Modifier.padding(vertical = 8.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Stepper("${b.left.n()}g", "남은 양", { save { it.copy(left = max(0.0, r1(it.left - 1))) } }, { save { it.copy(left = r1(it.left + 1)).let { x -> if (x.left > x.total) x.copy(total = x.left) else x } } }, Modifier.weight(1.6f)) { edit = Edit.LEFT }
@@ -258,13 +271,12 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
                 } }
             }
         }
-        val ice = b.live("f").size; val gift = b.live("g").size
-        Section("소분한 것", listOfNotNull("냉동 $ice".takeIf { ice > 0 }, "선물 $gift".takeIf { gift > 0 }).joinToString(" · ")) {
+        val kinds = com.keendult.pour.test.data.PLACES.map { (k, n) -> Triple(k, n, b.live(k).size) }.filter { it.third > 0 }
+        Section("소분한 것", kinds.joinToString(" · ") { "${it.second} ${it.third}" }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (ice > 0) LineButton("냉동 소분", { vm.goTo = com.keendult.pour.test.PackKey(b.id, "f") }, Modifier.weight(1f))
-                if (gift > 0) LineButton("선물용 소분", { vm.goTo = com.keendult.pour.test.PackKey(b.id, "g") }, Modifier.weight(1f))
+                kinds.firstOrNull()?.let { k -> LineButton("소분 보기", { vm.goTo = com.keendult.pour.test.PackKey(b.id, k.first) }, Modifier.weight(1f)) }
                 if (b.left > 0) LineButton("소분하기", { vm.startPortion(b.id) }, Modifier.weight(1f))
-                else if (ice + gift == 0) Text("남은 원두가 없어요", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+                else if (kinds.isEmpty()) Text("남은 원두가 없어요", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
             }
         }
         Section("이 원두로 한 추출", "${brews.size}번") {
@@ -298,6 +310,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
         Edit.PEAK -> NumberDialog("로스팅 며칠까지 마시기 좋은가요?", b.peak.toString(), "일", "비우면 ${b.levelName} 기본 ${peakOf(b.level)}일이에요.", onClose = close, onDone = { v ->
             val n = v?.toInt(); if (n == null || n == peakOf(b.level)) save { it.copy(peakSet = null) } else if (n in b.rest + 1..365) save { it.copy(peakSet = n) } else vm.say("디개싱 일수보다 큰 숫자로 적어 주세요")
         })
+        Edit.TOP -> NumberDialog("고점은 로스팅 며칠째였나요?", (b.top ?: b.age().takeIf { it > 0 })?.toString().orEmpty(), "일", "비우면 지워요.", onClose = close, onDone = { v -> val n = v?.toInt(); if (n == null) save { it.copy(top = null) } else if (n in 1..365) save { it.copy(top = n) } else vm.say("1~365 사이로 적어 주세요") })
         Edit.DELETE -> AskDialog("이 원두를 지울까요?", "추출 기록은 남아요." + if (b.live().isNotEmpty()) " 소분한 것 ${b.live().size}개도 함께 지워져요." else "", "지우기", { onBack(); vm.removeBean(b.id) }, close)
         null -> {}
     }
@@ -326,6 +339,7 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
         val got = listOf("로스터리" to d.roaster, "원산지" to d.origin, "지역" to d.region, "품종" to d.variety, "가공" to d.process).filter { it.second.isNotEmpty() }
         if (d.title.isNotBlank() && got.isNotEmpty()) Text(got.joinToString(" · ") { "${it.first} ${it.second}" }, Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     }
+    if (d.old == null) lastTop(vm.shelf.beans.value, d.name, d.roaster)?.let { Note("전에 산 같은 원두는 로스팅 ${it}일째가 고점이었어요.") }
     Label("로스팅 날짜")
     val r = d.roast
     PickRow(if (r == null) "날짜 고르기" else fullDay(r), if (r == null) "" else ((today0() - r) / 86_400_000L).let { if (it <= 0) "오늘" else "${it}일 전" }, r == null, { date = true })
@@ -363,14 +377,14 @@ fun fullDay(t: Long): String = java.text.SimpleDateFormat("yyyy년 M월 d일", j
 fun BeanPickPanel(vm: ShelfViewModel, p: Picker, beans: List<Bean>, onScan: () -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     fun pick(id: String?, no: Int = 0) { vm.picker = null; p.onPick(id, no) }
-    val live = beans.filter { it.left > 0 }.byReady(); val iced = if (p.packs) beans.filter { it.live("f").isNotEmpty() } else emptyList()
+    val live = beans.filter { it.left > 0 }.byReady(); val kept = if (p.packs) listOf("r", "f").flatMap { k -> beans.byReady().mapNotNull { b -> b.live(k).firstOrNull()?.let { b to it } } } else emptyList()
     PanelTitle(p.title); val doses by vm.doses.collectAsStateWithLifecycle()
-    if (iced.isNotEmpty()) LineButton("소분 QR 촬영", onScan, Modifier.fillMaxWidth().padding(top = 12.dp))
-    if (live.size + iced.size > 4) Field("", q, { q = it }, Modifier.padding(top = 12.dp), "이름, 로스터리 찾기")
+    if (kept.isNotEmpty()) LineButton("소분 QR 촬영", onScan, Modifier.fillMaxWidth().padding(top = 12.dp))
+    if (live.size + kept.size > 4) Field("", q, { q = it }, Modifier.padding(top = 12.dp), "이름, 로스터리 찾기")
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
         live.filter { it.hit(q.trim()) }.forEach { b -> BeanCard(b, p.current == b.id, { pick(b.id) }, dose = doses[b.id]) }
-        iced.filter { it.hit(q.trim()) }.forEach { b -> val x = b.live("f").first(); BeanCard(b, p.current == "${b.id}#${x.no}", { pick(b.id, x.no) }, pack = x.no) }
-        if (live.isEmpty() && iced.isEmpty()) Text("등록한 원두가 없어요. 원두/물 탭에서 먼저 등록해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        kept.filter { it.first.hit(q.trim()) }.forEach { (b, x) -> BeanCard(b, p.current == "${b.id}#${x.no}", { pick(b.id, x.no) }, pack = x.no) }
+        if (live.isEmpty() && kept.isEmpty()) Text("등록한 원두가 없어요. 원두/물 탭에서 먼저 등록해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     }
     if (p.none != null) LineButton(p.none, { pick(null) }, Modifier.fillMaxWidth().padding(top = 12.dp))
 }

@@ -74,7 +74,7 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
     /** 넓은 화면에서 아무것도 안 골랐을 때 열어 두는 목록의 첫 줄 */
     fun first(): NavKey? = if (!two || !ready) null else when (vm.part) {
         0 -> com.keendult.pour.test.ui.beanOrder(vm, beans).firstOrNull()?.let { BeanKey(it.id) }
-        1 -> listOf("f", "g").firstNotNullOfOrNull { k -> beans.find { it.live(k).isNotEmpty() }?.let { PackKey(it.id, k) } }
+        1 -> (vm.place?.takeIf { p -> beans.any { it.live(p).isNotEmpty() } }?.let(::listOf) ?: com.keendult.pour.test.data.PLACES.map { it.first }).firstNotNullOfOrNull { k -> beans.find { it.live(k).isNotEmpty() }?.let { PackKey(it.id, k) } }
         else -> waters.firstOrNull()?.let { WaterKey(it.id) }
     }
     val at = if (top == null || top is ShelfList) first() else top
@@ -128,6 +128,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     BottomPanel(pane != null, back, outside = !form, help = if (kept[0] is Sheet.Print && vm.desk.at == com.keendult.pour.test.label.Desk.At.PICK) ({ vm.showGuide(Guide.PRINT) }) else null) {
         when (val x = kept[0] as? Sheet) {
             is Sheet.Setup -> beans.find { it.id == x.bean }?.let { SetupPanel(vm, x, it) { if (brewing()) vm.say("저울 화면의 추출을 먼저 끝내 주세요") else vm.portionOnScale(x, buzz) } }
+            is Sheet.Move -> beans.find { it.id == x.bean }?.let { com.keendult.pour.test.ui.MovePanel(vm, x, it) }
             is Sheet.Tag -> {}
             is Sheet.Print -> com.keendult.pour.test.ui.PrintPanel(vm, x.label)
             is Sheet.BeanForm -> BeanFormPanel(vm, x.draft)
