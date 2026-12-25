@@ -25,8 +25,8 @@ android {
         buildConfigField("boolean", "BETA", (!play).toString())   // 커뮤니티·의견·주문 읽기가 가는 곳: 플레이 앱은 공식, 나머지는 베타
         minSdk = 29
         targetSdk = 36
-        versionCode = 66
-        versionName = "0.66"
+        versionCode = 67
+        versionName = "0.67"
     }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {
@@ -70,6 +70,7 @@ dependencies {
 
     implementation("androidx.work:work-runtime:2.12.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.2")   // 영수증 글자 읽기: 폰 안에서, 인식 자료는 플레이 서비스가 받아 둠
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")

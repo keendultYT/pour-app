@@ -22,6 +22,8 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     /** 내리던 것 적어 두기 · 내리는 동안의 알림 */
     val running by lazy { com.keendult.pour.test.data.Running(filesDir) }
     val guard by lazy { Guard(this) }
+    /** 영수증 글자 읽기 */
+    open val eyes: com.keendult.pour.test.data.Eyes by lazy { com.keendult.pour.test.data.PlayEyes(this) }
     /** 처음 연 사람에게 첫 안내를 보여 줌. 화면 시험에서는 끔 */
     open val greets get() = true
 

@@ -214,7 +214,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         cv.open -> "커핑 중"; pr.open -> "연습 중"; sh.portion != null -> "소분 저울"; cm.step != null -> "커뮤니티 창"; rc.reading != null -> "책 보기"; gv.full -> "입자 분석 결과"
         tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 연습")[part.coerceIn(0, 2)]
         tab == 1 -> listOf("레시피북", "레시피북 · 기록", "레시피북 · 커뮤니티")[bookPart.coerceIn(0, 2)]
-        else -> listOf("원두/물", "입자 분석", "커핑")[(tab - 2).coerceIn(0, 2)]
+        else -> listOf("원두/도감", "입자 분석", "커핑")[(tab - 2).coerceIn(0, 2)]
     }
     LaunchedEffect(here) { trail.add("화면 · $here") }
     val still = vm.ui.idle; val fresh = remember { booleanArrayOf(true) }
@@ -338,13 +338,14 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 원두 도감: 기록이나 원두가 바뀌면 다시 셈
     val dx: DexViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     LaunchedEffect(records, shelfBeans, recOk, shelfOk) { if (recOk && shelfOk) dx.see(vm.records.list.value, sh.shelf.beans.value, System.currentTimeMillis() - bk.appliedAt < 5000) }
+    val cf: CafeViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val shown = br.result ?: vm.result
     LaunchedEffect(shown) { if (shown != null) { kotlinx.coroutines.delay(3000); pr.climb() } }
     // 열 알을 모은 한 잔: 레벨업이 있으면 그다음에
     var cupOn by remember { mutableStateOf(false) }
     LaunchedEffect(br.cup != null, pr.up != null, shown) { if (br.cup == null) cupOn = false else if (pr.up == null) { kotlinx.coroutines.delay(3600); cupOn = !br.open || br.result != null } }
     /** 하는 중에는 아무것도 띄우지 않음 */
-    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || td.open || td.guide != null || bk.open || pr.up != null || br.cup != null || cm.won != null || tr.page || tr.card || dx.born != null || dx.fly != null
+    val busy = br.open && br.result == null || !vm.ui.idle || cv.open || pr.busy || sh.portion != null || gv.full || cm.step != null || rc.reading != null || left != null || first != First.OFF || sh.sheet != null || sh.picker != null || rc.sheet != null || settings || picking || td.open || td.guide != null || bk.open || pr.up != null || br.cup != null || cm.won != null || tr.page || tr.card || dx.born != null || dx.fly != null || cf.busy
     LaunchedEffect(busy, dx.fresh, shown, tr.note) { if (!busy && dx.fresh.isNotEmpty() && tr.note == null) { kotlinx.coroutines.delay(if (shown != null) 3200 else 700); dx.show() } }
     LaunchedEffect(busy, tr.queue) { if (!busy && tr.queue.isNotEmpty() && tr.note == null) { kotlinx.coroutines.delay(if (shown != null) 3400 else 900); tr.note = tr.queue.first() } }
 
@@ -408,7 +409,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 BookBar(1, bookOnes, { bookPart = it })
                 RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "b") { vm.delete(it) }
             } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookPart = it }, hot?.let { it.name to cm.week!!.left(System.currentTimeMillis()) }, { rc.reading = it }, td) { fromBook(it) }
-            2 -> ShelfTab(sh, dx, records, dexActs) { openRecord(it) }
+            2 -> ShelfTab(sh, dx, cf, records, dexActs) { openRecord(it) }
             3 -> GrindTab(gv, records, grindActs) { g, um -> MillOthers(cm, g, um) }
             else -> CuppingTab(cv, scale, cupActs)
             }
@@ -480,7 +481,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         )
         RecipePanels(rc, PickMore(records, scale.link == Link.ON && mug.link == Link.ON, { if (vm.follow(it)) { rc.sheet = null; tab = 0 } }) { vm.useRecipe = it }, ::brew)
         val hap = LocalHapticFeedback.current
-        com.keendult.pour.test.ui.DexPanel(dx, tab == 2 && sh.part == 3, records, shelfBeans, dexActs)
+        com.keendult.pour.test.ui.DexPanel(dx, cf, tab == 2 && sh.part == 3, records, shelfBeans, dexActs)
+        com.keendult.pour.test.ui.CafePanels(cf, vm.scale::say)
         ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
         com.keendult.pour.test.ui.TodayPanel(td, records, shelfNow, nextUp, br.wish, { br.wish(it) }, ::toBook, ::newBean)
@@ -500,6 +502,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         if (cupOn && cheer == null) br.cup?.let { c -> com.keendult.pour.test.ui.CupScene(remember(c) { br.story(c) }, if (shown != null) "결과 보기" else "계속") { br.cup = null } }
         dx.born?.let { l -> com.keendult.pour.test.ui.LandScene(l, dx.dex.lands.size, { dx.told() }) { from -> dx.put(from); if (br.result != null) br.close(); if (vm.result != null) { vm.closeResult(); vm.pick(null) }; settings = false; tab = 2; sh.showPart(3) } }
         com.keendult.pour.test.ui.DexFlight(dx)
+        val toBoard = { settings = false; tab = 2; sh.showPart(3); dx.at = null; dx.part = 2 }
+        cf.won?.let { w -> com.keendult.pour.test.ui.StampScene(w, { cf.won = null; toBoard() }, { b -> cf.won = null; toBoard(); sh.form(title = b) }) { from -> cf.put(from); toBoard() } }
+        com.keendult.pour.test.ui.CafeFlight(cf)
         com.keendult.pour.test.ui.FinishScene(tr, if (cm.me.fixed) cm.me.who else "") { b -> try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, tr.picture(b)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기")) } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요") } }
         // 넓은 화면은 제목 줄 오른쪽 빈자리에, 폰은 제목 줄 바로 아래에. 어느 쪽이든 본문을 되도록 안 가림
         val roomy = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 880.dp
@@ -523,7 +528,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val c = pour; val edge = LocalStageEdge.current
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/물" to Ico.beans, "입자 분석" to Ico.grind, "커핑" to Ico.cup).forEachIndexed { i, (l, ic) ->
+            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/도감" to Ico.beans, "입자 분석" to Ico.grind, "커핑" to Ico.cup).forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Capped { Text(l) } })
             }
         },

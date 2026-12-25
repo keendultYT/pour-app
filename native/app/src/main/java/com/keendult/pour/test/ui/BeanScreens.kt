@@ -377,7 +377,7 @@ fun BeanPickPanel(vm: ShelfViewModel, p: Picker, beans: List<Bean>, onScan: () -
     Column(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
         live.filter { it.hit(q.trim()) }.forEach { b -> BeanCard(b, p.current == b.id, { pick(b.id) }, dose = doses[b.id]) }
         kept.filter { it.first.hit(q.trim()) }.forEach { (b, x) -> BeanCard(b, p.current == "${b.id}#${x.no}", { pick(b.id, x.no) }, pack = x.no) }
-        if (live.isEmpty() && kept.isEmpty()) Text("등록한 원두가 없어요. 원두/물 탭에서 먼저 등록해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        if (live.isEmpty() && kept.isEmpty()) Text("등록한 원두가 없어요. 원두/도감 탭에서 먼저 등록해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     }
     if (p.none != null) LineButton(p.none, { pick(null) }, Modifier.fillMaxWidth().padding(top = 12.dp))
 }
@@ -396,7 +396,7 @@ fun WaterPickPanel(vm: ShelfViewModel, p: Picker, waters: List<Water>) {
                 }
             }
         }
-        if (waters.isEmpty()) Text("저장한 물이 없어요. 원두/물 탭의 물에서 생수나 조합을 저장해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        if (waters.isEmpty()) Text("저장한 물이 없어요. 원두/도감 탭의 물에서 생수나 조합을 저장해 주세요.", color = pour.sub, style = MaterialTheme.typography.bodyMedium)
     }
     if (p.none != null) LineButton(p.none, { pick(null) }, Modifier.fillMaxWidth().padding(top = 12.dp))
 }

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.keendult.pour.test.CafeViewModel
 import com.keendult.pour.test.DexViewModel
 import com.keendult.pour.test.data.AREAS
 import com.keendult.pour.test.data.Bean
@@ -166,20 +167,22 @@ private fun <T> Grid(items: List<T>, cell: @Composable (T, Modifier) -> Unit) = 
     }
 }
 @Composable
-private fun Head(a: String, b: String, big: Boolean = false) = Row(Modifier.fillMaxWidth().padding(top = if (big) 4.dp else 8.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
+internal fun DexHead(a: String, b: String, big: Boolean = false) = Row(Modifier.fillMaxWidth().padding(top = if (big) 4.dp else 8.dp), Arrangement.spacedBy(10.dp), Alignment.Bottom) {
     Text(a, Modifier.weight(1f), color = pour.txt, style = if (big) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall); if (b.isNotEmpty()) Text(b, color = pour.sub, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-fun DexTab(vm: DexViewModel, beans: List<Bean>, selected: String?) {
+fun DexTab(vm: DexViewModel, cf: CafeViewModel, beans: List<Bean>, selected: String?) {
     val d = vm.dex; val next = remember(d, beans) { d.next(beans) }; val st = rememberLazyListState(); val top = if (next.isEmpty()) 2 else 3
     // 날아올 칸이 보이게
     LaunchedEffect(vm.fly) { val k = vm.fly?.first ?: return@LaunchedEffect; val i = AREAS.indexOfFirst { k in it.second }; if (i > 0) st.scrollToItem(top + i) else st.scrollToItem(0) }
+    val head = @Composable { Row(Modifier.slides(), Arrangement.spacedBy(8.dp)) { listOf("산지 ${d.lands.size}", "가공 ${d.ways.size}", "카페 ${cf.cafes.size}").forEachIndexed { i, x -> Chip(x, vm.part == i, { vm.part = i; vm.at = null }) } } }
+    if (vm.part == 2) { CafeTab(cf, selected?.removePrefix("@"), head) { vm.at = "@$it" }; return }
     LazyColumn(Modifier.fillMaxSize(), st, PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item("part") { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip("산지 ${d.lands.size}", vm.part == 0, { vm.part = 0; vm.at = null }); Chip("가공 ${d.ways.size}", vm.part == 1, { vm.part = 1; vm.at = null }) } }
+        item("part") { head() }
         if (vm.part == 0) {
             val all = AREAS.sumOf { it.second.size }
-            item("sum") { Head(if (d.lands.isEmpty()) "첫 산지를 열어 볼까요?" else "산지 ${all}곳 중 ${d.lands.size}곳", if (d.total > 0) "모두 ${d.total}잔" else "", true) }
+            item("sum") { DexHead(if (d.lands.isEmpty()) "첫 산지를 열어 볼까요?" else "산지 ${all}곳 중 ${d.lands.size}곳", if (d.total > 0) "모두 ${d.total}잔" else "", true) }
             next.firstOrNull()?.let { (b, k) -> item("next") {
                 PressBox({ vm.at = k }, Modifier.fillMaxWidth().animateItem(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.5.dp, pour.btn)) {
                     Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -192,7 +195,7 @@ fun DexTab(vm: DexViewModel, beans: List<Bean>, selected: String?) {
             AREAS.forEach { (area, l) -> item(area) {
                 val n = l.count { it in d.lands }
                 Column(Modifier.animateItem(), Arrangement.spacedBy(8.dp)) {
-                    Head(area, if (n == l.size) "모두 열었어요" else "$n / ${l.size}")
+                    DexHead(area, if (n == l.size) "모두 열었어요" else "$n / ${l.size}")
                     Grid(l) { k, m -> val c = d.lands[k] ?: 0; val up = next.any { it.second == k }
                         Cell(placeLabel(k), say(c, up), c > 0, up, selected == k, { vm.at = k }, m) { q -> Landing(vm, k, q) { LandPic(k, c, up, it) } }
                     }
@@ -200,7 +203,7 @@ fun DexTab(vm: DexViewModel, beans: List<Bean>, selected: String?) {
             } }
             item("note") { Text("원두에 적은 산지로 열려요. 비었으면 이름과 지역에서 찾아요. 한 번 채운 것은 며칠 쉬어도 줄지 않아요.", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         } else {
-            item("ways") { Head(if (d.ways.isEmpty()) "첫 가공을 열어 볼까요?" else "연 가공", if (d.ways.isEmpty()) "" else "${d.ways.size} / ${PROCESS_BOOK.size}", true) }
+            item("ways") { DexHead(if (d.ways.isEmpty()) "첫 가공을 열어 볼까요?" else "연 가공", if (d.ways.isEmpty()) "" else "${d.ways.size} / ${PROCESS_BOOK.size}", true) }
             item("way grid") { Grid(PROCESS_BOOK) { k, m -> val c = d.ways[k] ?: 0; Cell(placeLabel(k), if (c > 0) "${c}잔" else "아직", c > 0, false, selected == k, { vm.at = k }, m) { q -> WayPic(k, c > 0, q) } } }
             item("way note") { Text("원두에 적은 가공 방식으로 열려요.", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         }
@@ -214,7 +217,7 @@ private fun Landing(vm: DexViewModel, k: String, m: Modifier, pic: @Composable (
     LaunchedEffect(vm.landed == k) { if (vm.landed == k) { z.snapTo(1.18f); launch { ring.snapTo(0f); ring.animateTo(1f, tween(700)) }; z.animateTo(1f, androidx.compose.animation.core.spring(.35f, 300f)) } }
     pic((if (flying) m.onGloballyPositioned { vm.spot = it.boundsInWindow() } else m).graphicsLayer { alpha = if (flying) 0f else 1f; scaleX = z.value; scaleY = z.value }.ringed({ ring.value }, c.btn))
 }
-private fun Modifier.ringed(v: () -> Float, col: Color) = drawBehind { val p = v(); if (p < 1f) drawCircle(col, size.minDimension * (.5f + .3f * easeOut(p)), alpha = (1 - p) * .8f, style = Stroke((1 - p) * 5.dp.toPx() + .5f)) }
+internal fun Modifier.ringed(v: () -> Float, col: Color) = drawBehind { val p = v(); if (p < 1f) drawCircle(col, size.minDimension * (.5f + .3f * easeOut(p)), alpha = (1 - p) * .8f, style = Stroke((1 - p) * 5.dp.toPx() + .5f)) }
 
 /** 새 산지 장면에서 도감 칸으로 날아가는 나라. 폰에서 애니메이션을 끄면 바로 닿음 */
 @Composable
@@ -237,7 +240,8 @@ class DexActs(val record: (String) -> Unit, val again: (Record) -> Unit, val bre
 
 /** 창(폰) 또는 오른쪽 칸(넓은 화면)의 내용 */
 @Composable
-fun ColumnScope.DexOne(vm: DexViewModel, k: String, records: List<Record>, beans: List<Bean>, acts: DexActs) {
+fun ColumnScope.DexOne(vm: DexViewModel, cf: CafeViewModel, k: String, records: List<Record>, beans: List<Bean>, acts: DexActs) {
+    if (k.startsWith("@")) { CafeOne(cf, k.drop(1)); return }
     val way = k in PROCESS_BOOK; val n = (if (way) vm.dex.ways else vm.dex.lands)[k] ?: 0; val name = placeLabel(k)
     val own = beans.filter { b -> b.left > 0 && b.frozenAt == null && k in (if (way) b.ways() else b.lands()) }.let { l -> l.firstOrNull { it.age() >= it.rest || it.roast == null } ?: l.firstOrNull() }
     PanelTitle(name)
@@ -275,14 +279,14 @@ private fun Double.n1() = if (this % 1.0 == 0.0) toInt().toString() else toStrin
 
 /** 폰에서는 칸 하나를 창으로. 넓은 화면은 오른쪽 칸([DexSide])에 나옴 */
 @Composable
-fun DexPanel(vm: DexViewModel, here: Boolean, records: List<Record>, beans: List<Bean>, acts: DexActs) {
+fun DexPanel(vm: DexViewModel, cf: CafeViewModel, here: Boolean, records: List<Record>, beans: List<Bean>, acts: DexActs) {
     val pick = vm.at.takeIf { here && paneDirective().maxHorizontalPartitions == 1 }; val was = remember { arrayOfNulls<String>(1) }; if (pick != null) was[0] = pick
-    BottomPanel(pick != null, { vm.at = null }) { was[0]?.let { DexOne(vm, it, records, beans, acts) } }
+    BottomPanel(pick != null, { vm.at = null }) { was[0]?.let { DexOne(vm, cf, it, records, beans, acts) } }
 }
 
 /** 넓은 화면의 오른쪽 칸 */
 @Composable
-fun DexSide(vm: DexViewModel, k: String?, records: List<Record>, beans: List<Bean>, acts: DexActs) {
+fun DexSide(vm: DexViewModel, cf: CafeViewModel, k: String?, records: List<Record>, beans: List<Bean>, acts: DexActs) {
     if (k == null) { Empty("고르면 여기에 자세히 나와요"); return }
-    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(start = EDGE, end = EDGE, top = 16.dp, bottom = 16.dp)) { DexOne(vm, k, records, beans, acts) }
+    Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(start = EDGE, end = EDGE, top = 16.dp, bottom = 16.dp)) { DexOne(vm, cf, k, records, beans, acts) }
 }

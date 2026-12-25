@@ -64,10 +64,10 @@ class DexTest {
         until("다 셈") { dx.dex.lands["에티오피아"] == 12 }; dx.told(); pass(1.0)
         // 도감이 생기기 전에 마신 것: 처음 셀 때는 채워만 두고 알리지 않음
         runBlocking { app.backup.edit { it.remove("dex") } }; app.getSharedPreferences("ui", 0).edit().remove("dexSeed").commit(); dx.see(app.records.list.value, app.shelf.beans.value, false); pass(2.0); assertEquals(12, dx.dex.lands["에티오피아"]); assertNull("전에 마신 것은 알리지 않음", dx.born)
-        val tr = of<TriedViewModel>(); while (tr.queue.isNotEmpty()) tr.told(tr.queue[0]); tap("원두/물"); pass(.6); tap("도감"); pass(.8); shot("1"); assertTrue(shown("산지 23곳 중 1곳") && shown("다음은 베트남") && shown("가득 채웠어요") && shown("케냐, 아직"))
+        val tr = of<TriedViewModel>(); while (tr.queue.isNotEmpty()) tr.told(tr.queue[0]); tap("원두/도감"); pass(.6); sh.showPart(3); pass(.8); shot("1"); assertTrue(shown("산지 23곳 중 1곳") && shown("다음은 베트남") && shown("가득 채웠어요") && shown("케냐, 아직"))
         tap("에티오피아, 가득"); pass(1.0); shot("2"); assertTrue(shown("모두 12잔 마셨어요") && shown("가장 맛있었던 한 잔") && shown("예가체프 아리차")); dx.at = null; pass(.8)
         tap("다음은 베트남"); pass(1.0); shot("3"); assertTrue(shown("한 잔이면 열려요")); tap("이 원두로 내리기"); pass(.8); val br = of<BrewViewModel>(); br.start(of<RecipeViewModel>().book.all.first()); assertEquals("고른 원두가 들어가 있음", "vn", br.setup.bean); br.close(); pass(.6)
-        tap("원두/물"); pass(.6); dx.at = "태국"; pass(1.0); shot("4"); assertTrue(shown("아직 만나지 못했어요")); dx.at = null; pass(.5)
+        tap("원두/도감"); pass(.6); dx.at = "태국"; pass(1.0); shot("4"); assertTrue(shown("아직 만나지 못했어요")); dx.at = null; pass(.5)
         runBlocking { app.records.add(rec("v1", "vn", "베트남 달랏 게이샤")) }; until("새 산지") { dx.born != null }; for (i in 0..5) { pass(if (i == 0) .5 else .45); shot("b$i") }; pass(1.0); shot("b9"); assertTrue(shown("베트남을 처음 만났어요")); tap("도감에 넣기"); for (i in 0..7) { pass(.15); shot("f$i") }
         until("닿음") { dx.fly == null }; pass(1.5); shot("5"); assertTrue(shown("베트남, 1잔")); assertEquals(2, dx.dex.lands.size); assertNull(dx.born)
         until("백업에") { runBlocking { app.backup.export(1) }.contains("\"dex\"") }; runBlocking { app.shelf.removeBean("vn"); app.records.remove("v1") }; pass(1.0); assertEquals("지워도 줄지 않음", 1, dx.dex.lands["베트남"])

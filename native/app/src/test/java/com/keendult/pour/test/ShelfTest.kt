@@ -202,7 +202,7 @@ class ShelfScreenTest {
         wait("load") { vm().shelf.ready.value }
         vm().shelf.run { beans.value.forEach { removeBean(it.id) }; waters.value.forEach { removeWater(it.id) } }
         run { beans().reversed().forEach { vm().shelf.put(it) }; waters().forEach { vm().shelf.put(it) } }
-        vm().showPart(part); rule.onNodeWithText("원두/물").performClick(); pass(1.0)
+        vm().showPart(part); rule.onNodeWithText("원두/도감").performClick(); pass(1.0)
     }
     private fun snap(n: String) { pass(1.0); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/s_$n.png") }
     private fun tap(s: String) { rule.onAllNodesWithText(s).onLast().performClick(); pass(1.0) }
@@ -310,7 +310,7 @@ class ShelfScreenTest {
     /** 원두 등록 → 체험 저울로 3봉 소분 → 라벨 → 추출 저장에 얼린 봉지 고르기 → 기록 지우면 봉지가 돌아옴 */
     @Test fun wholeWay() {
         rule.mainClock.autoAdvance = false; wait("load") { vm().shelf.ready.value }
-        rule.onNodeWithText("원두/물").performClick(); vm().showPart(0); vm().shelf.run { beans.value.forEach { removeBean(it.id) }; waters.value.forEach { removeWater(it.id) } }; pass(1.0); tap("원두 등록")
+        rule.onNodeWithText("원두/도감").performClick(); vm().showPart(0); vm().shelf.run { beans.value.forEach { removeBean(it.id) }; waters.value.forEach { removeWater(it.id) } }; pass(1.0); tap("원두 등록")
         val d = (vm().sheet as Sheet.BeanForm).draft; d.fill("[프릳츠] 케냐 AA 워시드 약배전 200g"); d.roast = today0() - 20 * D; pass(.5)
         rule.onNodeWithText("등록").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(1.0)
         val id = vm().shelf.beans.value.single().id

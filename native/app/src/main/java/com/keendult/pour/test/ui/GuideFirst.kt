@@ -132,7 +132,7 @@ internal class Rig(val a: Art) {
             card(52f, "랜스 더블블룸 · 15g", "15 → 225g · 90~92℃ · 2:00~2:30", true, p > .68f); card(134f, "테츠 카스야 4:6 · 20g", "20 → 300g · 92℃ · 3분 안팎", false, false)
         } }
         a.line(71f, 226f, 309f, 226f, c.line, 1f)
-        listOf("저울" to 98f, "레시피북" to 144f, "원두/물" to 190f, "입자 분석" to 236f, "커핑" to 282f).forEachIndexed { i, (s, x) ->
+        listOf("저울" to 98f, "레시피북" to 144f, "원두/도감" to 190f, "입자 분석" to 236f, "커핑" to 282f).forEachIndexed { i, (s, x) ->
             val on = if (k > .5f) i == 1 else i == 0; val col = if (on) c.acc else c.txt; if (on) a.box(x - 17, 232f, 34f, 20f, pick, 10f)
             a.move(x, 242f) { when (i) {
                 0 -> { a.box(-6f, -3f, 12f, 9f, Color.Transparent, 2.5f, line = col, lw = 1.6f); edge(col, 1.6f, -5f, -6f, 5f, -6f) }

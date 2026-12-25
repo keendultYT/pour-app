@@ -16,6 +16,8 @@ open class QuietApp : PourApp() {
     override val locker get() = object : com.keendult.pour.test.ailink.Locker { override fun seal(b: ByteArray) = b.reversedArray(); override fun open(b: ByteArray) = b.reversedArray() }
     var pcPorts = 9 to 9; override fun pcPort(lm: Boolean) = if (lm) pcPorts.second else pcPorts.first
     var ai: String? = null; override fun aiBase(k: com.keendult.pour.test.ailink.AiKind) = ai ?: error("시험은 진짜 AI에 묻지 않음")
+    /** 시험에는 구글 플레이 서비스가 없어서, 읽었다고 칠 글자를 넣어 둠. null이면 읽기 실패 */
+    var seen: List<com.keendult.pour.test.data.Glimpse>? = null; var slow = 0L; override val eyes = object : com.keendult.pour.test.data.Eyes { override fun wake() {}; override suspend fun read(b: android.graphics.Bitmap) = kotlinx.coroutines.delay(slow).let { seen ?: error("시험") } }
     val wrist = FakeWatch(); override val air get() = wrist
     override val cheers get() = false; override suspend fun finisherOpen() = false
     companion object { var logo = false }; override val opens get() = logo

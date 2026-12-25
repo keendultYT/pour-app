@@ -201,6 +201,34 @@ fun LandScene(ls: List<String>, no: Int, onClose: () -> Unit, onPut: (Rect) -> U
     }
 }
 
+// ---------- 카페 도장 ----------
+/** 나무 도장이 내려와 종이에 쾅. [onPut]은 도장의 자리(창 기준)를 줌 */
+@Composable
+fun StampScene(w: com.keendult.pour.test.Stamped, onClose: () -> Unit, onBean: (String) -> Unit, onPut: (Rect) -> Unit) {
+    val c = pour; val a = w.cafe; val tm = rememberTextMeasurer(); val hit = .78f; val s = rememberScene("stamp ${a.id} ${a.last}", 2.4f, true, hit to Cue.HIT); val face = stampFace(); val ink = remember(a) { a.ink() }; val col = inkColor(c); var o by remember { mutableStateOf(Offset.Zero) }
+    val hap = androidx.compose.ui.platform.LocalHapticFeedback.current; val on by remember(s) { derivedStateOf { s.t >= hit } }; LaunchedEffect(on) { if (on) hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+    val l0 = if (!w.first) "다시 다녀왔어요" else if (a.roastery) "새 로스터리" else "새 카페"; val l1 = if (w.first || a.visits.size == 1) a.name else "${a.name}, ${a.visits.size}번째"
+    val l2 = if (w.opened) "${a.region} 지역이 처음 열렸어요" else if (!w.first) "도장이 새 날짜로 바뀌었어요" else if (a.region.isEmpty()) "도장판에 새 도장이 생겼어요" else "${a.region}에서 모은 ${w.count}번째 도장이에요"
+    Canvas(Modifier.fillMaxSize()) { drawRect(c.bg, alpha = part01(s.t, 0f, .25f)) }
+    Board(s, "$l0. $l1. $l2", onClose) {
+        val f = frame(134f, 96f, 18f, 140f); val z = 1.85f * f.k
+        Canvas(Modifier.fillMaxSize().onGloballyPositioned { o = it.positionInWindow() }) {
+            val t = s.t; val k = f.k; val u = part01(t, .05f, .35f); val push = if (t < hit) 0f else (1 - clamp((t - hit) / .32f)).let { it * it * sin((t - hit) * 34f) }
+            translate(f.cx, f.cy + push * 9 * k) { val r = 128 * k
+                drawRoundRect(c.card, Offset(-r, -r), Size(r * 2, r * 2), CornerRadius(18 * k), alpha = u); drawRoundRect(c.line, Offset(-r, -r), Size(r * 2, r * 2), CornerRadius(18 * k), Stroke(1.dp.toPx()), u)
+                if (t < hit) drawCircle(c.sub, 58 * z, Offset.Zero, .35f * u, Stroke(1.5f * k, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6 * k, 5 * k)))) else scale(z, Offset.Zero) { stamp(ink, col, face) }
+                // 내려왔다가(빠르게) 잠깐 눌러 붙고, 비스듬히 들려 올라감
+                val top = -(f.cy + o.y) / k - 40; val y = if (t < hit) mix(top, 34f, clamp((t - .15f) / (hit - .15f)).let { it * it * it }) else mix(34f, top, clamp((t - hit - .22f) / .5f).let { it * it })
+                if (t < hit + .72f) scale(k * 1.15f, Offset.Zero) { translate(0f, y / 1.15f) { rotate(ink.tilt * .6f - 9 * clamp((t - hit - .2f) / .3f), Offset.Zero) { handle(c.btn) } } }
+            }
+            rings(Offset(f.cx, f.cy), 100 * k, clamp((t - hit) / .7f), k, listOf(0f), 46f, c.acc)
+            val v = part01(t, 1.35f, 1.7f, ::easeOut); val y = f.ty + (1 - v) * 16 * k; val fit = if (f.wide) size.width * .46f else size.width * .9f
+            say(tm, l0, f.tx, y, 16 * k, c.acc, alpha = v, fit = fit); say(tm, l1, f.tx, y + 38 * k, 26 * k, c.txt, FontWeight.Bold, alpha = v, fit = fit); say(tm, l2, f.tx, y + 66 * k, 15 * k, c.sub, FontWeight.Medium, alpha = v, fit = fit)
+        }
+        Foot(f, s, 1.6f, 2f) { val b = w.beans.firstOrNull(); if (b != null) LineButton("산 원두 등록", { onBean(b) }, Modifier.weight(1f)) else LineButton("닫기", onClose, Modifier.weight(1f)); MainButton("도장판에 넣기", { onPut(Rect(o.x + f.cx - 62 * z, o.y + f.cy - 62 * z, o.x + f.cx + 62 * z, o.y + f.cy + 62 * z)) }, Modifier.weight(1f)) }
+    }
+}
+
 // ---------- 지난주 1위 ----------
 @Composable
 fun WinnerScene(w: Won, onBrag: () -> Unit, onAgain: () -> Unit, onClose: () -> Unit) {

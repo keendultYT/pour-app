@@ -25,7 +25,7 @@ class DexViewModel(app: Application) : AndroidViewModel(app) {
     private val lock = Mutex()
     var dex by mutableStateOf(Dex(emptyMap())); private set
     var ready by mutableStateOf(false); private set
-    /** 산지(0)와 가공(1) */
+    /** 산지(0), 가공(1), 카페(2) */
     var part by mutableStateOf(0)
     /** 열어 본 칸 */
     var at by mutableStateOf<String?>(null)

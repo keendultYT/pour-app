@@ -156,7 +156,7 @@ class PrintScreenTest {
         if (q != null) { appFont(font); RuntimeEnvironment.setQualifiers("$q-xhdpi"); rule.activityRule.scenario.recreate() }
         assertTrue(BLE_PERMS.all { rule.activity.checkSelfPermission(it) == 0 }); wait("load") { vm.shelf.ready.value }; vm.shelf.run { beans.value.forEach { removeBean(it.id) } }
         var b = Bean("p1", "에티오피아 예가체프 게뎁 첼베사 워카 사카로 G1 무산소 내추럴 72시간", roaster = "프릳츠", left = 100.0, total = 200.0); repeat(3) { b = b.addPack(18.1, 18.0, "f") }
-        vm.shelf.put(b); vm.showPart(1); rule.onNodeWithText("원두/물").performClick(); pass(.6); wait("bean") { vm.shelf.bean("p1")?.packs?.size == 3 }; vm.labels("p1", listOf(1, 2, 3)); wait("panel") { rule.onAllNodesWithText("그림 저장").fetchSemanticsNodes().isNotEmpty() }; pass(1.5)
+        vm.shelf.put(b); vm.showPart(1); rule.onNodeWithText("원두/도감").performClick(); pass(.6); wait("bean") { vm.shelf.bean("p1")?.packs?.size == 3 }; vm.labels("p1", listOf(1, 2, 3)); wait("panel") { rule.onAllNodesWithText("그림 저장").fetchSemanticsNodes().isNotEmpty() }; pass(1.5)
     }
     @Test fun wholeWay() {
         go(); snap("label"); tap("인쇄"); wait("near") { vm.desk.near.size == 2 }; snap("pick")

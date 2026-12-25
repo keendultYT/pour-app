@@ -46,7 +46,7 @@ class AppTest {
         rule.mainClock.autoAdvance = false; pass(2)
         fun at() = rule.onNodeWithTag("title").fetchSemanticsNode().boundsInWindow.let { listOf(it.left, it.top, it.bottom) }
         val a = at(); rule.onAllNodesWithText("기록").onFirst().performClick(); pass(1); assertEquals("저울 > 기록", a, at())
-        listOf("레시피북", "원두/물", "입자 분석", "커핑").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
+        listOf("레시피북", "원두/도감", "입자 분석", "커핑").forEach { menu(it); pass(1); assertEquals(it, a, at()) }
         menu("레시피북"); pass(1); rule.onNodeWithText("기록").performClick(); pass(1); assertEquals("레시피북 > 기록", a, at())
     }
 

@@ -58,10 +58,10 @@ sealed interface ShelfKey : NavKey
 @Serializable data class PackKey(val bean: String, val k: String, val no: Int = 0) : ShelfKey
 @Serializable data class WaterKey(val id: String) : ShelfKey
 
-/** 원두/물: 안에서 원두 · 소분 · 물. 넓으면 목록과 상세가 나란히 */
+/** 원두/도감: 안에서 원두 · 소분 · 물 · 도감. 넓으면 목록과 상세가 나란히 */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, records: List<Record>, dex: DexActs, onRecord: (String) -> Unit) {
+fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: List<Record>, dex: DexActs, onRecord: (String) -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ready by vm.shelf.ready.collectAsStateWithLifecycle()
@@ -82,7 +82,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, records: List<Record>, dex: D
         else -> null
     }
     /** 도감의 오른쪽 칸: 고른 것, 없으면 다음에 열 산지나 처음 연 산지 */
-    val seat = dx.at ?: if (dx.part == 1) com.keendult.pour.test.data.PROCESS_BOOK.let { l -> l.find { it in dx.dex.ways } ?: l[0] } else dx.dex.next(beans).firstOrNull()?.second ?: com.keendult.pour.test.data.AREAS.flatMap { it.second }.let { l -> l.find { it in dx.dex.lands } ?: l[0] }
+    val seat = dx.at ?: if (dx.part == 2) "@" + cf.cafes.firstOrNull()?.id.orEmpty() else if (dx.part == 1) com.keendult.pour.test.data.PROCESS_BOOK.let { l -> l.find { it in dx.dex.ways } ?: l[0] } else dx.dex.next(beans).firstOrNull()?.second ?: com.keendult.pour.test.data.AREAS.flatMap { it.second }.let { l -> l.find { it in dx.dex.lands } ?: l[0] }
     val at = if (top == null || top is ShelfList) first() else top
     val detail = @Composable { k: NavKey, back: Boolean -> when (k) {
         is BeanKey -> BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, back, ::back, onRecord)
@@ -94,16 +94,16 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, records: List<Record>, dex: D
         backStack = stack, onBack = { back() },
         sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
-            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (vm.part == 3) androidx.compose.runtime.key(seat) { DexSide(dx, seat, records, beans, dex) } else if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
+            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (vm.part == 3) androidx.compose.runtime.key(seat) { DexSide(dx, cf, seat, records, beans, dex) } else if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
-                    TopBar("원두/물", tabs = { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
+                    TopBar("원두/도감", tabs = { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         if (vm.part == 1) com.keendult.pour.test.ui.HelpButton("소분 안내 보기") { vm.showGuide(Guide.PORTION) }
                     }
                     if (ready) when (vm.part) {
                         0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
                         1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }
-                        3 -> DexTab(dx, beans, seat.takeIf { two })
+                        3 -> DexTab(dx, cf, beans, seat.takeIf { two })
                         else -> WaterList(vm, waters, records, (at as? WaterKey)?.id.takeIf { two }) { open(WaterKey(it)) }
                     }
                 }
@@ -115,7 +115,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, records: List<Record>, dex: D
     )
 }
 
-/** 원두/물의 창들 (어느 탭에서든 뜸) */
+/** 원두/도감의 창들 (어느 탭에서든 뜸) */
 @Composable
 fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolean, onShare: (Sheet.RecordLabel, Record) -> Unit, buzz: () -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
