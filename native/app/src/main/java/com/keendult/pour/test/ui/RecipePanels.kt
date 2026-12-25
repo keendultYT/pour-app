@@ -127,8 +127,7 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
         if (q.isNotBlank()) { hits.forEach { line(it, "s") }; if (hits.isEmpty()) item { Note("찾는 레시피가 없어요") }; return@HintList }
         item("none") { PickLine(if (attach) "레시피 붙이지 않기" else "레시피 없이", if (attach) "" else "무게 · 시간 · 유량만 측정해요", false) { onBrew(null) } }
         if (!attach && curves.isNotEmpty()) {
-            item("follow") { PickLine("내 기록 따라 내리기", "그 곡선을 따라 부으면 비슷한 정도를 점수로 알려 줘요", false, if (past) Ico.up else Ico.down) { past = !past } }
-            if (past) curves.forEach { r -> item("f" + r.id) { Box(Modifier.padding(start = 14.dp)) { PickLine(r.name, listOfNotNull(day(r.date), amount(r), r.score?.let { "${it}점" }, r.follow?.let { "따라 ${it.second}점" }).joinToString(" · "), false) { more.follow(r) } } } }
+            item("follow") { Unfold(past, head = { PickLine("내 기록 따라 내리기", "그 곡선을 따라 부으면 비슷한 정도를 점수로 알려 줘요", false, if (past) Ico.up else Ico.down) { past = !past } }) { curves.forEach { r -> Box(Modifier.padding(start = 14.dp)) { PickLine(r.name, listOfNotNull(day(r.date), amount(r), r.score?.let { "${it}점" }, r.follow?.let { "따라 ${it.second}점" }).joinToString(" · "), false) { more.follow(r) } } } } }
         }
         if (!attach && more.cup && dual.isNotEmpty()) { head("듀얼 모드 레시피"); dual.forEach { line(it, "d") } }
         if (top.isNotEmpty()) { head("최근 · 즐겨찾기"); top.forEach { line(it, "t") } }
@@ -205,18 +204,17 @@ private fun RatioPanel(vm: RecipeViewModel, onBrew: (Recipe?) -> Unit) {
     Options(Ratio.STYLES.map { (k, v) -> k to "$k 1:${v.last().n()}" }, c.style, { c = c.styled(it) })
     c.x.forEachIndexed { i, x ->
         val name = if (i == 0) "뜸" else if (i == c.x.lastIndex) "마지막" else "${i}차"
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Unfold(open == i, head = { Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(name, Modifier.widthIn(min = 48.dp), color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
             Text("×${x.n()}", Modifier.widthIn(min = 48.dp), maxLines = 1, color = pour.sub, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM))
             Text("${Math.round(c.dose * x)}g", Modifier.weight(1f), style = num)
             Chip(c.at[i]?.let(::clock) ?: "물 빠지면", open == i, { if (i > 0) open = if (open == i) -1 else i })
         }
-        Bar(x, .5f, maxOf(20f, c.x.last().toFloat() + 2), "$name 배수", { c = c.set(i, it) })
-        if (open == i) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Bar(x, .5f, maxOf(20f, c.x.last().toFloat() + 2), "$name 배수", { c = c.set(i, it) }) }) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             val base = c.at[i] ?: ((c.at.take(i).filterNotNull().lastOrNull() ?: 0.0) + 30)
             Stepper(c.at[i]?.let(::clock) ?: "-", "$name 시작", { c = c.time(i, if (c.at[i] == null) base else base - 5) }, { c = c.time(i, if (c.at[i] == null) base else base + 5) }, Modifier.weight(1f))
             Chip("물이 거의 빠지면", c.at[i] == null, { c = c.time(i, if (c.at[i] == null) base else null) })
-        }
+        } }
     }
     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
         LineButton("푸어 더하기", { c = c.add() }, Modifier.weight(1f), enabled = c.x.last() < 30); LineButton("마지막 빼기", { c = c.drop(); open = -1 }, Modifier.weight(1f), enabled = c.x.size > 2)

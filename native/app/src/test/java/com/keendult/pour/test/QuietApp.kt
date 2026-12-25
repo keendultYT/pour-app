@@ -3,7 +3,9 @@ package com.keendult.pour.test
 import androidx.lifecycle.ViewModelProvider
 
 /** 뷰모델 공장이 앞 시험의 앱을 쥐고 있지 않게: 시험마다 새 앱의 기록으로 시작 */
-private fun forget() = ViewModelProvider.AndroidViewModelFactory::class.java.declaredFields.filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == ViewModelProvider.AndroidViewModelFactory::class.java }.also { check(it.isNotEmpty()) }.forEach { it.isAccessible = true; it.set(null, null) }
+private fun forget() = ViewModelProvider.AndroidViewModelFactory::class.java.declaredFields.filter { java.lang.reflect.Modifier.isStatic(it.modifiers) && it.type == ViewModelProvider.AndroidViewModelFactory::class.java }.also { check(it.isNotEmpty()) }.forEach { it.isAccessible = true; it.set(null, null) }.also { freshFiles() }
+/** 파일 나누기(FileProvider)가 앞 시험의 임시 폴더를 기억해서, 시험마다 비움 */
+private fun freshFiles() { val m = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as java.util.HashMap<*, *>; synchronized(m) { m.clear() } }
 
 /** 시험은 진짜 서버에 묻지 않음 */
 private val NoNet = com.keendult.pour.test.data.Net { _, _, _ -> throw com.keendult.pour.test.data.NetError("시험") }

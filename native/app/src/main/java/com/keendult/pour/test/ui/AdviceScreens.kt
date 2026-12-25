@@ -200,11 +200,10 @@ private fun Ask(vm: AdviceViewModel, r: Record, base: Recipe?, lines: List<Strin
     PanelTitle("${vm.who}에 물어보기")
     if (r.acid == null && r.body == null) Text("맛을 아직 안 골랐어요. 맛 방향을 고르고 물으면 맛에 맞춰 답할 수 있어요.", Modifier.padding(top = 14.dp).fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), color = pour.txt, style = MaterialTheme.typography.bodyMedium)
     Field("더 묻고 싶은 것 (안 적어도 돼요)", vm.question, { vm.question = it }, Modifier.padding(top = 16.dp), "단맛을 더 내고 싶어요", max = 200)
-    Row(Modifier.padding(top = 10.dp).fillMaxWidth().toggleable(all, role = Role.Button, onValueChange = { all = it }).heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    Unfold(all, head = { Row(Modifier.padding(top = 10.dp).fillMaxWidth().toggleable(all, role = Role.Button, onValueChange = { all = it }).heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text("보내는 것", style = MaterialTheme.typography.titleSmall); val k = lines.count { it.startsWith("같은 원두 ") }; Dim("이번 추출과 레시피, 원두" + if (k > 0) ", 같은 원두 기록 ${k}개" else "") }
         Text(if (all) "접기" else "보기", color = pour.acc, style = MaterialTheme.typography.titleSmall)
-    }
-    if (all) Column(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), Arrangement.spacedBy(6.dp)) { lines.forEach { Text(it, color = pour.t2, style = MaterialTheme.typography.bodySmall) }; Dim("사진, 닉네임, 메모는 보내지 않아요.") }
+    } }) { Column(Modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp), Arrangement.spacedBy(6.dp)) { lines.forEach { Text(it, color = pour.t2, style = MaterialTheme.typography.bodySmall) }; Dim("사진, 닉네임, 메모는 보내지 않아요.") } }
     MainButton("조언 받기", { vm.send(r, base, lines) }, Modifier.fillMaxWidth().padding(top = 14.dp))
     TextButton(vm::change, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp).heightIn(min = 48.dp)) { Text("다른 AI로 바꾸기", color = pour.t2, style = MaterialTheme.typography.titleSmall) }
 }

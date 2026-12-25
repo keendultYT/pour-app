@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.PathEffect
 import com.keendult.pour.test.data.Record
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -191,7 +192,7 @@ private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(M
     RecipeLine(ui, scale, act)
 }
 @Composable
-private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(0, act.count, if (ui.running) null else act.part, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp)) }
+private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(0, act.count, if (ui.running) null else act.part, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp), call = true) }
 
 /** 재기 전에만 보이는 지난 추출. 지금 재는 그래프(파랑 · 청록 실선)와 헷갈리지 않게 이름표를 붙이고 회색 점선으로 그림 */
 @Composable
@@ -212,37 +213,9 @@ fun PastCard(r: Record, modifier: Modifier = Modifier) { val line = pour.line; C
     Text("시작을 누르면 지금 추출 그래프로 바뀌어요", Modifier.fillMaxWidth(), color = pour.sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
 } }
 
-@Composable
-fun ScaleChip(s: ScaleState, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val c = pour
-    val on = s.link == Link.ON
-    val edge by animateColorAsState(if (on) c.line else c.acc, label = "edge")
-    PressBox(onClick, modifier.heightIn(min = 32.dp), shape = CircleShape, color = c.card, border = BorderStroke(1.dp, edge)) {
-        val m = s.mug?.takeIf { on && it.link == Link.ON }
-        if (m != null) { // 듀얼: 아래 저울(초록) · 컵 저울(노랑). 점과 글자를 두 줄 모두 같은 자리에
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically)) {
-                for ((x, dot) in listOf(m to c.amber, s to c.green)) Row(Modifier, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).background(dot, CircleShape))
-                    ScaleName(x, c.t2, MaterialTheme.typography.labelMedium)
-                }
-            }
-            return@PressBox
-        }
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-            when (s.link) {
-                Link.ON -> Box(Modifier.size(8.dp).background(c.green, CircleShape))
-                Link.CONNECTING -> CircularProgressIndicator(Modifier.size(14.dp), c.acc, 2.dp)
-                Link.OFF -> {}
-            }
-            if (on) ScaleName(s, c.t2, MaterialTheme.typography.labelLarge)
-            else Text(if (s.link == Link.CONNECTING) "연결 중" else "저울 연결", color = c.acc, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
 /** 저울 이름과 배터리. 자리가 모자라면 배터리를 빼고, 그래도 모자라면 짧은 이름으로 (배터리는 칩을 누르면 보임) */
 @Composable
-private fun ScaleName(s: ScaleState, color: androidx.compose.ui.graphics.Color, style: androidx.compose.ui.text.TextStyle) = androidx.compose.foundation.layout.BoxWithConstraints {
+internal fun ScaleName(s: ScaleState, color: androidx.compose.ui.graphics.Color, style: androidx.compose.ui.text.TextStyle) = androidx.compose.foundation.layout.BoxWithConstraints {
     val m = androidx.compose.ui.text.rememberTextMeasurer(); val short = s.label.removeSuffix(" Link")
     val all = listOfNotNull(s.battery?.let { "${s.label} · $it%" }, s.battery?.let { "$short · $it%" }, s.label, short)
     Text(all.firstOrNull { m.measure(it, style, softWrap = false, maxLines = 1).size.width <= constraints.maxWidth } ?: short, color = color, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -257,13 +230,13 @@ fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
         s.link == Link.OFF -> if (s.searching) "저울을 켜면 저절로 연결돼요" else "오른쪽 위에서 저울을 연결해요"
         ui.guide != null -> ui.guide.hint
         ui.signalLost -> "저울 신호가 잠깐 끊겼어요"
-        ui.idle -> (if (ui.autoStart) "물이 닿으면 시작해요" else "도징과 린싱이 끝나면 시작을 눌러요") + (if (ui.ghost != null) " · 흐린 선을 따라 부어요" else "")
+        ui.idle -> (if (ui.autoStart) "물을 부으면 저절로 시작해요" else "도징과 린싱이 끝나면 시작을 눌러요") + (if (ui.ghost != null) " · 흐린 선을 따라 부어요" else "")
         off != null -> if (near) "기록과 딱 맞아요" else "기록보다 ${Math.round(kotlin.math.abs(off))}g ${if (off > 0) "많아요" else "적어요"}"
         ui.running -> "다 내리면 드리퍼를 들어요"
         else -> "멈췄어요"
     }
     val g = ui.guide?.takeIf { s.link == Link.ON }
-    val col = if (near) pour.green else when (g?.tone) { null, Tone.PLAIN -> pour.t2; Tone.GO, Tone.AMBER -> pour.acc; Tone.GOOD -> pour.green; Tone.WARN -> pour.red }
+    val col = if (near) pour.green else if (ui.waits) pour.acc else when (g?.tone) { null, Tone.PLAIN -> pour.t2; Tone.GO, Tone.AMBER -> pour.acc; Tone.GOOD -> pour.green; Tone.WARN -> pour.red }
     // 원 바로 아래 크게: 지금 할 일의 양. 그 밑에 할 일, 그다음 (저울이 하나든 둘이든 같은 자리)
     val todo = g?.let { if (it.phase == Phase.DRAW || ui.dual != null && (it.phase == Phase.PREP || it.phase == Phase.BYPASS)) it.duo else it.sub }
     val small = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM)
@@ -294,11 +267,27 @@ private fun Controls(ui: ScaleUi, act: ScaleActions, modifier: Modifier = Modifi
         val can = ph == null || ui.running || ph == Phase.PREP && ui.connected
         Labeled(name, labels) {
             Surface(
-                tap(act.startStop), Modifier.size(if (labels) 72.dp else 60.dp).pressScale(src).alpha(if (can) 1f else .45f), enabled = can, interactionSource = src,
+                tap(act.startStop), Modifier.waitRing(ui.waits).size(if (labels) 72.dp else 60.dp).pressScale(src).alpha(if (can) 1f else .45f), enabled = can, interactionSource = src,
                 shape = RoundedCornerShape(corner), color = pour.btn, contentColor = pour.btnInk, shadowElevation = 3.dp,
             ) { Box(contentAlignment = Alignment.Center) { Crossfade(ui.running, label = "go") { Glyph(if (it) Ico.stop else Ico.play, name, 34.dp) } } }
         }
         RoundButton(Ico.reset, if (ph != null) "다시" else "리셋", 52.dp, !ui.idle || ph == Phase.READY, labels, tap(act.reset))
+    }
+}
+
+/** 자동 시작을 켜고 물을 기다리는 중 */
+private val ScaleUi.waits get() = autoStart && idle && connected && recipe == null && guide == null
+
+/** 기다리는 동안 시작 버튼 둘레에 도는 점. 폰에서 애니메이션을 끄면 점만 */
+@Composable
+private fun Modifier.waitRing(on: Boolean): Modifier {
+    val show = androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, label = "ring")
+    if (!on) return this
+    val col = pour.acc; val moves = remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
+    val turn = if (moves) androidx.compose.animation.core.rememberInfiniteTransition(label = "ring").animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(9000, easing = androidx.compose.animation.core.LinearEasing)), label = "turn") else null
+    return drawBehind {
+        val r = size.minDimension / 2 + 4.5.dp.toPx(); val n = 40; val a = (turn?.value ?: 0f) * 2 * Math.PI
+        for (i in 0 until n) { val t = a + i * 2 * Math.PI / n; drawCircle(col, 1.25.dp.toPx(), center + androidx.compose.ui.geometry.Offset((r * kotlin.math.cos(t)).toFloat(), (r * kotlin.math.sin(t)).toFloat()), alpha = show.value) }
     }
 }
 
@@ -323,10 +312,10 @@ fun RoundButton(i: ImageVector, s: String, size: Dp, on: Boolean, label: Boolean
 private fun AutoRow(ui: ScaleUi, act: ScaleActions) = if (act.noScale != null) TextButton(act.noScale) { Text("저울 없이 내리기", color = pour.t2) } else if (ui.recipe != null) Unit else Row(
     Modifier.clip(RoundedCornerShape(12.dp)).toggleable(ui.autoStart, enabled = !ui.running, role = Role.Switch, onValueChange = act.auto)
         .alpha(if (ui.running) 0f else 1f).padding(horizontal = 10.dp).heightIn(min = 48.dp),
-    Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
 ) {
     Text("붓기 시작하면 자동 시작", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-    Knob(ui.autoStart)
+    Knob(ui.autoStart, small = true)
 }
 
 // ---------- 결과 ----------
@@ -475,8 +464,7 @@ fun ScalePanel(
     if (onTell != null) LinkRow("저울이 안 붙나요?", "저울 이름을 알려 주시면 살펴볼게요", onTell)
     if (!forCup) LineButton("저울 없이 체험하기", { onDemo(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 12.dp))
     var list by rememberSaveable { mutableStateOf(false) }
-    TextButton({ list = !list }, Modifier.fillMaxWidth()) { Text(if (list) "지원 저울 접기" else "지원 저울 보기", color = pour.t2) }
-    if (list) {
+    Unfold(list, head = { TextButton({ list = !list }, Modifier.fillMaxWidth()) { Text(if (list) "지원 저울 접기" else "지원 저울 보기", color = pour.t2) } }) {
         Note(com.keendult.pour.test.scale.SUPPORTED.joinToString(" · "))
     }
     if (book && !forCup) Row(Modifier.fillMaxWidth().toggleable(true, role = Role.Switch, onValueChange = onBook).padding(top = 8.dp).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {

@@ -345,8 +345,7 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
     Text(if (pay != null && gr != null) "${won(pay.toDouble())} · 한 잔(${CUP_G}g)에 ${won(pay / gr * CUP_G)} · 1g에 ${won(pay / gr)}" else "적으면 한 잔에 얼마인지 알려 줘요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     Label("보관"); Options(listOf(false to "상온", true to "냉동"), d.frozen, { d.frozen = it })
     if (d.frozen) Text("냉동하면 날짜 세기를 멈춰요.", Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-    if (!more) LineButton("이름 · 로스터리 · 노트 적기", { more = true }, Modifier.fillMaxWidth().padding(top = 16.dp))
-    else Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
+    Unfold(more, head = { if (!more) LineButton("이름 · 로스터리 · 노트 적기", { more = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) }) { Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
         Field("이름", d.name, { d.name = it }, hint = "비워 두면 날짜로 지어요", max = 120)
         Field("로스터리", d.roaster, { d.roaster = it })
         val seen = vm.shelf.beans.value.map { it.roaster }.filter { it.isNotEmpty() && it != d.roaster && it.contains(d.roaster.trim(), true) }.distinct().take(5)
@@ -355,7 +354,7 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("원산지", d.origin, { d.origin = it }, Modifier.weight(1f)); Field("지역", d.region, { d.region = it }, Modifier.weight(1f)) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("품종", d.variety, { d.variety = it }, Modifier.weight(1f)); Field("가공", d.process, { d.process = it }, Modifier.weight(1f)) }
         Field("로스터리 권장 디개싱", d.rest, { d.rest = it }, hint = "비우면 ${restOf(d.level)}일", unit = "일", number = true)
-    }
+    } }
     val miss = d.missing
     if (miss != null) Note(miss)
     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {

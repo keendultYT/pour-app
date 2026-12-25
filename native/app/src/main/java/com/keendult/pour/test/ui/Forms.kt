@@ -203,12 +203,13 @@ fun DateDialog(first: Long?, onDone: (Long) -> Unit, onClose: () -> Unit) {
 
 /** 켬·끔 스위치 그림 40 × 24. 누르는 자리는 이 그림이 든 줄 전체(높이 48 이상) */
 @Composable
-internal fun Knob(on: Boolean) {
+internal fun Knob(on: Boolean, /** 글 한 줄 옆에 붙을 때 글씨 높이에 맞춤 */ small: Boolean = false) {
     val p by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, label = "knob"); val c = pour
-    androidx.compose.foundation.Canvas(Modifier.size(40.dp, 24.dp)) {
-        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2); val w = 1.5.dp.toPx()
+    androidx.compose.foundation.Canvas(if (small) Modifier.size(30.dp, 18.dp) else Modifier.size(40.dp, 24.dp)) {
+        val u = size.height / 24
+        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2); val w = (if (small) 1.25.dp else 1.5.dp).toPx()
         drawRoundRect(androidx.compose.ui.graphics.lerp(c.well, c.btn, p), cornerRadius = r)
         if (p < 1f) drawRoundRect(c.sub, androidx.compose.ui.geometry.Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), r, androidx.compose.ui.graphics.drawscope.Stroke(w), alpha = (1 - p) * .55f)
-        drawCircle(androidx.compose.ui.graphics.lerp(c.sub, c.btnInk, p), (7 + 1 * p).dp.toPx(), androidx.compose.ui.geometry.Offset((12 + 16 * p).dp.toPx(), size.height / 2))
+        drawCircle(androidx.compose.ui.graphics.lerp(c.sub, c.btnInk, p), (7 + 1 * p) * u, androidx.compose.ui.geometry.Offset(12 * u + (size.width - 24 * u) * p, size.height / 2))
     }
 }

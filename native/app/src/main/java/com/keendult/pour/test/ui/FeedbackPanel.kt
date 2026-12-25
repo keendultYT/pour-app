@@ -75,7 +75,7 @@ private fun TellForm(vm: FeedbackViewModel) {
     TellLabel("내용"); WriteBox(vm, FeedbackViewModel.HINTS.getValue(vm.kind))
     TellLabel("답장 받을 곳", true); Field("", vm.reply, { vm.reply = it }, hint = "인스타그램 아이디나 이메일", max = 100)
     HorizontalDivider(Modifier.padding(top = 16.dp), color = pour.line)
-    PressBox({ vm.details = !vm.details }, Modifier.semantics { stateDescription = if (vm.details) "펼침" else "접힘" }, color = pour.card, contentColor = pour.txt) {
+    Unfold(vm.details, head = { PressBox({ vm.details = !vm.details }, Modifier.semantics { stateDescription = if (vm.details) "펼침" else "접힘" }, color = pour.card, contentColor = pour.txt) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("같이 보내는 정보", style = MaterialTheme.typography.titleSmall)
@@ -83,8 +83,7 @@ private fun TellForm(vm: FeedbackViewModel) {
             }
             Box(Modifier.rotate(if (vm.details) 180f else 0f)) { Glyph(Ico.down, null, tint = pour.sub) }
         }
-    }
-    if (vm.details) {
+    } }) {
         vm.info().forEach { (k, v) -> Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), Arrangement.spacedBy(14.dp)) { Text(k, color = pour.sub, style = MaterialTheme.typography.bodySmall); Text(v, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End) } }
         Toggle("앱 사용 로그", "연 화면과 저울 연결, 오류를 시간순으로 적은 거예요", vm.withLog) { vm.withLog = it }
         if (vm.aboutScale) Toggle("저울 신호", "저울이 보낸 최근 신호와 주변 블루투스 기기 이름이에요", vm.withSignal) { vm.withSignal = it }

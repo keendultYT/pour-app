@@ -29,6 +29,9 @@ object Ico {
         }.build()
 
     val scale = line("scale", "M5 5.5h14M12 5.5v2.5M6.8 8h10.4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6.8a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM8 16.5a4 4 0 0 1 8 0M12 16.5l2-2.4")
+    /** 바늘만 따로 움직이려고 [scale]을 둘로 나눔. 바늘은 (12, 16.5)에서 돎 */
+    val scaleBody = line("scaleBody", "M5 5.5h14M12 5.5v2.5M6.8 8h10.4a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H6.8a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3zM8 16.5a4 4 0 0 1 8 0")
+    val needle = line("needle", "M12 16.5l2-2.4")
     val records = line("records", "M7.2 4.5h9.6a2.2 2.2 0 0 1 2.2 2.2v11.6a2.2 2.2 0 0 1-2.2 2.2H7.2A2.2 2.2 0 0 1 5 18.3V6.7a2.2 2.2 0 0 1 2.2-2.2zM9 3.5h6v2.4H9zM8.6 10.5h6.8M8.6 14h6.8M8.6 17.5h3.8")
     val tare = line("tare", "M3 12h5M16 12h5M6 9l-3 3 3 3M18 9l3 3-3 3M9.8 12a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0", 2f)
     val reset = line("reset", "M5 12a7 7 0 1 0 2.1-5M5 4.5V8h3.5", 2f)

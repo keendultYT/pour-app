@@ -81,7 +81,7 @@ fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, 
     }
     if (list.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-            Text(when (kind) { "s" -> "아직 저울 화면에서 내린 기록이 없어요.\n재고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요."; "b" -> "아직 레시피북에서 내린 기록이 없어요.\n레시피를 골라 내리면 여기에 모여요."; else -> "아직 기록이 없어요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요." }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text(when (kind) { "s" -> "아직 저울 화면에서 내린 기록이 없어요.\n측정하고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요."; "b" -> "아직 레시피북에서 내린 기록이 없어요.\n레시피를 골라 내리면 여기에 모여요."; else -> "아직 기록이 없어요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요." }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         return@Column
     }

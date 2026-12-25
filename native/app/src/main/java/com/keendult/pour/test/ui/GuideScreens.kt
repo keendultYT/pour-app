@@ -7,7 +7,6 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,7 +70,7 @@ fun RecipeDetail(vm: RecipeViewModel, r0: Recipe?, records: List<Record>, showBa
                 append("원두 ${r.dose.n()}g, 물 ${r.pourWater.n()}g"); if (r.ice > 0) append(", 얼음 ${r.ice.n()}g"); append("이에요."); if (r.end.isNotEmpty()) append(" ${r.end}쯤 끝나요."); if (r.tempText.isNotEmpty()) append(" 물 온도는 ${r.tempText.removeSuffix(" 유지")}예요.")
             }, Modifier.padding(top = 10.dp), color = c.t2, style = type.bodyLarge.copy(lineBreak = LineBreak.Paragraph))
             Spacer(Modifier.height(18.dp))
-            Flow(1, "준비") { Text(if (r.water == null) "원두를 재고, 필터를 적시고, 가루를 넣어요." else "원두를 재고, 필터를 적셔요. 이 레시피는 물을 먼저 부어요.", color = c.t2, style = type.bodyMedium) }
+            Flow(1, "준비") { Text(if (r.water == null) "원두를 계량하고, 필터를 적시고, 가루를 넣어요." else "원두를 계량하고, 필터를 적셔요. 이 레시피는 물을 먼저 부어요.", color = c.t2, style = type.bodyMedium) }
             Flow(2, if (r.pours.size == 1) "붓기" else "${times(r.pours.size).removeSuffix("에")} 붓기") {
                 r.pours.forEachIndexed { i, p ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(10.dp)) {
@@ -127,13 +126,12 @@ private fun Flow(no: Int, title: String, last: Boolean = false, content: @Compos
 }
 
 @Composable
-private fun Fold(title: String, open: Boolean, onTap: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth()) {
+private fun Fold(title: String, open: Boolean, onTap: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Unfold(open, head = {
     HorizontalDivider(color = pour.line)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = if (open) "접기" else "펼치기", onClick = onTap).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.titleSmall); Glyph(if (open) Ico.up else Ico.down, null, 20.dp, pour.sub)
     }
-    AnimatedVisibility(open) { Column(Modifier.padding(bottom = 12.dp), content = content) }
-}
+}) { Column(Modifier.padding(bottom = 12.dp), content = content) }
 
 @Composable
 private fun Tip(title: String, sub: String, body: String, more: List<String>) = Column(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(2.dp)) {

@@ -71,6 +71,12 @@ class ShotTest {
     @Test fun phone() = shot("phone", "w412dp-h892dp-port") { scale() }
     @Test fun phoneSmallLight() = shot("phone_small_light", "w360dp-h640dp-port", dark = false) { scale(ScaleUi(), ScaleState()) }
     @Test fun phoneBigFont() = shot("phone_bigfont", "w360dp-h740dp-port", 1.5f) { scale(ScaleUi(true, 15.2, autoStart = true)) }
+    private val wait = ScaleUi(true, autoStart = true)
+    @Test fun autoOn() = shot("auto_on", "w412dp-h892dp-port", dark = false) { scale(wait) }
+    @Test fun autoOnDark() = shot("auto_on_dark", "w412dp-h892dp-port") { scale(wait) }
+    @Test fun autoOff() = shot("auto_off", "w412dp-h892dp-port", dark = false) { scale(ScaleUi(true)) }
+    @Test fun autoSmall() = shot("auto_small", "w320dp-h640dp-port", 1.5f, dark = false) { scale(wait) }
+    @Test fun autoLand() = shot("auto_land", "w892dp-h412dp-land", dark = false) { scale(wait) }
     @Test fun phoneLand() = shot("phone_land", "w892dp-h412dp-land") { scale() }
     @Test fun foldCover() = shot("fold_cover", "w345dp-h840dp-port") { scale() }
     @Test fun foldOpen() = shot("fold_open", "w841dp-h701dp-land") { scale() }

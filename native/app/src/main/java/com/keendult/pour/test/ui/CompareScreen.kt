@@ -113,10 +113,9 @@ fun CompareScreen(a: Record, b: Record, onBack: () -> Unit, onOther: () -> Unit)
                     Line3("", na, nb, "", pour.water, pour.acc, MaterialTheme.typography.labelLarge); diff.forEach { DiffLine(it) }
                 }
                 if (same.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 52.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Unfold(open, head = { Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = !open }.heightIn(min = 52.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                         Text("같은 것 ${same.size}개", color = pour.txt, style = MaterialTheme.typography.titleSmall); Glyph(if (open) Ico.up else Ico.down, if (open) "접기" else "펼치기", 20.dp, pour.sub)
-                    }
-                    if (open) same.forEach { d -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) { Text(d.name, Modifier.width(NAME), color = pour.sub, style = MaterialTheme.typography.bodyMedium); Text(d.a.orEmpty(), Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyLarge) }; HorizontalDivider(color = pour.line) }
+                    } }) { same.forEach { d -> Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) { Text(d.name, Modifier.width(NAME), color = pour.sub, style = MaterialTheme.typography.bodyMedium); Text(d.a.orEmpty(), Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyLarge) }; HorizontalDivider(color = pour.line) } }
                 }
                 LineButton("다른 기록과 비교", onOther, Modifier.fillMaxWidth().padding(vertical = 14.dp))
         }

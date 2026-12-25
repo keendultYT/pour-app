@@ -1,5 +1,18 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -116,4 +129,22 @@ fun Modifier.slides(st: ScrollState = rememberScrollState()): Modifier {
 /** 아래로 이어지는 글이 칸 끝에서 반 토막으로 잘려 보이지 않게 흐려짐 */
 fun Modifier.melts(more: () -> Boolean): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
     drawContent(); if (more()) drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - 44.dp.toPx(), endY = size.height), blendMode = BlendMode.DstIn)
+}
+
+/**
+ * 누르면 아래로 펼치는 칸은 모두 이걸 씀. 펼친 내용이 화면 밖이면 보일 만큼만 밀어 올리고, 이미 다 보이면 그대로 둠.
+ * 내용이 화면보다 길면 [head]가 맨 위에 오게 해서 무엇을 펼쳤는지 늘 보임.
+ */
+@Composable
+fun Unfold(open: Boolean, modifier: Modifier = Modifier, head: @Composable ColumnScope.() -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val show = remember { BringIntoViewRequester() }; var size by remember { mutableStateOf(IntSize.Zero) }; var was by remember { mutableStateOf(open) }
+    val den = LocalDensity.current; val panel = LocalPanelBar.current != null // 떠오르는 창은 밀어 올리면 위에 제목 줄이 남음
+    LaunchedEffect(open) {
+        val go = open && !was; was = open
+        if (go) { withFrameNanos { }; with(den) { show.bringIntoView(Rect(0f, if (panel) -60.dp.toPx() else 0f, size.width.toFloat(), size.height + 12.dp.toPx())) } }
+    }
+    Column(modifier.fillMaxWidth().bringIntoViewRequester(show).onSizeChanged { size = it }) {
+        head()
+        AnimatedVisibility(open, enter = fadeIn(tween(260)), exit = fadeOut(tween(120)) + shrinkVertically(tween(220))) { Column(Modifier.fillMaxWidth(), content = content) }
+    }
 }
