@@ -103,7 +103,7 @@ class PrepTest {
     @Test fun targetLinesDontInventSpeed() {
         val l = planOf(lance); assertEquals(lance.pours.size, l.size)
         lance.pours.forEachIndexed { i, q -> if (q.rate == null) assertTrue(l[i].all { it.w == q.target }) else assertEquals(3, l[i].size) }
-        assertEquals(4, lib.count { r -> r.pours.any { it.rate != null } })
+        assertEquals(5, lib.count { r -> r.pours.any { it.rate != null } })
     }
 
     @Test fun halfClicks() { val c = com.keendult.pour.test.data.Calib(emptyList(), "g"); assertEquals(23.5, c.next(24.5, -1), 0.0); assertEquals(25.0, c.next(24.0, 1), 0.0) }
