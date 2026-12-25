@@ -11,7 +11,7 @@ private fun freshFiles() { val m = androidx.core.content.FileProvider::class.jav
 private val NoNet = com.keendult.pour.test.data.Net { _, _, _ -> throw com.keendult.pour.test.data.NetError("시험") }
 
 /** 화면 시험용: 첫 안내 없이 바로 앱 화면으로 */
-class QuietApp : PourApp() {
+open class QuietApp : PourApp() {
     /** 시험 환경에는 폰의 보안 저장소가 없어서 뒤집어 두기만 함 */
     override val locker get() = object : com.keendult.pour.test.ailink.Locker { override fun seal(b: ByteArray) = b.reversedArray(); override fun open(b: ByteArray) = b.reversedArray() }
     var pcPorts = 9 to 9; override fun pcPort(lm: Boolean) = if (lm) pcPorts.second else pcPorts.first

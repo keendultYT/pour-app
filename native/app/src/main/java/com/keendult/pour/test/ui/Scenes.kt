@@ -177,6 +177,30 @@ fun CupScene(st: com.keendult.pour.test.data.CupStory, close: String, onClose: (
     }
 }
 
+// ---------- 새 산지 ----------
+/** 커피 줄기가 내려와 나라 모양을 채움. [ls] = 처음 만난 산지, [no] = 연 산지의 수. [onPut]은 나라 그림의 자리(창 기준)를 줌 */
+@Composable
+fun LandScene(ls: List<String>, no: Int, onClose: () -> Unit, onPut: (Rect) -> Unit) {
+    val c = pour; val b = brown(c); val tm = rememberTextMeasurer(); val s = rememberScene("land $ls", 3.4f, true, .7f to Cue.FILL, 2.35f to Cue.WIN); val l = LANDS[ls[0]] ?: return; var o by remember { mutableStateOf(Offset.Zero) }
+    val name = com.keendult.pour.test.data.eul(ls.take(3).joinToString(", ") { com.keendult.pour.test.data.placeLabel(it) }); val l1 = "$name 처음 만났어요"; val l2 = if (ls.size == 1) "도감에 ${no}번째로 열렸어요" else "도감에 새 산지 ${ls.size}곳이 열렸어요"
+    Canvas(Modifier.fillMaxSize()) { drawRect(c.bg, alpha = part01(s.t, 0f, .3f)) }
+    Board(s, "새 산지. $l1. $l2", onClose) {
+        val f = frame(130f, 96f, 14f, 130f); val z = 2.6f * f.k
+        Canvas(Modifier.fillMaxSize().onGloballyPositioned { o = it.positionInWindow() }) {
+            val t = s.t; val k = f.k; val fill = com.keendult.pour.test.data.fillOf(1) * part01(t, .85f, 2.1f); val sky = -(f.cy + o.y) / z + 50   // 화면 맨 위
+            val low = l.y1 + 2 - (l.y1 + 2 - l.y0) * fill + 2; val a = mix(sky, low, clamp((t - .35f) / .45f).let { it * it }); val cut = mix(sky, low, part01(t, 1.95f, 2.35f)); val w = part01(t, .1f, .5f)
+            translate(f.cx - 50 * z, f.cy - 50 * z) { scale(z, Offset.Zero) {
+                if (a > cut) drawRect(b.coffee, Offset(l.sx - 1.35f, cut), Size(2.7f, (min(a, l.sy + 1.5f) - cut).coerceAtLeast(0f)))
+                if (w >= 1f) land(l, b, fill, t / 1.6f % 1f, 1.2f, if (a > cut) cut..a else null) else locked(l, c, true, 1f)
+            } }
+            rings(Offset(f.cx, f.cy), 96 * k, clamp((t - 2.35f) / .9f), k, listOf(0f, .2f), 40f, c.acc)
+            val u = part01(t, 2.3f, 2.7f, ::easeOut); val y = f.ty + (1 - u) * 16 * k; val fit = if (f.wide) size.width * .46f else size.width * .9f
+            say(tm, "새 산지", f.tx, y, 16 * k, c.acc, alpha = u, fit = fit); say(tm, l1, f.tx, y + 38 * k, 26 * k, c.txt, FontWeight.Bold, alpha = u, fit = fit); say(tm, l2, f.tx, y + 66 * k, 15 * k, c.sub, FontWeight.Medium, alpha = u, fit = fit)
+        }
+        Foot(f, s, 2.6f, 3f) { LineButton("닫기", onClose, Modifier.weight(1f)); MainButton("도감에 넣기", { onPut(Rect(o.x + f.cx - 50 * z, o.y + f.cy - 50 * z, o.x + f.cx + 50 * z, o.y + f.cy + 50 * z)) }, Modifier.weight(1f)) }
+    }
+}
+
 // ---------- 지난주 1위 ----------
 @Composable
 fun WinnerScene(w: Won, onBrag: () -> Unit, onAgain: () -> Unit, onClose: () -> Unit) {

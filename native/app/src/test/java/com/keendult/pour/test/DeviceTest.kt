@@ -185,6 +185,9 @@ abstract class DeviceWalk {
         sh.shelf.edit("d2") { it.copy(roast = now - 12 * 86_400_000L, level = "중", top = 19).addPack(18.0, 18.0, "r").addPack(18.0, 18.0, "r").addPack(18.0, 18.0, "g") }; sh.shelf.edit("d1") { it.addPack(18.0, 18.0, "r").addPack(18.0, 18.0, "r") }; pass(.5)
         sh.showPart(1); pass(1.0); page("packs"); sh.goTo = PackKey("d1", "r"); pass(1.0); page("pack_one"); panel("pack_move", { sh.startMove(sh.shelf.bean("d1")!!, false) }, { sh.sheet = null }); panel("pack_out", { sh.startMove(sh.shelf.bean("d1")!!, true) }, { sh.sheet = null }); panel("pack_setup", { sh.sheet = Sheet.Setup("d2", "r", 18.0, 2) }, { sh.sheet = null }); sh.goTo = null; pass(.5); sh.showPart(2); pass(1.0); page("waters"); panel("water_add", { sh.sheet = Sheet.AddWater }, { sh.sheet = null })
 
+        val dx = of<DexViewModel>(); sh.showPart(3); pass(1.0); page("dex"); panel("dex_one", { dx.at = dx.dex.lands.keys.first() }, { dx.at = null }); panel("dex_next", { dx.at = "태국" }, { dx.at = null }); dx.part = 1; pass(.6); page("dex_way"); dx.part = 0; pass(.5)
+        over { dx.born = listOf("에티오피아") }; pass(5.0); page("scene_land"); shut { dx.told() }; sh.showPart(0); pass(.5)
+
         menu("입자 분석"); gv.view = GrindView.MEASURE; pass(1.0); page("grind"); rule.onNode(hasContentDescription("붙은 가루는 빼요", substring = true) and hasContentDescription("번째 장면", substring = true)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(4.5); page("grind_pick"); gv.view = GrindView.RECORDS; pass(1.0); page("grind_records"); panel("grind_compare", { gv.compare = listOf("g1", "g2") }, { gv.leave() }); gv.view = GrindView.MILL; pass(1.0); page("grind_mill"); gv.view = GrindView.MEASURE; pass(.5)
 
         cv.discard(); cv.set { it.copy(pro = true) }; menu("커핑"); pass(6.0); page("cupping"); panel("cup_sample", { cv.show(CupSheet("smp", 0), null) }, { cv.closeSheet() })

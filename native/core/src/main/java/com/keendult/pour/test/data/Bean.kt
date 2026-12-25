@@ -213,11 +213,21 @@ fun findPack(text: String, beans: List<Bean>, used: Boolean): QrHit {
 // ---------- 상품명 나누기 (웹 parseBeanTitle) ----------
 data class Title(val name: String, val roaster: String?, val origin: String?, val region: String?, val variety: String?, val process: String?, val level: String?, val weight: Int?)
 
-private val ORIGINS = listOf("에티오피아|ethiopia", "케냐|kenya", "콜롬비아|colombia", "파나마|panama", "과테말라|guatemala", "코스타\\s?리카|costa\\s?rica", "엘\\s?살바도르|el\\s?salvador", "온두라스|honduras", "브라질|brazil", "르완다|rwanda", "부룬디|burundi", "인도네시아|indonesia", "예멘|yemen", "페루|peru", "볼리비아|bolivia", "니카라과|nicaragua", "멕시코|mexico", "에콰도르|ecuador", "탄자니아|tanzania", "우간다|uganda", "중국|윈난|yunnan")
-private val ORIGIN_NAMES = listOf("에티오피아", "케냐", "콜롬비아", "파나마", "과테말라", "코스타리카", "엘살바도르", "온두라스", "브라질", "르완다", "부룬디", "인도네시아", "예멘", "페루", "볼리비아", "니카라과", "멕시코", "에콰도르", "탄자니아", "우간다", "중국")
-private val REGIONS = listOf("시다마 봄베", "예가체프", "예가체페", "구지", "시다마", "시다모", "함벨라", "봄베", "게뎁", "우라가", "벤사", "아리차", "첼벨레사", "반코", "하라르", "짐마", "리무", "후일라", "나리뇨", "카우카", "톨리마", "안티오키아", "보케테", "볼칸", "안티구아", "우에우에테낭고", "아카테낭고", "타라주", "웨스트 밸리", "니에리", "키리냐가", "엠부", "키암부", "무랑가", "세하도", "술라웨시", "토라자", "아체", "가요", "만델링", "카하마르카", "쿠스코", "치아파스", "나야리트")
+private val ORIGINS = listOf("에티오피아|ethiopia", "케냐|kenya", "콜롬비아|colombia", "파나마|panama", "과테말라|guatemala", "코스타\\s?리카|costa\\s?rica", "엘\\s?살바도르|el\\s?salvador", "온두라스|honduras", "브라질|brazil", "르완다|rwanda", "부룬디|burundi", "인도네시아|indonesia", "예멘|yemen", "페루|peru", "볼리비아|bolivia", "니카라과|nicaragua", "멕시코|mexico", "에콰도르|ecuador", "탄자니아|tanzania", "우간다|uganda", "중국|윈난|yunnan", "베트남|vietnam|viet\\s?nam", "태국|타이랜드|thailand")
+private val ORIGIN_NAMES = listOf("에티오피아", "케냐", "콜롬비아", "파나마", "과테말라", "코스타리카", "엘살바도르", "온두라스", "브라질", "르완다", "부룬디", "인도네시아", "예멘", "페루", "볼리비아", "니카라과", "멕시코", "에콰도르", "탄자니아", "우간다", "중국", "베트남", "태국")
+private val REGIONS = listOf("시다마 봄베", "예가체프", "예가체페", "구지", "시다마", "시다모", "함벨라", "봄베", "게뎁", "우라가", "벤사", "아리차", "첼벨레사", "반코", "하라르", "짐마", "리무", "후일라", "나리뇨", "카우카", "톨리마", "안티오키아", "보케테", "볼칸", "안티구아", "우에우에테낭고", "아카테낭고", "타라주", "웨스트 밸리", "니에리", "키리냐가", "엠부", "키암부", "무랑가", "세하도", "술라웨시", "토라자", "아체", "가요", "만델링", "카하마르카", "쿠스코", "치아파스", "나야리트", "달랏", "치앙라이", "치앙마이", "도이창")
 private val VARIETIES = listOf("핑크 버번", "레드 버번", "옐로 버번", "게이샤", "게샤", "geisha", "gesha", "시드라", "sidra", "74158", "74110", "74112", "74165", "버번", "티피카", "카투라", "카투아이", "SL28", "SL34", "파카마라", "루이루", "바티안", "에어룸", "히어룸", "수단 루메", "유제니오이데스", "마라고지페", "쿠르메", "월섬", "자바", "카스티요")
 private val PROCESSES = listOf("무산소|애너로빅|애나에로빅|anaerobic" to "무산소", "카보닉|carbonic" to "카보닉 마세레이션", "더블\\s?퍼먼|double\\s?ferm" to "더블 퍼먼테이션", "인퓨즈|infused" to "인퓨즈드", "써모\\s?쇼크|thermal\\s?shock" to "써모쇼크", "세미\\s?워시드|semi[-\\s]?washed" to "세미워시드", "워시드|washed|수세식" to "워시드", "내추럴|내츄럴|natural" to "내추럴", "허니|honey" to "허니", "웻\\s?헐|wet[-\\s]?hull" to "웻헐")
+/** 산지를 적지 않아도 지역으로 아는 나라. 다른 말에 섞이기 쉬운 '가요'는 뺌 */
+private val REGION_LAND = listOf(
+    "시다마|시다모|예가체프|예가체페|구지|함벨라|봄베|게뎁|우라가|벤사|아리차|첼벨레사|첼베사|하라르|짐마|리무" to "에티오피아", "니에리|키리냐가|엠부|키암부|무랑가" to "케냐",
+    "후일라|우일라|나리뇨|카우카|톨리마|안티오키아" to "콜롬비아", "보케테|볼칸" to "파나마", "안티구아|우에우에테낭고|아카테낭고" to "과테말라", "타라주|따라주|웨스트 밸리" to "코스타리카",
+    "세하도" to "브라질", "술라웨시|토라자|아체|만델링|수마트라" to "인도네시아", "카하마르카|쿠스코" to "페루", "치아파스|나야리트" to "멕시코", "달랏" to "베트남", "치앙라이|치앙마이|도이창" to "태국",
+).map { it.first.rx() to it.second }
+/** 글에 나온 나라 모두 */
+fun landsIn(s: String): List<String> = if (s.isBlank()) emptyList() else ORIGINS.indices.filter { ORIGINS[it].rx().containsMatchIn(s) }.map { ORIGIN_NAMES[it] }
+fun landsOf(region: String): List<String> = REGION_LAND.filter { it.first.containsMatchIn(region) }.map { it.second }
+fun processesIn(s: String): List<String> = PROCESSES.filter { it.first.rx().containsMatchIn(s) }.map { it.second }.let { l -> if ("세미워시드" in l) l - "워시드" else l }
 private val ROASTS = listOf("중약배전|약중배전|미디엄\\s?라이트|medium\\s?light" to "약중", "중강배전|미디엄\\s?다크|medium\\s?dark" to "중강", "약배전|라이트\\s?로스트|light\\s?roast|필터\\s?(?:용|로스팅|로스트)" to "약", "중배전|미디엄|medium" to "중", "강배전|다크|dark|에스프레소\\s?(?:용|로스팅)" to "강")
 private fun String.rx() = Regex(this, RegexOption.IGNORE_CASE)
 
@@ -230,7 +240,7 @@ fun parseTitle(s: String): Title {
     left = s
     val vs = VARIETIES.filter { v -> val x = v.replace(" ", "\\s?").rx(); x.containsMatchIn(left).also { if (it) left = x.replaceFirst(left, " ") } }
         .map { when (it) { "geisha", "gesha", "게샤" -> "게이샤"; "sidra" -> "시드라"; else -> it } }.distinct()
-    val ps = PROCESSES.filter { it.first.rx().containsMatchIn(s) }.map { it.second }.let { l -> if ("세미워시드" in l) l - "워시드" else l }
+    val ps = processesIn(s)
     return Title(
         s.replace(Regex("\\[[^\\]]*\\]"), "").replace(gram, "").let(::unhole),
         Regex("^\\s*\\[([^\\]]{1,20})\\]").find(s)?.groupValues?.get(1)?.trim(),

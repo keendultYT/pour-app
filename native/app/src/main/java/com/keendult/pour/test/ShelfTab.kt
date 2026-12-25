@@ -36,6 +36,9 @@ import com.keendult.pour.test.ui.BeanList
 import com.keendult.pour.test.ui.BeanPickPanel
 import com.keendult.pour.test.ui.BottomPanel
 import com.keendult.pour.test.ui.ChipRow
+import com.keendult.pour.test.ui.DexActs
+import com.keendult.pour.test.ui.DexSide
+import com.keendult.pour.test.ui.DexTab
 import com.keendult.pour.test.ui.Empty
 import com.keendult.pour.test.ui.PackDetail
 import com.keendult.pour.test.ui.PackList
@@ -58,7 +61,7 @@ sealed interface ShelfKey : NavKey
 /** 원두/물: 안에서 원두 · 소분 · 물. 넓으면 목록과 상세가 나란히 */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Unit) {
+fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, records: List<Record>, dex: DexActs, onRecord: (String) -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ready by vm.shelf.ready.collectAsStateWithLifecycle()
@@ -70,13 +73,16 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
     LaunchedEffect(vm.goTo) { vm.goTo?.let { vm.showPart(when (it) { is PackKey -> 1; is WaterKey -> 2; else -> 0 }); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
     val top = stack.lastOrNull()
     // 갈래가 바뀌면 앞 갈래의 자세히가 옆에 남지 않게
-    LaunchedEffect(vm.part) { val fits = when (stack.lastOrNull()) { is BeanKey -> vm.part == 0; is PackKey -> vm.part == 1; is WaterKey -> vm.part == 2; else -> true }; if (!fits) while (stack.size > 1) stack.removeLastOrNull() }
+    LaunchedEffect(vm.part) { val fits = when (stack.lastOrNull()) { is BeanKey -> vm.part == 0; is PackKey -> vm.part == 1; is WaterKey -> vm.part == 2; else -> true }; dx.at = null; if (!fits) while (stack.size > 1) stack.removeLastOrNull() }
     /** 넓은 화면에서 아무것도 안 골랐을 때 열어 두는 목록의 첫 줄 */
     fun first(): NavKey? = if (!two || !ready) null else when (vm.part) {
         0 -> com.keendult.pour.test.ui.beanOrder(vm, beans).firstOrNull()?.let { BeanKey(it.id) }
         1 -> (vm.place?.takeIf { p -> beans.any { it.live(p).isNotEmpty() } }?.let(::listOf) ?: com.keendult.pour.test.data.PLACES.map { it.first }).firstNotNullOfOrNull { k -> beans.find { it.live(k).isNotEmpty() }?.let { PackKey(it.id, k) } }
-        else -> waters.firstOrNull()?.let { WaterKey(it.id) }
+        2 -> waters.firstOrNull()?.let { WaterKey(it.id) }
+        else -> null
     }
+    /** 도감의 오른쪽 칸: 고른 것, 없으면 다음에 열 산지나 처음 연 산지 */
+    val seat = dx.at ?: if (dx.part == 1) com.keendult.pour.test.data.PROCESS_BOOK.let { l -> l.find { it in dx.dex.ways } ?: l[0] } else dx.dex.next(beans).firstOrNull()?.second ?: com.keendult.pour.test.data.AREAS.flatMap { it.second }.let { l -> l.find { it in dx.dex.lands } ?: l[0] }
     val at = if (top == null || top is ShelfList) first() else top
     val detail = @Composable { k: NavKey, back: Boolean -> when (k) {
         is BeanKey -> BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, back, ::back, onRecord)
@@ -88,15 +94,16 @@ fun ShelfTab(vm: ShelfViewModel, records: List<Record>, onRecord: (String) -> Un
         backStack = stack, onBack = { back() },
         sceneStrategies = listOf(rememberListDetailSceneStrategy<NavKey>(directive = directive)),
         entryProvider = entryProvider {
-            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
+            entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (vm.part == 3) androidx.compose.runtime.key(seat) { DexSide(dx, seat, records, beans, dex) } else if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
-                    TopBar("원두/물", tabs = { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
+                    TopBar("원두/물", tabs = { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         if (vm.part == 1) com.keendult.pour.test.ui.HelpButton("소분 안내 보기") { vm.showGuide(Guide.PORTION) }
                     }
                     if (ready) when (vm.part) {
                         0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
                         1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }
+                        3 -> DexTab(dx, beans, seat.takeIf { two })
                         else -> WaterList(vm, waters, records, (at as? WaterKey)?.id.takeIf { two }) { open(WaterKey(it)) }
                     }
                 }

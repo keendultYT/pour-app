@@ -131,9 +131,11 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
             bean = from.beanId?.takeIf { id -> (shelf.bean(id)?.left ?: 0.0) > 0 }, water = from.waterId?.takeIf { shelf.water(it) != null },
             grinder = from.grinder.orEmpty(), setting = from.nextSetting(records).orEmpty(), auto = false,
         )
-        setup = s; aims(r); step()
+        setup = s; aims(r); val id = later; later = null; if (from == null && id != null && (shelf.bean(id)?.left ?: 0.0) > 0) pickBean(id, 0); step()
         viewModelScope.launch { while (session === mine) { step(); delay(33) } }
     }
+    /** 도감에서 '이 원두로 내리기'를 누른 원두: 다음에 고르는 레시피에 넣어 둠 */
+    var later: String? = null
     private var stamp: Long? = null
     private fun JSONObject.str(k: String) = if (isNull(k)) null else optString(k).ifEmpty { null }
     private fun keep(b: Brew, p: Prep) = JSONObject().put("kind", Kept.BOOK).put("name", b.recipe.name).put("where", b.where).put("run", b.keep()).put("goal", goal?.json() ?: JSONObject.NULL).put("recipe", p.recipe.kept())
