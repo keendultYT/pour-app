@@ -117,9 +117,9 @@ private fun Modes(vm: WatchModel) {
     val s by vm.scale.state.collectAsStateWithLifecycle(); val on = s.link == com.keendult.pour.test.scale.Link.ON
     Rows {
         item { Head(if (on) s.label + (s.battery?.let { " $it%" } ?: "") else "저울을 다시 찾는 중") }
-        item { Row1("그냥 재기", main = true) { vm.open(At.Free) } }
+        item { Row1("바로 측정", main = true) { vm.open(At.Free) } }
         item { Row1("레시피로 내리기") { vm.open(At.Groups) } }
-        item { Row1("자동 시작", if (vm.auto) "켜짐 · 부으면 바로 재요" else "꺼짐") { vm.flipAuto() } }
+        item { Row1("자동 시작", if (vm.auto) "켜짐 · 부으면 바로 시작해요" else "꺼짐") { vm.flipAuto() } }
     }
 }
 

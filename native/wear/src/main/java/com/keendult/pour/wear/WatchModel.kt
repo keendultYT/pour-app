@@ -129,7 +129,7 @@ class WatchModel(app: Application) : AndroidViewModel(app) {
         if (meter.running && !ran && meter.time(t) < .2) buzz(Cue.TICK)
         val f = meter.finished; if (f != null && saved == null) save(f)
         free = FreeUi(on, scale.live, scale.state.value.label, meter.weight, meter.time(t), meter.flowShown, meter.running)
-        if (meter.running && !scale.state.value.demo) { if (bloom.now == null) BrewService.start(bloom, "재는 중") } else BrewService.stop(bloom)
+        if (meter.running && !scale.state.value.demo) { if (bloom.now == null) BrewService.start(bloom, "측정 중") } else BrewService.stop(bloom)
     }
 
     // ---------- 레시피로 ----------

@@ -269,7 +269,7 @@ class ShelfScreenTest {
         hit("소분하기"); assertEquals(null, vm().guide); assertTrue(vm().picker != null); vm().picker = null; pass(1.0)
         rule.onNode(androidx.compose.ui.test.hasContentDescription("소분 안내 보기")).performClick(); pass(1.0); assertEquals(Guide.PORTION, vm().guide); hit("닫기"); assertEquals(null, vm().guide)
         vm().guides = true; pass(1.0); rule.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/shots/g_list.png")
-        hit("저울 두 대로 재기"); assertEquals(Guide.DUAL, vm().guide)
+        hit("저울 두 대로 측정"); assertEquals(Guide.DUAL, vm().guide)
         scenes("dual", listOf(listOf(1.4, 1.6), listOf(1.4, 2.4), listOf(1.6, 1.8), listOf(1.8, 1.2), listOf(2.0, 2.4), listOf(1.6, 1.8)))
         hit("닫기"); vm().shelf.removeBean("b1")
     }
