@@ -294,10 +294,10 @@ private fun DrawScope.icon(f: Feat, m: Offset, z: Float, col: Color, a: Float = 
 
 /** 처음 해본 것 알림. 하던 일을 막지 않고 위에 잠깐 뜸 */
 @Composable
-fun FirstNote(f: Feat, n: Int, next: Feat?, modifier: Modifier, onNext: () -> Unit, onDone: () -> Unit) {
+fun FirstNote(f: Feat, n: Int, next: Feat?, modifier: Modifier, /** 아래에서 떠오름 */ low: Boolean = false, onNext: () -> Unit, onDone: () -> Unit) {
     val c = pour; val all = Feat.entries.size; val s = rememberScene("first $f", 1.3f, true, .38f to Cue.FIRST)
     LaunchedEffect(f) { delay(6000); onDone() }
-    PressBox(onNext, modifier.widthIn(max = 420.dp).fillMaxWidth().rise(s, 0f, .22f, -34f).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(18.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line), shadowElevation = 6.dp) {
+    PressBox(onNext, modifier.widthIn(max = 420.dp).fillMaxWidth().rise(s, 0f, .22f, if (low) 34f else -34f).semantics { liveRegion = LiveRegionMode.Polite }, shape = RoundedCornerShape(18.dp), color = c.card, contentColor = c.txt, border = BorderStroke(1.dp, c.line), shadowElevation = 6.dp) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Canvas(Modifier.size(46.dp)) {

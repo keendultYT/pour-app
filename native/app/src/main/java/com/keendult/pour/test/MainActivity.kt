@@ -514,11 +514,15 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         com.keendult.pour.test.ui.FinishScene(tr, if (cm.me.fixed) cm.me.who else "") { b -> try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, tr.picture(b)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기")) } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요") } }
         // 왼쪽 판이 있고 폭 880 이상이면 소메뉴와 설정 사이 빈자리에, 아니면 첫 줄 바로 아래에(폰의 다섯 메뉴에서는 소메뉴를 가리지 않게 그 아래). 어느 쪽이든 본문을 되도록 안 가림
         val side = com.keendult.pour.test.ui.sideMenu(); val left = with(androidx.compose.ui.platform.LocalDensity.current) { edge.x.coerceAtLeast(0f).toDp() }
+        // 왼쪽 판이 있는 화면의 목록 메뉴에서는 첫 달성 알림을 왼쪽 목록 맨 아래에: 두 줄이라 제목 줄에 두면 오른쪽 기록 이름을 덮음
+        val low = side && hinge == null && tab != 0 && !br.open && br.result == null && vm.result == null && !cv.open && !gv.full && cm.step == null && rc.reading == null && sh.portion == null
+        val firstNote = @Composable { m: Modifier -> tr.note?.let { f -> androidx.compose.runtime.key(f) { com.keendult.pour.test.ui.FirstNote(f, tr.count(f), tr.next, m, low, { val n = tr.next; tr.told(f); if (n == null) tr.openCard() else tryIt(n) }) { tr.told(f) } } } }
         val roomy = side && hinge == null && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 880
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) (if (tab == 1) Modifier.padding(start = left + 346.dp, end = 58.dp) else Modifier.padding(start = left + 288.dp, end = 150.dp)) else Modifier.padding(start = if (side) left else 0.dp, top = if (side || br.open || rc.reading != null || sh.portion != null) 56.dp else 102.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) {
             SnackbarHost(snack, Modifier.widthIn(max = 460.dp)) { androidx.compose.material3.Snackbar(it, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) }
-            tr.note?.let { f -> androidx.compose.runtime.key(f) { com.keendult.pour.test.ui.FirstNote(f, tr.count(f), tr.next, Modifier.padding(horizontal = 14.dp), { val n = tr.next; tr.told(f); if (n == null) tr.openCard() else tryIt(n) }) { tr.told(f) } } }
+            if (!low) firstNote(Modifier.padding(horizontal = 14.dp))
         }
+        if (low) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = left + 16.dp, bottom = 16.dp), Alignment.BottomStart) { firstNote(Modifier.widthIn(max = 328.dp)) }
     } }
 }
 

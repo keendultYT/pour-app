@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import com.keendult.pour.test.RecipeSheet
 import com.keendult.pour.test.RecipeViewModel
@@ -61,7 +62,7 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int)
     }
     vm.search?.let { Field("", it, { v -> vm.search = v }, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), hint = "레시피 · 드리퍼 · 사람 이름 찾기") }
     val searching = !vm.search.isNullOrBlank()
-    Row(Modifier.fillMaxWidth().slides().padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().slides().padding(horizontal = 16.dp).padding(bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
         IconChip(if (vm.search == null) Ico.search else Ico.close, if (vm.search == null) "찾기" else "찾기 닫기") { vm.search = if (vm.search == null) "" else null }
         if (searching) return@Row
         IconChip(Ico.shuffle, "오늘의 레시피 뽑기", vm::spin)
@@ -95,9 +96,9 @@ fun RecipeList(vm: RecipeViewModel, open: String?, count: Int = 0, onPart: (Int)
     }
 }
 
-/** 거르기 줄 맨 앞의 둥근 단추 */
+/** 거르기 줄 맨 앞의 둥근 단추. 누르는 자리는 48 그대로, 차지하는 폭만 40(보이는 원 38) */
 @Composable
-private fun IconChip(v: androidx.compose.ui.graphics.vector.ImageVector, name: String, onClick: () -> Unit) = PressBox(onClick, shape = androidx.compose.foundation.shape.CircleShape, color = pour.card, contentColor = pour.t2, border = BorderStroke(1.dp, pour.line)) {
+private fun IconChip(v: androidx.compose.ui.graphics.vector.ImageVector, name: String, onClick: () -> Unit) = PressBox(onClick, Modifier.layout { m, c -> val p = m.measure(c); val w = 40.dp.roundToPx(); layout(w, p.height) { p.place((w - p.width) / 2, 0) } }, shape = androidx.compose.foundation.shape.CircleShape, color = pour.card, contentColor = pour.t2, border = BorderStroke(1.dp, pour.line)) {
     Box(Modifier.size(38.dp), Alignment.Center) { Glyph(v, name, 20.dp) }
 }
 
@@ -107,7 +108,7 @@ private fun PickChip(name: String, value: String?, onPick: () -> Unit, onClear: 
     { if (value == null) onPick() else onClear() }, shape = androidx.compose.foundation.shape.CircleShape, color = if (value != null) pour.acc.copy(alpha = .1f) else pour.card,
     contentColor = if (value != null) pour.acc else pour.t2, border = BorderStroke(if (value != null) 1.5.dp else 1.dp, if (value != null) pour.acc else pour.line),
 ) {
-    Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Row(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Text(value ?: name, style = MaterialTheme.typography.labelLarge, maxLines = 1)
         Glyph(if (value == null) Ico.down else Ico.close, if (value == null) null else "풀기", 16.dp)
     }

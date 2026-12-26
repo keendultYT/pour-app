@@ -23,7 +23,7 @@ sealed interface RecipeSheet {
     data object Dose : RecipeSheet
     data object Ratio : RecipeSheet
     data object Hidden : RecipeSheet
-    data class Form(val from: Recipe?, val copy: Boolean) : RecipeSheet
+    data class Form(val from: Recipe?, val copy: Boolean) : RecipeSheet { internal var draft: com.keendult.pour.test.ui.FormDraft? = null }
     /** 저울 화면에서 레시피 고르기 */
     data object Pick : RecipeSheet
     /** 다 내린 뒤 기록에 붙일 레시피 고르기 */

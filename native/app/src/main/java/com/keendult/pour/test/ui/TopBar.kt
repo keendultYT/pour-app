@@ -1,5 +1,7 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -101,7 +103,7 @@ fun <T> MenuTabs(items: List<Pair<T, String>>, on: T, onPick: (T) -> Unit) = com
             val p = at.value.coerceIn(0f, items.lastIndex.toFloat()); val a = p.toInt(); val b = (a + 1).coerceAtMost(items.lastIndex); val f = p - a
             val wide = c.maxWidth * (part[a] + (part[b] - part[a]) * f) / sum; val x = c.maxWidth * (from[a] + (from[b] - from[a]) * f)
             val q = m.measure(c.copy(minWidth = wide.roundToInt(), maxWidth = wide.roundToInt())); layout(c.maxWidth, q.height) { q.place(x.roundToInt(), 0) }
-        }.shadow(1.5.dp, RoundedCornerShape(9.dp)).background(pour.card, RoundedCornerShape(9.dp)))
+        }.shadow(1.5.dp, RoundedCornerShape(9.dp)).background(if (pour.bg.luminance() < .5f) pour.txt.copy(alpha = .15f).compositeOver(pour.card) else pour.card, RoundedCornerShape(9.dp)))
         Row(Modifier.fillMaxSize().selectableGroup()) {
             items.forEachIndexed { n, (k, _) -> val me = n == i; val src = remember { MutableInteractionSource() }; val s = rememberTouch(src)
                 val col by animateColorAsState(if (me) pour.acc else pour.t2, tween(220), label = "tab")

@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -53,7 +52,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -96,15 +94,15 @@ fun Field(
 ) = Column(modifier) {
     if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     // 자판이 다 올라오면 글자만이 아니라 칸 전체가 보이게 밀어 줌
-    val show = remember { BringIntoViewRequester() }; var size by remember { mutableStateOf(IntSize.Zero) }; var on by remember { mutableStateOf(false) }; val den = LocalDensity.current; val keys = WindowInsets.ime.getBottom(den)
+    val show = remember { BringIntoViewRequester() }; var size by remember { mutableStateOf(IntSize.Zero) }; var on by remember { mutableStateOf(false) }; val pen = rememberPen(); val den = LocalDensity.current; val keys = WindowInsets.ime.getBottom(den)
     LaunchedEffect(on, keys) { if (on && keys > 0) { delay(80); val m = with(den) { 12.dp.toPx() }; show.bringIntoView(Rect(0f, -m, size.width.toFloat(), size.height + m)) } }
-    Row(Modifier.bringIntoViewRequester(show).onSizeChanged { size = it }.onFocusChanged { on = it.hasFocus }.fillMaxWidth().entry().then(if (hot) Modifier.border(1.5.dp, pour.acc, RoundedCornerShape(12.dp)) else Modifier).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.bringIntoViewRequester(show).onSizeChanged { size = it }.onFocusChanged { on = it.hasFocus }.fillMaxWidth().entry().then(if (hot) Modifier.border(1.5.dp, pour.acc, RoundedCornerShape(12.dp)) else Modifier).then(pen.row).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
             if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
+            PenText(
                 value, { v -> val x = if (number) v.filter { it.isDigit() || it == '.' || it == ',' }.take(7) else v.take(max); onChange(x) },
-                Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true, cursorBrush = SolidColor(pour.acc),
+                Modifier.fillMaxWidth().then(pen.field).semantics { contentDescription = label.ifEmpty { hint } },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true,
                 keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
             )
         }

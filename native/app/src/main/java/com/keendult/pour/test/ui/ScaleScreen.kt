@@ -50,7 +50,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -387,15 +385,16 @@ fun ResultPanel(
         r.cup?.takeIf { r.cupReal }?.let { Note("컵 저울로 측정한 커피 ${it.g()}g") }
         if (r.steps.isNotEmpty()) StepTable(r.steps, Modifier.padding(top = 12.dp))
         if (r.bypass > 0) Note("서버에 더한 물 ${r.bypass.n()}g")
+        val pen = rememberPen()
         Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp).entry().padding(horizontal = 14.dp).heightIn(min = 50.dp),
+            Modifier.fillMaxWidth().padding(top = 14.dp).entry().then(pen.row).padding(horizontal = 14.dp).heightIn(min = 50.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             Text("원두 양", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-            BasicTextField(
-                dose, { v -> if (v.length <= 5) dose = v.filter { it.isDigit() || it == '.' || it == ',' } }, Modifier.weight(1f),
+            PenText(
+                dose, { v -> if (v.length <= 5) dose = v.filter { it.isDigit() || it == '.' || it == ',' } }, Modifier.weight(1f).then(pen.field),
                 textStyle = MaterialTheme.typography.titleMedium.copy(color = pour.txt, textAlign = TextAlign.End),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true, cursorBrush = SolidColor(pour.acc),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true,
             )
             Text("g", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
         }

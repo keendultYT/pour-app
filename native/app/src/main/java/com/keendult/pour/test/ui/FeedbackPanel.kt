@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -114,7 +112,7 @@ private fun Toggle(t: String, sub: String, on: Boolean, f: (Boolean) -> Unit) = 
 
 /** 여러 줄 적는 칸 */
 @Composable
-private fun WriteBox(vm: FeedbackViewModel, hint: String) = Box(Modifier.fillMaxWidth().entry().heightIn(min = 92.dp).padding(14.dp)) {
+private fun WriteBox(vm: FeedbackViewModel, hint: String, pen: Pen = rememberPen()) = Box(Modifier.fillMaxWidth().entry().then(pen.row).heightIn(min = 92.dp).padding(14.dp)) {
     if (vm.text.isEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyLarge)
-    BasicTextField(vm.text, { vm.text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics { contentDescription = "내용 적기" }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), cursorBrush = SolidColor(pour.acc), maxLines = 8)
+    PenText(vm.text, { vm.text = it.take(2000) }, Modifier.fillMaxWidth().then(pen.field).heightIn(min = 64.dp).semantics { contentDescription = "내용 적기" }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), maxLines = 8)
 }

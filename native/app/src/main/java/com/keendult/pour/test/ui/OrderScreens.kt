@@ -246,7 +246,7 @@ fun OrderAskPanel(d: OrderDesk, a: OrderAsk, beans: List<Bean>, say: (String) ->
     var all by remember(a) { mutableStateOf(true) }; val many = d.chosen.size > 1
     val same = @Composable { if (many) CheckLine("고른 원두에 모두 똑같이", "", all) { all = it } }
     when (a) {
-        is OrderAsk.Grams -> { val x = d.items.getOrNull(a.i) ?: return; var v by remember(a) { mutableStateOf("") }
+        is OrderAsk.Grams -> { val x = d.items.getOrNull(a.i) ?: return; var v by androidx.compose.runtime.saveable.rememberSaveable(a.i) { mutableStateOf("") }
             PanelTitle("한 봉지 무게"); Note(x.name); Chips((GRAMS + 1000).map { it to if (it >= 1000) "${it / 1000}kg" else "${it}g" }, x.g, { g -> d.put(a.i, false) { it.copy(g = g) } }, Modifier.padding(top = 12.dp))
             Field("", v, { v = it }, Modifier.padding(top = 12.dp), "직접 적기", "g", true)
             MainButton("넣기", { val g = v.num()?.toInt() ?: 0; if (g in 10..5000) d.put(a.i, false) { it.copy(g = g) } else say("10에서 5000 사이 숫자로 적어 주세요") }, Modifier.fillMaxWidth().padding(top = 12.dp), v.isNotEmpty())

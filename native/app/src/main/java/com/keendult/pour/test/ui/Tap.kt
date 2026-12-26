@@ -1,5 +1,9 @@
 package com.keendult.pour.test.ui
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.gestures.detectTapGestures
 import android.animation.ValueAnimator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -97,6 +101,27 @@ internal fun PressBox(
     CompositionLocalProvider(LocalRippleConfiguration provides null) {
         Surface(onClick, modifier.touched(s, shape, shrink = color.alpha > 0f || border != null), enabled, shape, s.fill(color), contentColor, shadowElevation = shadowElevation, border = s.edge(border), interactionSource = src) { CompositionLocalProvider(LocalRippleConfiguration provides old, content) }
     }
+}
+
+/** 적는 칸 하나의 누르기. 칸 안 어디를 눌러도(이름 글자, 단위, 여백) 자판이 뜨고, 적다가 화면을 돌려도 이어서 적음 */
+internal class Pen(val row: Modifier, val field: Modifier)
+@Composable
+internal fun rememberPen(): Pen {
+    val at = remember { androidx.compose.ui.focus.FocusRequester() }; val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; val win = androidx.compose.ui.platform.LocalWindowInfo.current; val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var on by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }; val was = remember { on }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (was) {   // 자리는 바로 되찾고, 자판은 창이 앞에 나온 뒤에 띄움
+        at.requestFocus(); kotlinx.coroutines.withTimeoutOrNull(1500) { androidx.compose.runtime.snapshotFlow { win.isWindowFocused }.first { it } }; keys?.show()
+    } }
+    return Pen(Modifier.pointerInput(at) { detectTapGestures { at.requestFocus(); keys?.show() } }, Modifier.focusRequester(at).onFocusChanged { if (it.isFocused || life.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) on = it.isFocused })   // 돌리느라 화면이 닫히며 놓친 것은 안 셈
+}
+
+/** 글자 적는 곳. 이름을 눌러 들어오거나 화면을 돌린 뒤에도 커서가 적던 글자 맨 뒤에 섬 */
+@Composable
+internal fun PenText(value: String, onChange: (String) -> Unit, modifier: Modifier, textStyle: androidx.compose.ui.text.TextStyle, singleLine: Boolean = false, maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE, keyboardOptions: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default, visualTransformation: androidx.compose.ui.text.input.VisualTransformation = androidx.compose.ui.text.input.VisualTransformation.None) {
+    var st by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(value.length))) }
+    val now = if (st.text == value) st else st.copy(value, if (st.selection.end == st.text.length) androidx.compose.ui.text.TextRange(value.length) else st.selection)
+    androidx.compose.foundation.text.BasicTextField(now, { n -> val new = n.text != now.text; st = n; if (new) onChange(n.text) }, modifier, textStyle = textStyle, singleLine = singleLine, maxLines = maxLines,
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(pour.acc), keyboardOptions = keyboardOptions, visualTransformation = visualTransformation)
 }
 
 /** 적는 칸의 바탕과 테두리. 쓰는 중이면 테두리가 주황으로 두꺼워짐 */

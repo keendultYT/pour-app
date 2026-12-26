@@ -93,7 +93,7 @@ fun RecipePanels(vm: RecipeViewModel, more: PickMore = PickMore(), onBrew: (Reci
 
 @Composable
 private fun DosePanel(vm: RecipeViewModel) {
-    var v by remember { mutableStateOf(vm.dose ?: 15.0) }
+    var v by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(vm.dose ?: 15.0) }
     PanelTitle("원두 몇 g 쓰세요?")
     Stepper("${v.n()}g", "원두", { v = (v - 1).coerceAtLeast(5.0) }, { v = (v + 1).coerceAtMost(60.0) }, Modifier.fillMaxWidth().padding(top = 14.dp))
     Note("목록의 원두와 물이 이 양으로 바뀌어요. 비율은 그대로예요.")
@@ -102,7 +102,7 @@ private fun DosePanel(vm: RecipeViewModel) {
 
 @Composable
 private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBrew: (Recipe?) -> Unit) {
-    var q by remember { mutableStateOf("") }; var past by remember { mutableStateOf(false) }
+    var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }; var past by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(end = 40.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (attach) "무슨 레시피로 내렸나요" else "무엇으로 내릴까요", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
         if (!attach) IconButton({ vm.spin(more.cup) }) { Glyph(Ico.shuffle, "오늘의 레시피 뽑기", tint = pour.t2) }
@@ -239,22 +239,28 @@ fun seconds(s: String): Double? {
     return Double.NaN
 }
 
-private data class Line(val from: Pour?, val name: String, val g: String, val at: String)
+internal data class Line(val from: Pour?, val name: String, val g: String, val at: String)
+
+/** 레시피 추가 창에 적던 것. 창(시트)이 들고 있어서 화면을 돌리거나 접고 펴도 그대로 */
+internal class FormDraft(f: RecipeSheet.Form) {
+    private val r = f.from
+    var name by mutableStateOf(r?.name?.let { if (f.copy) it.replace(Regex(" · [\\d.]+g$"), "") + " · 내 버전 ${r.dose.n()}g" else it }.orEmpty())
+    var dose by mutableStateOf(r?.dose?.n().orEmpty())
+    var temp by mutableStateOf(r?.tempText.orEmpty())
+    var drip by mutableStateOf(r?.dripperText.orEmpty())
+    var lo by mutableStateOf(r?.endMin?.let(::clock).orEmpty())
+    var hi by mutableStateOf(r?.endMax?.let(::clock).orEmpty())
+    var prep by mutableStateOf(r?.prep.orEmpty())
+    var err by mutableStateOf("")
+    val l = mutableStateListOf<Line>().apply {
+        if (r == null) addAll(listOf(Line(null, "뜸", "", "0:00"), Line(null, "1차 푸어", "", "0:40"))) else addAll(r.pours.map { Line(it, it.name, it.target.n(), it.at?.let(::clock).orEmpty()) })
+    }
+}
 
 @Composable
 private fun FormPanel(vm: RecipeViewModel, f: RecipeSheet.Form) {
-    val r = f.from
-    var name by remember(f) { mutableStateOf(r?.name?.let { if (f.copy) it.replace(Regex(" · [\\d.]+g$"), "") + " · 내 버전 ${r.dose.n()}g" else it }.orEmpty()) }
-    var dose by remember(f) { mutableStateOf(r?.dose?.n().orEmpty()) }
-    var temp by remember(f) { mutableStateOf(r?.tempText.orEmpty()) }
-    var drip by remember(f) { mutableStateOf(r?.dripperText.orEmpty()) }
-    var lo by remember(f) { mutableStateOf(r?.endMin?.let(::clock).orEmpty()) }
-    var hi by remember(f) { mutableStateOf(r?.endMax?.let(::clock).orEmpty()) }
-    var prep by remember(f) { mutableStateOf(r?.prep.orEmpty()) }
-    var err by remember(f) { mutableStateOf("") }
-    val l = remember(f) { mutableStateListOf<Line>().apply {
-        if (r == null) addAll(listOf(Line(null, "뜸", "", "0:00"), Line(null, "1차 푸어", "", "0:40"))) else addAll(r.pours.map { Line(it, it.name, it.target.n(), it.at?.let(::clock).orEmpty()) })
-    } }
+    val r = f.from; val d = remember(f) { f.draft ?: FormDraft(f).also { f.draft = it } }
+    var name by d::name; var dose by d::dose; var temp by d::temp; var drip by d::drip; var lo by d::lo; var hi by d::hi; var prep by d::prep; var err by d::err; val l = d.l
     fun save() {
         val a = seconds(lo); val b = seconds(hi); val ts = l.mapIndexed { i, x -> if (i == 0) 0.0 else seconds(x.at) }
         if (listOfNotNull(a, b).any { it.isNaN() } || ts.any { it?.isNaN() == true }) { err = "시간은 1:05처럼 적어 주세요"; return }
@@ -263,10 +269,10 @@ private fun FormPanel(vm: RecipeViewModel, f: RecipeSheet.Form) {
             (x.from ?: Pour("", 0.0, 0.0)).let { p -> p.copy(name = x.name.ifBlank { "${i + 1}번째 푸어" }, target = g, at = ts[i], targetMax = p.targetMax.takeIf { g == p.target }) }
         }
         val base = r ?: Recipe("", "", "", "", "", 1.0, "", "", "", null, null, pours)
-        val d = dose.num() ?: 0.0
+        val g0 = dose.num() ?: 0.0
         val o = base.copy(
             id = if (r != null && !f.copy) r.id else vm.newId(), name = name.trim(), by = if (r == null) "내가 추가한 레시피" else if (f.copy) "'${r.name}'에서 바꿈" else r.by, tag = if (f.copy || r == null) "" else r.tag,
-            dripper = drip.trim().ifEmpty { "드리퍼 미기재" }, dose = d, temp = temp.trim().ifEmpty { "온도 미기재" }, prep = prep.trim(), pours = pours, endMin = a.takeIf { b != null }, endMax = b.takeIf { a != null },
+            dripper = drip.trim().ifEmpty { "드리퍼 미기재" }, dose = g0, temp = temp.trim().ifEmpty { "온도 미기재" }, prep = prep.trim(), pours = pours, endMin = a.takeIf { b != null }, endMax = b.takeIf { a != null },
             raw = if (f.copy) org.json.JSONObject(r?.raw?.ifEmpty { "{}" } ?: "{}").apply { remove("tag"); remove("tagCls"); remove("cupTarget") }.toString() else r?.raw.orEmpty(),
         )
         err = o.problem() ?: run { vm.save(o); vm.sheet = null; "" }

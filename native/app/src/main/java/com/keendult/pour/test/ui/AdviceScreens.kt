@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,7 +25,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -150,10 +148,11 @@ private fun ColumnScope.PickAi(vm: AdviceViewModel, link: LinkState) {
 /** 주소와 키. 키는 가려서 보여 줌 */
 @Composable
 private fun Typed(label: String, v: String, f: (String) -> Unit, hint: String, secret: Boolean = false) = Column {
+    val pen = rememberPen()
     Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
-    Box(Modifier.fillMaxWidth().entry().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) {
+    Box(Modifier.fillMaxWidth().entry().then(pen.row).heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), Alignment.CenterStart) {
         if (v.isEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-        BasicTextField(v, { f(it.take(if (secret) 400 else 200)) }, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true, cursorBrush = SolidColor(pour.acc),
+        PenText(v, { f(it.take(if (secret) 400 else 200)) }, Modifier.fillMaxWidth().then(pen.field).semantics { contentDescription = label }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true,
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (secret) KeyboardType.Password else KeyboardType.Uri), visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
     }
 }
