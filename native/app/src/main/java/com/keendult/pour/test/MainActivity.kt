@@ -173,7 +173,10 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     var settings by rememberSaveable { mutableStateOf(false) }
     var wrist by rememberSaveable { mutableStateOf(false) }   // 워치 연결 화면
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
-    var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습
+    var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습 · 에쏘
+    var essoLast by rememberSaveable { mutableStateOf(false) }         // 에쏘에서 기록으로 넘어가면 에스프레소 기록부터
+    fun toPart(p: Int) { if (p == 1) essoLast = part == 3; part = p }
+    LaunchedEffect(tab, part) { vm.esso(tab == 0 && part == 3) }
     var bookPart by rememberSaveable { mutableIntStateOf(0) }          // 레시피 · 기록 · 커뮤니티
     var forCup by rememberSaveable { mutableStateOf(false) }           // 컵 저울을 고르는 중
     var record by rememberSaveable { mutableStateOf<String?>(null) }   // 원두에서 눌러 열 기록
@@ -215,7 +218,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         adv.page != null || adv.asking -> "AI 조언"
         br.open -> if (br.active) "레시피 추출 · 붓기" else if (br.result != null) "레시피 추출 · 결과" else "레시피 추출 · 준비"
         cv.open -> "커핑 중"; pr.open -> "연습 중"; sh.portion != null -> "소분 저울"; cm.step != null -> "커뮤니티 창"; rc.reading != null -> "책 보기"; gv.full -> "입자 분석 결과"
-        tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 연습")[part.coerceIn(0, 2)]
+        tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 연습", "저울 · 에쏘")[part.coerceIn(0, 3)]
         tab == 1 -> listOf("레시피북", "레시피북 · 기록", "레시피북 · 커뮤니티")[bookPart.coerceIn(0, 2)]
         else -> listOf("원두/도감", "입자 분석", "커핑")[(tab - 2).coerceIn(0, 2)]
     }
@@ -229,7 +232,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     SideEffect { ai.waited = adv.page == com.keendult.pour.test.AdvicePage.Ways }
     // 읽었다고 표시하면 scale.message가 비면서 이 효과가 끊기므로, 띄우는 일은 따로 돌림
     val notices = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(scale.message) { scale.message?.let { m -> snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); notices.launch { if (m == TO_ESPRESSO) { if (snack.showSnackbar(m, "되돌리기", duration = androidx.compose.material3.SnackbarDuration.Long) == androidx.compose.material3.SnackbarResult.ActionPerformed) vm.espressoOn(false) } else snack.showSnackbar(m) } } }
+    LaunchedEffect(scale.message) { scale.message?.let { m -> snack.currentSnackbarData?.dismiss(); vm.scale.messageShown(); notices.launch { snack.showSnackbar(m) } } }
 
     // 더 닫을 것이 없을 때의 뒤로가기: 한 번 알리고, 바로 한 번 더 누르면 나감. 다른 BackHandler보다 먼저 등록해야 맨 나중 차례가 됨 (아래로 옮기지 말 것)
     var leaving by remember { mutableStateOf(false) }
@@ -398,19 +401,19 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         Shell(tab, { tab = it }, full, vm.ui.guide == null) {
             when (tab) { 0 -> if (part == 2 && vm.ui.idle) {
                 androidx.activity.compose.BackHandler { part = 0 }
-                PracticeTab(pr, records, scale, scaleOnes.size + vm.shots.size, { part = it }, ::openScale)
+                PracticeTab(pr, records, scale, scaleOnes.size + vm.shots.size, ::toPart, ::openScale)
             } else if (part == 1 && vm.ui.idle) Column(Modifier.fillMaxSize()) {
                 androidx.activity.compose.BackHandler { part = 0 }
-                ScaleBar(1, scaleOnes.size + vm.shots.size, { part = it })
-                RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, if (vm.ui.shot != null) "e" else "s", shotBook) { vm.delete(it) }
-            } else ScaleScreen(
+                ScaleBar(1, scaleOnes.size + vm.shots.size, ::toPart)
+                RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, if (essoLast) "e" else "s", shotBook) { vm.delete(it) }
+            } else { if (part == 3 && vm.ui.idle) androidx.activity.compose.BackHandler { part = 0 }; ScaleScreen(
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, pickAt = { rc.pickAt = it }, part = { part = it }, count = scaleOnes.size + vm.shots.size, gauge = press.link == Link.ON, shot = { vm.shotAsk = true }, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, pickAt = { rc.pickAt = it }, part = ::toPart, at = if (part == 3) 3 else 0, tryShot = vm::tryShot, line = vm::shotLine, count = scaleOnes.size + vm.shots.size, gauge = press.link == Link.ON, shot = { vm.shotAsk = true }, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
                     noScale = if (linkable && vm.ui.idle) ({ tab = 1 }) else null,
                 ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } }, card = card,
-            )
+            ) }
             1 -> if (bookPart == 2) {
                 androidx.activity.compose.BackHandler { bookPart = 0 }
                 CommunityTab(cm, hot, bookOnes, { bookPart = it }, records, rc.book.all, br.flavors, ::fromBook)
@@ -459,8 +462,6 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, { if (press.demo) vm.gaugeOff(); vm.scale.disconnect() }, vm.scale::forget, vm.scale::startDemo,
             forCup, CupActs({ sh.learn(Guide.DUAL, ::addCup) }, { picking = false; vm.checking = true }, cup::disconnect) { picking = false; cup.stopPicking(); sh.showGuide(Guide.DUAL, ::addCup) }, vm.bookFirst, vm::startWithBook,
             { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
-            // 에스프레소는 저울 화면의 일: 레시피북 추출 · 소분 · 커핑 중에 연 창에는 안 보임
-            if (tab == 0 && !br.open && !cv.open && !gv.full && !pr.open && !app.portioning) com.keendult.pour.test.ui.GaugeActs(press, !vm.dripOnly, vm::espressoOn, vm::gaugeOff, vm::tryShot) else null,
         )
         com.keendult.pour.test.ui.ShotPanels(vm)
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }

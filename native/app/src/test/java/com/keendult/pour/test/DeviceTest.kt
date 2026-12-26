@@ -154,7 +154,7 @@ abstract class DeviceWalk {
         menu("레시피북"); check("m_book"); sub("기록"); check("m_book2"); sub("커뮤니티"); check("m_book3"); sub("레시피")
         menu("원두/도감"); for (n in 0..3) { sh.showPart(n); check("m_bean$n") }; sh.showPart(0)
         menu("입자 분석"); check("m_grind"); sub("기록"); check("m_grind2"); sub("그라인더"); check("m_grind3"); sub("측정"); menu("커핑"); check("m_cup"); sub("기록"); check("m_cup2"); sub("준비"); pass(.5)
-        menu("저울"); if (!land) { check("m_scale"); sub("기록"); check("m_scale2"); sub("연습"); check("m_scale3"); sub("저울"); pass(1.0) }
+        menu("저울"); if (!land) { check("m_scale"); sub("기록"); check("m_scale2"); sub("연습"); check("m_scale3"); sub("에쏘"); check("m_scale4"); sub("저울"); pass(1.0) }
     }
 
     /** 저울 탭에서 내리기: 푸어를 기다릴 때부터 메뉴가 내려가고 곡선이 통째로 보임. [fills] = 메뉴가 아래에 있는 세로 화면 */
@@ -176,11 +176,11 @@ abstract class DeviceWalk {
         until("draw") { vm.ui.guide?.phase == com.keendult.pour.test.scale.Phase.DRAW }; pass(1.0); step("fill_draw", true); vm.reset(); vm.reset(); vm.pick(null); app.scale.disconnect(); pass(1.5); step("fill_back", false)
         app.scale.startDemo(); pass(1.0); vm.startStop(); pass(if (fills) .4 else .8); step("fill_free", true); pass(12.0); step("fill_free2", true); vm.reset(); vm.reset(); app.scale.disconnect(); pass(1.0)
         // 에스프레소: 압력센서가 붙으면 바뀌고, 누르면 메뉴가 내려가고, 끝나면 결과
-        vm.tryShot(); pass(1.5); step("shot_wait", false); over { vm.shotAsk = true }; page("shot_set"); shut { vm.shotAsk = false }
+        sub("에쏘"); pass(1.5); step("shot_find", false); vm.tryShot(); pass(1.5); step("shot_wait", false); over { vm.shotAsk = true }; page("shot_set"); shut { vm.shotAsk = false }
         until("shot") { vm.ui.shot!!.running }; pass(2.0); step("shot_soak", true); until("drip") { (vm.ui.shot!!.weight ?: 0.0) > 12 }; step("shot_pull", true)
         until("done") { vm.ui.shot!!.done != null }; pass(1.5); under = emptySet(); val back = all().map { it.id }.toSet(); under = back.filter { n -> all().first { it.id == n }.let { x -> (sequenceOf(x) + up(x)).none { it.config.getOrNull(SemanticsProperties.TestTag) == "shot_end" } } }.toSet(); page("shot_done")
         vm.saveShot(); pass(5.0); under = emptySet(); step("shot_next", false); sub("기록"); pass(1.5); page("shot_records"); if (fills) { rule.onAllNodes(hasText("카페랏 로봇 한 샷", substring = true) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(1.5) }; page("shot_detail")
-        menu("저울"); sub("저울"); pass(1.0); vm.gaugeOff(); vm.shots.forEach { vm.deleteShot(it.id) }; pass(5.0); step("shot_back", false)
+        menu("저울"); sub("저울"); pass(1.0); vm.shots.forEach { vm.deleteShot(it.id) }; pass(5.0); step("shot_back", false)
     }
 
     protected open fun look() {
@@ -286,6 +286,9 @@ class DevicePostureTest : DeviceWalk() {
     @Test fun foldBookBig() = walk("w701dp-h841dp-port-night", DOCK, 1.3f, "book")
 }
 class DeviceTabletTest : DeviceWalk() {
+    /** 폰과 폴드 사이의 어중간한 폭: 화면 분할이나 창으로 띄웠을 때 */
+    @Test fun w500() = walk("w500dp-h900dp-port", GEST)
+    @Test fun w620() = walk("w620dp-h1070dp-port", GEST)
     @Test fun t600() = walk("w600dp-h960dp-port", DOCK)
     @Test fun t960() = walk("w960dp-h600dp-land", DOCK)
     @Test fun t800() = walk("w800dp-h1280dp-port", DOCK)

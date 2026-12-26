@@ -104,7 +104,7 @@ class ScaleActions(
     /** 저울을 한 번도 연결한 적 없을 때만 */ val noScale: (() -> Unit)? = null, /** 설정 창 열기 */ val settings: (() -> Unit)? = null,
     /** 톱니의 자리와, 안내 창을 삼킨 횟수 */ val gearAt: (androidx.compose.ui.geometry.Rect) -> Unit = {}, val gulp: Int = 0,
     /** 레시피 고르기의 자리: 고르는 창이 여기서 커지며 나옴 */ val pickAt: (androidx.compose.ui.geometry.Rect) -> Unit = {},
-    /** 압력센서가 붙어 있음 */ val gauge: Boolean = false, /** 어떤 샷인지 고르기 */ val shot: () -> Unit = {},
+    /** 압력센서가 붙어 있음 */ val gauge: Boolean = false, /** 어떤 샷인지 고르기 */ val shot: () -> Unit = {}, /** 센서 없이 한 샷 */ val tryShot: () -> Unit = {}, /** 원 안의 선 켜고 끄기 */ val line: (Int) -> Unit = {}, /** 저울 0, 에쏘 3 */ val at: Int = 0,
 )
 
 /**
@@ -114,7 +114,7 @@ class ScaleActions(
  */
 @Composable
 internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = LocalHinge.current, modifier: Modifier = Modifier, /** 내리기 전 넓은 자리에 보여 줄 지난 추출 */ past: Record? = null, /** 내리기 전 곡선 자리의 카드 */ card: Face? = null) {
-    val curve = @Composable { m: Modifier -> CurveSlot(ui, past, card, m) }
+    val curve = @Composable { m: Modifier -> CurveSlot(ui, past, card, act.line, m) }
     val big = LocalDensity.current.fontScale >= 1.4f
     val side = LocalSide.current
     val low = !side && androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 820 } // 가로로 편 폴드와 낮은 태블릿: 버튼 이름을 빼고 할 일 글 자리를 남김
@@ -187,13 +187,13 @@ private fun Below(ui: ScaleUi, scale: ScaleState, act: ScaleActions) {
 
 /** 곡선 자리. 내리기 전에는 카드(자리가 넓으면 그 밑에 지난 추출), 시작하면 카드가 살짝 내려가며 옅어지고 그 자리에 곡선이 나옴 */
 @Composable
-private fun CurveSlot(ui: ScaleUi, past: Record?, card: Face?, modifier: Modifier) {
+private fun CurveSlot(ui: ScaleUi, past: Record?, card: Face?, onLine: (Int) -> Unit, modifier: Modifier) {
     val rest = ui.idle && ui.recipe == null && ui.ghost == null && ui.shot == null && (card != null || past != null)
     val k = animateFloatAsState(if (rest) 1f else 0f, soft(LocalFill.current.ms), label = "slot"); val line by remember { derivedStateOf { k.value < 1f } }; val front by remember { derivedStateOf { k.value > 0f } }
     val kept = remember { arrayOfNulls<Face>(1) }; if (card != null) kept[0] = card
     Box(modifier.testTag("slot")) {
         val shot = remember { arrayOfNulls<com.keendult.pour.test.ShotUi>(1) }; if (ui.shot != null) shot[0] = ui.shot
-        if (line || !rest) Crossfade(ui.shot != null, Modifier.fillMaxSize().graphicsLayer { alpha = 1 - k.value }, soft(), label = "graph") { press -> if (press) shot[0]?.let { ShotCard(it, Modifier.fillMaxSize()) } else CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxSize()) }
+        if (line || !rest) Crossfade(ui.shot != null, Modifier.fillMaxSize().graphicsLayer { alpha = 1 - k.value }, soft(), label = "graph") { press -> if (press) shot[0]?.let { ShotCard(it, onLine, Modifier.fillMaxSize()) } else CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxSize()) }
         if (front) BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = k.value; translationY = 24.dp.toPx() * (1 - k.value) }) {
             val x = card ?: kept[0]; val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val tall = 106.dp + 62.dp * z
             if (x == null) past?.let { PastCard(it, Modifier.fillMaxSize()) }
@@ -203,16 +203,16 @@ private fun CurveSlot(ui: ScaleUi, past: Record?, card: Face?, modifier: Modifie
     }
 }
 
-/** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 연습' 갈래. 재는 중에는 갈래를 숨김 */
+/** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 연습 · 에쏘' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
 fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
     APP, onPick?.let { { ScaleTabs(at, count, it) } }, start,
 ) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 
 @Composable
-private fun ScaleTabs(at: Int, count: Int, onPick: (Int) -> Unit) = MenuTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습"), at, onPick)
+private fun ScaleTabs(at: Int, count: Int, onPick: (Int) -> Unit) = MenuTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습", 3 to "에쏘"), at, onPick)
 @Composable
-private fun ScaleTabs(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Box(Modifier.fillMaxWidth().height(STAGE_LINE)) { if (LocalSide.current) Box(if (twoColumns()) Modifier.width(columnWidth()).fillMaxHeight() else Modifier.fillMaxSize(), Alignment.Center) { RecipeLine(ui, scale, act) } else LocalFill.current.let { f -> Crossfade(f.on, animationSpec = soft(f.ms), label = "line") { on -> Box(Modifier.fillMaxSize(), Alignment.Center) { if (on) RecipeLine(ui, scale, act) else if (!ui.running) ScaleTabs(0, act.count, act.part) } } } }
+private fun ScaleTabs(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Box(Modifier.fillMaxWidth().height(STAGE_LINE)) { if (LocalSide.current) Box(if (twoColumns()) Modifier.width(columnWidth()).fillMaxHeight() else Modifier.fillMaxSize(), Alignment.Center) { RecipeLine(ui, scale, act) } else LocalFill.current.let { f -> Crossfade(f.on, animationSpec = soft(f.ms), label = "line") { on -> Box(Modifier.fillMaxSize(), Alignment.Center) { if (on) RecipeLine(ui, scale, act) else if (!ui.running) ScaleTabs(act.at, act.count, act.part) } } } }
 
 /** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기. 원 바로 아래 가운데 */
 @Composable
@@ -246,7 +246,7 @@ private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(M
     ScaleTabs(ui, scale, act)
 }
 @Composable
-private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(0, act.count, if (LocalSide.current && !ui.running) act.part else null, 0.dp) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Gear(ui, act); ScaleChip(scale, act.openScale, Modifier.weight(1f, fill = false).widthIn(max = 190.dp), call = true); GaugeChip(act.gauge, act.openScale) } }
+private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(act.at, act.count, if (LocalSide.current && !ui.running) act.part else null, 0.dp) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Gear(ui, act); ScaleChip(scale, act.openScale, Modifier.weight(1f, fill = false).widthIn(max = 190.dp), call = true); GaugeChip(act.gauge && ui.shot != null, act.shot) } }
 
 /** 재기 전에만 보이는 지난 추출. 지금 재는 그래프(파랑 · 청록 실선)와 헷갈리지 않게 이름표를 붙이고 회색 점선으로 그림 */
 @Composable
@@ -312,6 +312,7 @@ fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Controls(ui: ScaleUi, act: ScaleActions, modifier: Modifier = Modifier, labels: Boolean = true, gap: Dp = 26.dp) {
+    if (ui.shot?.seek == true) { Box(modifier.heightIn(min = if (labels) 94.dp else 60.dp), Alignment.Center) { LineButton("압력센서 없이 체험하기", act.tryShot) }; return }
     val hap = LocalHapticFeedback.current
     fun tap(f: () -> Unit) = { hap.performHapticFeedback(HapticFeedbackType.LongPress); f() }
     Row(modifier, Arrangement.spacedBy(gap), if (labels) Alignment.Bottom else Alignment.CenterVertically) {
@@ -491,7 +492,7 @@ class CupActs(val add: () -> Unit = {}, val check: () -> Unit = {}, val off: () 
 fun ScalePanel(
     open: Boolean, s: ScaleState, known: Map<String, String>, onDismiss: () -> Unit,
     onPick: (String, String) -> Unit, onDisconnect: () -> Unit, onForget: (String) -> Unit, onDemo: () -> Unit,
-    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {}, /** 저울이 안 붙을 때 의견 보내기 */ onTell: (() -> Unit)? = null, gauge: GaugeActs? = null,
+    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {}, /** 저울이 안 붙을 때 의견 보내기 */ onTell: (() -> Unit)? = null,
 ) = BottomPanel(open, onDismiss, help = if (forCup) cup.help else null) {
     Row(Modifier.fillMaxWidth().padding(end = if (forCup) 88.dp else 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(if (forCup) "컵 저울 고르기" else if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
@@ -507,7 +508,6 @@ fun ScalePanel(
             Note("저울이 하나 더 있으면 서버 밑에 두세요. 부은 물과 커피액을 같이 보여 주고, 목표 커피액에 닿으면 알려 줘요.")
             LineButton(if (s.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울 연결", { onDismiss(); cup.add() }, Modifier.fillMaxWidth().padding(top = 12.dp), enabled = s.mug?.link != Link.CONNECTING)
         }
-        if (gauge != null) GaugeRow(gauge, onDismiss)
         return@BottomPanel
     }
     Text(if (forCup) "서버 밑에 둘 저울을 켜고 골라요. 지금 연결된 저울은 맨 아래에 그대로 두세요." else "저울을 켜면 여기에 나타나요. 이 창을 닫으면 켜진 저울에 저절로 연결돼요.", Modifier.padding(top = 6.dp, bottom = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
@@ -521,7 +521,6 @@ fun ScalePanel(
     }
     if (onTell != null) LinkRow("저울이 안 붙나요?", "저울 이름을 알려 주시면 살펴볼게요", onTell)
     if (!forCup) LineButton("저울 없이 체험하기", { onDemo(); onDismiss() }, Modifier.fillMaxWidth().padding(top = 12.dp))
-    if (gauge != null && !forCup) GaugeRow(gauge, onDismiss)
     var list by rememberSaveable { mutableStateOf(false) }
     Unfold(list, head = { TextButton({ list = !list }, Modifier.fillMaxWidth()) { Text(if (list) "지원 저울 접기" else "지원 저울 보기", color = pour.t2) } }) {
         Note(com.keendult.pour.test.scale.SUPPORTED.joinToString(" · "))

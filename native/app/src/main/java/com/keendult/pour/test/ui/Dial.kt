@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -116,6 +118,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
                 drawCircle(if (guide?.over == true) c.red else c.acc, 6.5f * k, o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat()))
             }
             drawCircle(c.disc, 122 * k)
+            shot?.let { shotLines(it, c, k) }
             drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         val dual = ui.dual
@@ -135,9 +138,9 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             // 무게와 압력이 바뀔 때 숫자가 살짝 커지며 갈아탐
             (androidx.compose.animation.fadeIn(tween(300, 90)) + androidx.compose.animation.scaleIn(spring(dampingRatio = .7f, stiffness = 320f), .86f)) togetherWith (androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.scaleOut(tween(180), .92f))
         }, label = "mode") { press -> Box(Modifier.fillMaxSize()) { if (press) keptShot[0]?.let { s ->
-            Spot(s.bar.g(), d, .5f, .475f, .215f, num, FontWeight.SemiBold); Spot("압력(bar)", d, .5f, .545f, .052f, c.dialText2)
-            val x = if (s.weight != null) .315f else .5f; Spot(clock2(if (s.running) t else s.seconds), d, x, .69f, .105f, num, FontWeight.SemiBold); Spot("시간", d, x, .755f, .05f, c.dialText2)
-            if (s.weight != null) { Rule(d, .5f, .61f, .5f, .755f); Spot(shown(s.weight), d, .68f, .69f, .105f, num, FontWeight.SemiBold); Spot("커피(g)", d, .68f, .755f, .05f, c.dialText2) }
+            Spot(s.bar.g(), d, .5f, .475f, .215f, num, FontWeight.SemiBold, halo = c.disc); Spot("압력(bar)", d, .5f, .545f, .052f, c.dialText2, halo = c.disc)
+            val x = if (s.weight != null) .315f else .5f; Spot(clock2(if (s.running) t else s.seconds), d, x, .69f, .105f, num, FontWeight.SemiBold, halo = c.disc); Spot("시간", d, x, .755f, .05f, c.dialText2, halo = c.disc)
+            if (s.weight != null) { Spot(shown(s.weight), d, .68f, .69f, .105f, num, FontWeight.SemiBold, halo = c.disc); Spot("커피(g)", d, .68f, .755f, .05f, c.dialText2, halo = c.disc) }
         } else {
             if (guide != null) Spot(guide.lab, d, .5f, .275f, .05f, c.dialText2, FontWeight.SemiBold)
             Box(Modifier.fillMaxSize().graphicsLayer { val z = 1 + sin(PI * clamp(wave.value * .9f / .35f)).toFloat() * if (combo) .1f else .045f; scaleX = z; scaleY = z; transformOrigin = TransformOrigin(.5f, .42f) }) {
@@ -162,7 +165,7 @@ private enum class Side { CENTER, RIGHT }
 
 /** 글자 하나를 원 안 (x, y)에. [x]는 글자 가운데 또는 오른쪽 끝, [y]는 글자 밑줄, [size]는 글자 크기. 모두 지름 [d]의 비율 */
 @Composable
-private fun Spot(s: String, d: Dp, x: Float, y: Float, size: Float, color: Color, w: FontWeight = FontWeight.Medium, side: Side = Side.CENTER) = Box(
+private fun Spot(s: String, d: Dp, x: Float, y: Float, size: Float, color: Color, w: FontWeight = FontWeight.Medium, side: Side = Side.CENTER, /** 뒤의 선과 떨어져 보이게 두르는 색 */ halo: Color? = null) = Box(
     Modifier.fillMaxSize().layout { m, c ->
         val t = m.measure(Constraints())
         layout(c.maxWidth, c.maxHeight) {
@@ -170,7 +173,7 @@ private fun Spot(s: String, d: Dp, x: Float, y: Float, size: Float, color: Color
             t.place(left.roundToInt(), (y * c.maxHeight - t[FirstBaseline]).roundToInt())
         }
     },
-) { DialText(s, d * size, color, w) }
+) { DialText(s, d * size, color, w, halo, d * .017f) }
 
 @Composable
 private fun Rule(d: Dp, x0: Float, y0: Float, x1: Float, y1: Float) { val col = pour.dialLine; Canvas(Modifier.size(d)) { drawLine(col, Offset(x0 * size.width, y0 * size.height), Offset(x1 * size.width, y1 * size.height), size.width / 300f) } }
@@ -211,7 +214,8 @@ fun NumberDial(top: String, big: String, unit: String, under: String, turn: Doub
 }
 
 @Composable
-fun DialText(s: String, size: Dp, color: Color, w: FontWeight = FontWeight.Medium) {
+fun DialText(s: String, size: Dp, color: Color, w: FontWeight = FontWeight.Medium, /** 글자 둘레에 두를 색과 굵기 */ halo: Color? = null, rim: Dp = 0.dp) {
+    val lay = remember { arrayOfNulls<androidx.compose.ui.text.TextLayoutResult>(1) }
     val sp = with(LocalDensity.current) { size.toSp() }
-    Text(s, color = color, maxLines = 1, softWrap = false, style = TextStyle(fontFamily = Pretendard, fontSize = sp, lineHeight = sp * 1.15f, fontWeight = w, fontFeatureSettings = TNUM))
+    Text(s, if (halo == null) Modifier else Modifier.drawBehind { lay[0]?.let { drawText(it, halo, drawStyle = Stroke(rim.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round)) } }, color = color, maxLines = 1, softWrap = false, onTextLayout = { lay[0] = it }, style = TextStyle(fontFamily = Pretendard, fontSize = sp, lineHeight = sp * 1.15f, fontWeight = w, fontFeatureSettings = TNUM))
 }

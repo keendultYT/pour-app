@@ -1,7 +1,6 @@
 package com.keendult.pour.test.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
@@ -21,7 +20,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -45,6 +43,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -59,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.keendult.pour.test.Cue
 import com.keendult.pour.test.ScaleViewModel
 import com.keendult.pour.test.ShotSet
@@ -67,7 +67,6 @@ import com.keendult.pour.test.Sounds
 import com.keendult.pour.test.data.clock
 import com.keendult.pour.test.data.g
 import com.keendult.pour.test.data.n
-import com.keendult.pour.test.scale.GaugeState
 import com.keendult.pour.test.scale.Link
 import com.keendult.pour.test.scale.MACHINES
 import com.keendult.pour.test.scale.Shot
@@ -222,10 +221,80 @@ private fun ShotKeys(cup: Boolean, past: Boolean, modifier: Modifier = Modifier)
     key("압력", pour.acc); if (cup) { key("커피", pour.water); key("유량", pour.flow) }; if (past) key("지난 샷", pour.sub)
 }
 
-/** 추출 화면의 그래프 칸. [CurveCard]와 같은 틀 */
+/** 원 안 숫자 뒤의 옅은 선. 눈금 없이 모양만: 자세한 그래프는 결과 창과 기록에서. [k] = 지름 300 가운데 1 */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.shotLines(s: ShotUi, c: PourColors, k: Float) {
+    val p = s.points; val past = s.past?.points.orEmpty(); if (p.size < 2 && past.size < 2) return
+    val end = maxOf(30.0, p.lastOrNull()?.t ?: 0.0, past.lastOrNull()?.t ?: 0.0); val l = center.x - 118 * k; val b = center.y + 96 * k
+    val bar = maxOf(9.5, p.maxOfOrNull { it.bar } ?: 0.0, past.maxOfOrNull { it.bar } ?: 0.0); val top = maxOf(s.set.out, p.maxOfOrNull { it.w ?: 0.0 } ?: 0.0) * 1.05; val fast = maxOf(4.0, p.maxOfOrNull { it.f ?: 0.0 } ?: 0.0)
+    fun x(t: Double) = l + (t / end).toFloat() * 236 * k
+    fun line(q: List<ShotPoint>, max: Double, v: (ShotPoint) -> Double) = Path().apply { q.forEachIndexed { i, e -> val y = b - (v(e) / max).toFloat() * 178 * k; if (i == 0) moveTo(x(e.t), y) else lineTo(x(e.t), y) } }
+    val round = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, 121.5f * k)) }; val pen = Stroke(3 * k, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    clipPath(round) {
+        if (s.hide and HIDE_P == 0) {
+            if (past.size > 1) drawPath(line(past, bar) { it.bar }, c.sub.copy(alpha = .4f), style = Stroke(1.6f * k, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.5f * k, 5 * k))))
+            if (p.size > 1) { val a = line(p, bar) { it.bar }; drawPath(Path().apply { addPath(a); lineTo(x(p.last().t), size.height); lineTo(x(p.first().t), size.height); close() }, c.btn.copy(alpha = .15f)); drawPath(a, c.acc.copy(alpha = .5f), style = pen) }
+        }
+        val w = p.filter { it.w != null }; if (w.size < 2) return@clipPath
+        if (s.hide and HIDE_F == 0) drawPath(line(w, fast) { it.f ?: 0.0 }, c.flow.copy(alpha = .5f), style = Stroke(2.2f * k, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        if (s.hide and HIDE_W == 0) drawPath(line(w, top) { it.w!! }, c.water.copy(alpha = .55f), style = pen)
+    }
+}
+
+/** 원 안의 선 켜고 끄기. 선 색을 알려 주는 이름표이기도 함 */
 @Composable
-internal fun ShotCard(s: ShotUi, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
-    val names = maxHeight >= 92.dp * LocalDensity.current.fontScale; val cup = s.weight != null || s.points.any { it.w != null }
+internal fun ShotLines(hide: Int, onLine: (Int) -> Unit, modifier: Modifier = Modifier) = com.keendult.pour.test.Capped { Row(modifier, Arrangement.spacedBy(8.dp)) {
+    for ((n, col, bit) in listOf(Triple("압력", pour.acc, HIDE_P), Triple("커피", pour.water, HIDE_W), Triple("유량", pour.flow, HIDE_F))) {
+        val on = hide and bit == 0
+        PressBox({ onLine(bit) }, Modifier.weight(1f).heightIn(min = 40.dp).semantics { contentDescription = "원 안 $n 선 ${if (on) "끄기" else "켜기"}" }, shape = RoundedCornerShape(12.dp), color = if (on) pour.card else pour.well, border = BorderStroke(1.dp, if (on) col else pour.line)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.Center, Alignment.CenterVertically) { Box(Modifier.size(12.dp, 3.dp).background(if (on) col else pour.line, RoundedCornerShape(2.dp))); Text(n, Modifier.padding(start = 6.dp), color = if (on) pour.txt else pour.sub, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
+        }
+    }
+} }
+
+/** 내리는 동안의 예상 TDS: 커피가 나올수록 연해지는 쪽으로 점이 움직임. 가로는 커피(g) */
+@Composable
+private fun TdsCurve(s: ShotUi, modifier: Modifier) {
+    val c = pour; val tm = rememberTextMeasurer(); val st = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = c.t2, fontFeatureSettings = TNUM)
+    val g = s.weight ?: 0.0; val e = s.est; val soft = spring<Float>(stiffness = 180f)
+    val wide by animateFloatAsState((ceil(maxOf(s.set.out * 1.1, g + 1) / 10) * 10).toFloat(), soft, label = "g")
+    if (e.size < 10) return
+    val hi = ceil(e[1].hi / 4) * 4; val lo = kotlin.math.floor(e[(wide.toInt() - 1).coerceIn(0, e.size - 1)].lo / 4) * 4
+    fun at(v: Double, f: (com.keendult.pour.test.scale.ShotTds) -> Double): Double { val i = (v - 1).coerceIn(0.0, e.size - 1.0); val a = i.toInt(); return f(e[a]) + (f(e[minOf(a + 1, e.size - 1)]) - f(e[a])) * (i - a) }
+    Canvas(modifier.semantics { contentDescription = "예상 TDS 그래프" }) {
+        val l = (8 + 16 * fontScale).dp.toPx(); val up = 6.dp.toPx(); val b = (6 + 14 * fontScale).dp.toPx(); val pw = size.width - l - 8.dp.toPx(); val ph = size.height - up - b; if (pw <= 0 || ph <= 0) return@Canvas
+        fun x(v: Double) = l + (v / wide).toFloat().coerceIn(0f, 1f) * pw
+        fun y(v: Double) = up + ph * ((hi - v) / (hi - lo)).toFloat().coerceIn(0f, 1f)
+        val row = tm.measure("0", st).size.height * 1.15f; val n = ((hi - lo) / 4).toInt(); val each = (1..n).firstOrNull { n % it == 0 && ph * it / n >= row } ?: n
+        for (i in 0..n) { val v = lo + 4 * i; drawLine(c.line.copy(alpha = c.line.alpha * if (i % each == 0) 1f else .4f), Offset(l, y(v)), Offset(l + pw, y(v)), 1.dp.toPx()); if (i % each == 0) { val a = tm.measure("${v.toInt()}", st); drawText(a, topLeft = Offset(l - 6.dp.toPx() - a.size.width, y(v) - a.size.height / 2)) } }
+        for (v in 0..wide.toInt() step if (wide > 60) 20 else 10) { val a = tm.measure(if (v == 0) "0" else "${v}g", st); drawText(a, topLeft = Offset((x(v.toDouble()) - a.size.width / 2).coerceIn(0f, size.width - a.size.width), size.height - a.size.height)) }
+        val last = wide.toInt(); val band = Path().apply { for (v in 1..last) { val p = Offset(x(v.toDouble()), y(at(v.toDouble()) { it.hi })); if (v == 1) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; for (v in last downTo 1) lineTo(x(v.toDouble()), y(at(v.toDouble()) { it.lo })); close() }
+        drawPath(band, c.btn.copy(alpha = .16f)); val aim = x(s.set.out)
+        drawLine(c.water.copy(alpha = .6f), Offset(aim, up), Offset(aim, up + ph), 1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+        if (ph > row * 2.5f) { val a = tm.measure("목표 ${s.set.out.n()}g", st.copy(color = c.water)); drawText(a, topLeft = Offset(aim - a.size.width - 5.dp.toPx(), up)) }
+        if (g < 1) return@Canvas
+        val path = Path().apply { var v = 1.0; moveTo(x(v), y(at(v) { it.tds })); while (v < g) { v = minOf(v + .5, g); lineTo(x(v), y(at(v) { it.tds })) } }; val o = Offset(x(g), y(at(g) { it.tds }))
+        drawPath(path, c.acc, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)); drawCircle(c.acc, 7.dp.toPx(), o); drawCircle(c.card, 4.dp.toPx(), o)
+    }
+}
+
+@Composable
+private fun TdsCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val graph = maxHeight >= 104.dp * z; val keys = maxHeight >= 190.dp * z; val g = s.weight ?: 0.0
+    Column(Modifier.fillMaxSize().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = if (graph) 10.dp else 6.dp), Arrangement.spacedBy(6.dp)) {
+        val now = s.running && g >= 1; val e = s.est.getOrNull((if (now) Math.round(g).toInt() else Math.round(s.set.out).toInt()) - 1)
+        com.keendult.pour.test.Capped { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Text(if (s.running && !now || e == null) "예상 TDS" else "약 ${Math.round(e.tds)}%", Modifier.alignByBaseline(), color = pour.txt, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+            Text(if (now) "지금 그만 내리면 예상 TDS" else if (s.running) "커피가 나오면 보여요" else "${s.set.out.n()}g까지 내리면 예상 TDS", Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } }
+        if (graph) TdsCurve(s, Modifier.fillMaxWidth().weight(1f))
+        if (keys) ShotLines(s.hide, onLine, Modifier.fillMaxWidth())
+    }
+}
+
+/** 원 아래 칸: 저울이 있으면 실시간 예상 TDS, 저울 없이 내리면 압력 그래프 */
+@Composable
+internal fun ShotCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier = Modifier) = if (s.weight != null || !s.running || s.points.any { it.w != null }) TdsCard(s, onLine, modifier) else BoxWithConstraints(modifier) {
+    val names = maxHeight >= 92.dp * LocalDensity.current.fontScale; val cup = false
     Column(Modifier.fillMaxSize().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(if (names) 12.dp else 8.dp), Arrangement.spacedBy(6.dp)) {
         ShotCurve(s.points, s.set.out, Modifier.fillMaxWidth().weight(1f), s.past?.points.orEmpty(), cup)
         if (names) ShotKeys(cup, s.past != null, Modifier.align(Alignment.CenterHorizontally))
@@ -258,6 +327,13 @@ internal fun ShotPanels(vm: ScaleViewModel) {
         Label("목표 커피(g)"); Stepper(x.out.n(), "목표 커피", { set(x.copy(out = (x.out - 1).coerceAtLeast(10.0))) }, { set(x.copy(out = (x.out + 1).coerceAtMost(100.0))) })
         Note("비율 1:${x.ratio.g()}", Modifier.padding(top = 4.dp))
         if (s?.weight != null) ShotTdsBox(x.dose, x.out, x.machine, null, vm.shots, null, Modifier.padding(top = 10.dp))
+        Label("원 안에 보일 선"); ShotLines(vm.shotHide, vm::shotLine, Modifier.fillMaxWidth())
+        val gs by vm.gauge.state.collectAsStateWithLifecycle()
+        if (gs.link == Link.ON) Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(pour.green, CircleShape))
+            Text((if (gs.demo) "체험 압력센서" else "부쿠 압력센서") + (gs.battery?.let { " · 배터리 $it%" } ?: ""), Modifier.weight(1f), color = pour.t2, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (gs.demo) LineButton("체험 끝내기", { vm.shotAsk = false; vm.gaugeOff() })
+        }
         MainButton("이대로 하기", { vm.shotAsk = false }, Modifier.fillMaxWidth().padding(top = 16.dp))
     }
     val done = s?.done; val kept = remember { arrayOfNulls<ShotUi>(1) }; if (done != null) kept[0] = s   // 닫히는 동안 내용을 그대로 둠
@@ -270,26 +346,6 @@ internal fun ShotPanels(vm: ScaleViewModel) {
         k.past?.let { Text(versus(f.peak, f.seconds, it), Modifier.fillMaxWidth().padding(top = 12.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall) }
         f.out?.let { ShotTdsBox(k.set.dose, it, k.set.machine, k.tds, vm.shots, null, Modifier.padding(top = 12.dp)) { v -> vm.measure(null, v) } }
         Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) { LineButton("버리기", vm::dropShot, Modifier.weight(1f)); MainButton("기록하기", vm::saveShot, Modifier.weight(1.6f)) } }
-    }
-}
-
-/** 저울 고르기 창 안의 압력센서 칸 */
-class GaugeActs(val state: GaugeState = GaugeState(), /** 에스프레소 화면을 쓰는지 */ val espresso: Boolean = true, val turn: (Boolean) -> Unit = {}, val off: () -> Unit = {}, val demo: () -> Unit = {})
-@Composable
-internal fun GaugeRow(a: GaugeActs, close: () -> Unit) = Column(Modifier.fillMaxWidth().animateContentSize()) {
-    Label("에스프레소 압력센서"); val on = a.state.link == Link.ON
-    if (!on) {
-        Text(if (a.state.link == Link.CONNECTING) "압력센서에 연결하고 있어요" else "부쿠 압력센서를 켜면 저절로 연결돼 에스프레소 화면으로 바뀌어요.", color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-        LineButton("압력센서 없이 체험하기", { a.demo(); close() }, Modifier.fillMaxWidth().padding(top = 10.dp))
-        return@Column
-    }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).background(pour.green, CircleShape))
-        Text(if (a.state.demo) "체험 압력센서" else "부쿠 압력센서" + (a.state.battery?.let { " · 배터리 $it%" } ?: ""), Modifier.weight(1f), color = pour.txt, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        LineButton(if (a.state.demo) "체험 끝내기" else "연결 끊기", { a.off(); close() })
-    }
-    Row(Modifier.fillMaxWidth().toggleable(a.espresso, role = Role.Switch, onValueChange = a.turn).padding(top = 4.dp).heightIn(min = 48.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text("에스프레소 화면으로 보기", color = pour.t2, style = MaterialTheme.typography.bodyMedium); Knob(a.espresso)
     }
 }
 

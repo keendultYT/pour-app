@@ -53,7 +53,7 @@ data class GaugeState(val link: Link = Link.OFF, val battery: Int? = null, val d
 
 /**
  * 압력센서 연결. 저울과 따로 붙음.
- * 저울을 찾는 동안에는 저울의 찾기가 센서도 같이 알려 주고([heard]), 저울이 붙은 뒤에는 여기서 천천히 찾음([tend]). 내리는 중에는 저울 신호를 방해하지 않게 쉼
+ * 저울을 찾기([heard])와 여기의 찾기([tend]) 중 먼저 본 쪽으로 붙음. 에쏘 칸을 연 동안([want])에만 찾고 붙음: 브루잉 중에 센서를 켜도 모른 체함. 내리는 중에는 저울 신호를 방해하지 않게 쉼
  */
 @SuppressLint("MissingPermission")   // 부르는 쪽(화면)이 권한을 먼저 확인
 class PressureLink(private val ctx: Context) {
@@ -80,6 +80,14 @@ class PressureLink(private val ctx: Context) {
     private var services: CompletableDeferred<Boolean>? = null
     private var done: CompletableDeferred<Boolean>? = null
 
+    private var wanted = false
+    /** 에쏘 칸이 열리면 찾고, 나가면 끊음 */
+    fun want(on: Boolean) {
+        if (on == wanted) return
+        wanted = on; byUser = false; skipTo = 0; lookAt = 0
+        if (!on) { look(false); if (_state.value.link != Link.OFF) { disconnect(); byUser = false } }
+    }
+
     fun wake() { active = true; byUser = false; skipTo = 0 }
     fun rest() { active = false; look(false) }
 
@@ -90,10 +98,10 @@ class PressureLink(private val ctx: Context) {
         override fun onScanResult(type: Int, r: ScanResult) { scope.launch { val n = r.scanRecord?.deviceName ?: r.device.name; if (Gauge.isGauge(n, r.scanRecord?.serviceUuids?.map { it.uuid }.orEmpty())) heard(r.device.address) } }
         override fun onScanFailed(errorCode: Int) { scope.launch { log("찾기 거절 $errorCode"); looking = false; lookAt = SystemClock.elapsedRealtime() + 30_000 } }
     }
-    /** 자주 불러도 됨. [scaleOn] = 저울이 붙어 있어 저울의 찾기가 멈춘 때 */
-    fun tend(scaleOn: Boolean, busy: Boolean) {
+    /** 자주 불러도 됨. [free] = 저울에 연결하는 중이 아님 */
+    fun tend(free: Boolean, busy: Boolean) {
         val now = SystemClock.elapsedRealtime()
-        val want = active && !byUser && !busy && scaleOn && _state.value.link == Link.OFF && now >= skipTo
+        val want = active && wanted && !byUser && !busy && free && _state.value.link == Link.OFF && now >= skipTo
         if (want == looking || want && now < lookAt) return
         if (want && adapter?.isEnabled != true) return
         look(want)
@@ -111,7 +119,7 @@ class PressureLink(private val ctx: Context) {
 
     /** 센서가 보임 → 바로 붙음 */
     fun heard(address: String) {
-        if (!active || byUser || _state.value.link != Link.OFF || SystemClock.elapsedRealtime() < skipTo) return
+        if (!active || !wanted || byUser || _state.value.link != Link.OFF || SystemClock.elapsedRealtime() < skipTo) return
         connect(address)
     }
 

@@ -84,6 +84,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
 
     /** 가장 최근 무게(g). 화면은 [state] 대신 이걸 자주 읽음 */
     var raw = 0.0; private set
+    /** 저울이 보낸 유량(g/s). 안 보내는 저울이면 null */
+    var sentFlow: Double? = null; private set
     /** 마지막 무게를 받은 시각(초) */
     val rawAt get() = gotAt / 1000.0
     private var gotAt = 0L
@@ -311,7 +313,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             else -> return "지원하지 않는 저울이에요"
         }
         if (notify == null) return "지원하지 않는 저울이에요"
-        kind = k; cmd = write; gotCount = 0; raw = 0.0
+        kind = k; cmd = write; gotCount = 0; raw = 0.0; sentFlow = null
         g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         if (!enableNotify(g, notify)) return "무게 신호를 켜지 못했어요 · 다시 연결해 주세요"
         val label = scaleLabel(name, k)
@@ -452,7 +454,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         stopScan(); session?.cancel(); o.session?.cancel(); closeGatt(); byUser = false; retrying = false; o.retrying = false
         gatt = o.gatt; kind = o.kind; cmd = o.cmd; raw = o.raw; gotAt = o.gotAt; gotCount = o.gotCount; target = o.target; name = o.name
         val was = o._state.value
-        o.gatt = null; o.kind = null; o.cmd = null; o.raw = 0.0; o.gotAt = 0; o.gotCount = 0; o.target = ""; o.name = ""; o._state.value = ScaleState()
+        sentFlow = null; o.sentFlow = null; o.gatt = null; o.kind = null; o.cmd = null; o.raw = 0.0; o.gotAt = 0; o.gotCount = 0; o.target = ""; o.name = ""; o._state.value = ScaleState()
         _state.update { it.copy(link = Link.ON, label = was.label, battery = was.battery) }
         prefs.edit { putString("dev:$target", name) }
         session = scope.launch { keepTalking() }
@@ -466,7 +468,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         if (!isConnected || !o.isConnected || _state.value.demo) return false
         session?.cancel(); o.session?.cancel()
         gatt = o.gatt.also { o.gatt = gatt }; kind = o.kind.also { o.kind = kind }; cmd = o.cmd.also { o.cmd = cmd }
-        raw = o.raw.also { o.raw = raw }; gotAt = o.gotAt.also { o.gotAt = gotAt }; gotCount = o.gotCount.also { o.gotCount = gotCount }
+        sentFlow = null; o.sentFlow = null; raw = o.raw.also { o.raw = raw }; gotAt = o.gotAt.also { o.gotAt = gotAt }; gotCount = o.gotCount.also { o.gotCount = gotCount }
         target = o.target.also { o.target = target }; name = o.name.also { o.name = name }
         val a = _state.value; val b = o._state.value
         _state.value = a.copy(label = b.label, battery = b.battery); o._state.value = b.copy(label = a.label, battery = a.battery)
@@ -482,7 +484,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             val o = owner(g); val k = o?.kind ?: return@launch
             val r = Protocol.parse(k, copy); val now = SystemClock.elapsedRealtime()
             o.packets += now to copy; while (o.packets.size > 400 || now - o.packets.first().first > 30_000) o.packets.removeFirst()
-            r.weight?.let { o.raw = it; o.gotCount++; o.gotAt = SystemClock.elapsedRealtime() }
+            r.weight?.let { o.raw = it; o.sentFlow = r.flow; o.gotCount++; o.gotAt = SystemClock.elapsedRealtime() }
             r.battery?.let { b -> if (o._state.value.battery != b) o._state.update { it.copy(battery = b) } }
         }
     }
@@ -520,7 +522,7 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     fun startDemo() {
         if (!cup) other?.disconnect()
         disconnect(); byUser = false; dripped = 0.0; dripTop = 0.0
-        raw = 0.0; demoBase = 0.0; demoFrom = 0.0; gotCount = 1; kind = null
+        raw = 0.0; demoBase = 0.0; demoFrom = 0.0; gotCount = 1; kind = null; sentFlow = null
         _state.update { it.copy(link = Link.ON, label = if (cup) "체험 컵" else "체험 저울", demo = true, battery = null) }
         demo = scope.launch {
             val t0 = SystemClock.elapsedRealtime()

@@ -75,15 +75,16 @@ class ShotMeter {
     /** 압력이 빠진 시각 */
     var low: Double? = null; private set
     val points = ArrayList<ShotPoint>()
-    private val rate = Flow()
-    val flow get() = rate.shown
+    /** 지금 나오는 빠르기(g/s). 다듬지 않음: 저울이 보낸 값을 그대로, 안 보내는 저울은 앞 무게와의 차이 (사용자: 스무딩 없이) */
+    var flow = 0.0; private set
+    private var flowT = -1.0
+    private var flowW = 0.0
 
     private var t0 = 0.0
     private var byHand = false
     private var ready = false
     private var over = -1.0
     private var down = -1.0
-    private var last = 0.0
     private var zero = 0.0
     private var raw: Double? = null
     private var rawAt = 0.0
@@ -101,17 +102,16 @@ class ShotMeter {
 
     fun time(now: Double) = finished?.seconds ?: if (running) now - t0 else 0.0
 
-    /** [w] = 저울 무게, [at] = 그 무게를 받은 시각. [alive] = 압력 신호가 오는 중 */
-    fun tick(now: Double, press: Double, alive: Boolean, w: Double?, at: Double = now) {
-        val dt = (now - last).coerceIn(0.0, .5); last = now
+    /** [w] = 저울 무게, [at] = 그 무게를 받은 시각. [alive] = 압력 신호가 오는 중, [sent] = 저울이 보낸 유량 */
+    fun tick(now: Double, press: Double, alive: Boolean, w: Double?, at: Double = now, sent: Double? = null) {
         if (finished != null) return
         if (alive) bar = press
         if (running) weigh(w, at) else { zero = 0.0; raw = w; rawAt = at; weight = w }
-        weight?.let { rate.tick(now, dt, at, it) } ?: rate.clear()
+        rate(at, sent)
         if (!running) { wait(now, alive, w); return }
 
         val t = now - t0; peak = maxOf(peak, bar)
-        if (points.isEmpty() || t - points.last().t >= .1) points += ShotPoint(t, bar, weight, weight?.let { rate.value.coerceAtLeast(0.0) })
+        if (points.isEmpty() || t - points.last().t >= .1) points += ShotPoint(t, bar, weight, weight?.let { flow })
         soak(t)
         weight?.let { x -> if (first == null) { if (x < .5) dropAt = -1.0 else if (dropAt < 0) dropAt = t else if (t - dropAt >= .8) { first = dropAt; home = zero } }
             if (abs(x - moveW) >= .3) { moveW = x; moveT = t } }
@@ -146,6 +146,13 @@ class ShotMeter {
         raw = w; rawAt = at; weight = (w - zero).coerceAtLeast(0.0)
     }
 
+    private fun rate(at: Double, sent: Double?) {
+        val w = weight; if (w == null) { flow = 0.0; flowT = -1.0; return }
+        if (flowT < 0 || w < flowW - 3) { flow = 0.0; flowT = at; flowW = w; return }
+        if (at - flowT < .095) return   // 한꺼번에 몰려온 신호로 나누면 값이 튀어서 0.1초마다
+        flow = (sent?.takeIf { it in -5.0..20.0 } ?: ((w - flowW) / (at - flowT))).coerceAtLeast(0.0); flowT = at; flowW = w
+    }
+
     private fun wait(now: Double, alive: Boolean, w: Double?) {
         if (!alive) { ready = false; over = -1.0; before.clear(); return }
         before.addLast(ShotPoint(now, bar, w)); while (before.first().t < now - 2) before.removeFirst()
@@ -159,7 +166,6 @@ class ShotMeter {
     private fun begin(l: List<ShotPoint>, hand: Boolean) {
         val at = l.first(); clear(); running = true; byHand = hand; t0 = at.t
         l.lastOrNull { it.w != null }?.w?.let { raw = it; zero = at.w ?: it; weight = (it - zero).coerceAtLeast(0.0) } ?: run { raw = null; weight = null }
-        rate.clear()
         for (p in l) if (points.isEmpty() || p.t - t0 - points.last().t >= .1) points += ShotPoint(p.t - t0, p.bar, p.w?.let { (it - zero).coerceAtLeast(0.0) }, p.w?.let { 0.0 })
         peak = l.maxOf { it.bar }
     }
@@ -179,5 +185,5 @@ class ShotMeter {
     fun start(now: Double) { if (!running && finished == null) begin(listOf(ShotPoint(now, bar, raw)), true) }
     fun stop(now: Double) { if (running) { val t = now - t0; if (peak < 1 && (weight ?: 0.0) < 1) reset() else end(if (first != null) t else low ?: t) } }
     fun reset() { clear(); running = false; finished = null; ready = bar < .3 }
-    private fun clear() { points.clear(); before.clear(); peak = 0.0; first = null; low = null; over = -1.0; down = -1.0; dropAt = -1.0; moveT = 0.0; moveW = 0.0; home = null; liftT = -1.0; weight = null; finished = null; soaking = false }
+    private fun clear() { points.clear(); before.clear(); peak = 0.0; first = null; low = null; over = -1.0; down = -1.0; dropAt = -1.0; moveT = 0.0; moveW = 0.0; home = null; liftT = -1.0; weight = null; finished = null; soaking = false; flow = 0.0; flowT = -1.0 }
 }

@@ -105,7 +105,7 @@ fun scaleLabel(name: String?, kind: Kind): String {
 }
 
 /** 신호 하나에서 읽은 것 */
-data class Reading(val weight: Double? = null, val battery: Int? = null)
+data class Reading(val weight: Double? = null, val battery: Int? = null, /** 저울이 스스로 계산해 보낸 유량(g/s) */ val flow: Double? = null)
 
 object Protocol {
     private fun ByteArray.u(i: Int) = this[i].toInt() and 0xff
@@ -170,7 +170,8 @@ object Protocol {
         for (i in 0 until 19) x = x xor d.u(i)
         if (x != d.u(19)) return Reading()
         val w = ((d.u(7) shl 16) or (d.u(8) shl 8) or d.u(9)) / 100.0
-        return Reading(if (d.u(6) == 1 || d.u(6) == 45) -w else w, d.u(13).takeIf { it <= 100 })
+        val f = ((d.u(11) shl 8) or d.u(12)) / 100.0
+        return Reading(if (d.u(6) == 1 || d.u(6) == 45) -w else w, d.u(13).takeIf { it <= 100 }, if (d.u(10) == 1 || d.u(10) == 45) -f else f)
     }
 
     private fun difluid(d: ByteArray): Reading {
