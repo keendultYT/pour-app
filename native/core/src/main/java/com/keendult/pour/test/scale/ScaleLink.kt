@@ -57,6 +57,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     var other: ScaleLink? = null
     /** 연결했거나 연결 중인 기기 */
     val address get() = if (_state.value.demo) "demo" else if (_state.value.link == Link.OFF && !retrying) "" else target
+    /** 같이 쓰는 압력센서 */
+    var gauge: PressureLink? = null
     /** 앱 사용 로그에 적는 곳 */
     var log: (String) -> Unit = {}
     /** 의견 보내기용: 저울이 보낸 최근 30초 신호와 주변에서 보인 이름. 폰에 저장하지 않음 */
@@ -156,6 +158,8 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         val name = r.scanRecord?.deviceName ?: r.device.name ?: known[addr]
         val isKnown = addr in known || cup && prefs.contains("cup:$addr")
         if (addr == other?.address) return
+        // 압력센서는 저울이 아님: 센서 쪽에 알려 줌
+        if (Gauge.isGauge(name, r.scanRecord?.serviceUuids?.map { it.uuid }.orEmpty())) { (gauge ?: other?.gauge)?.heard(addr); return }
         if (!isKnown && !looksLikeScale(name, r.scanRecord?.serviceUuids?.map { it.uuid }.orEmpty())) return
         if (!picking) {
             if (_state.value.link != Link.OFF) return
@@ -195,9 +199,9 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
     var active = false
     /** 처음 1분은 빠르게, 그 뒤로는 배터리를 아끼며 찾음 */
     private var calm = false
-    fun wake() { active = true; byUser = false; skip.clear(); gone.clear(); calm = false; misses = 0; autoConnect() }
+    fun wake() { active = true; byUser = false; skip.clear(); gone.clear(); calm = false; misses = 0; gauge?.wake(); autoConnect() }
     /** 화면에서 내려가면 찾기를 멈춤 (연결된 저울은 그대로) */
-    fun rest() { active = false; if (!picking) stopScan() }
+    fun rest() { active = false; gauge?.rest(); if (!picking) stopScan() }
 
     fun autoConnect() {
         if (cup || byUser || picking || _state.value.demo || _state.value.link != Link.OFF || !bluetoothOn) return

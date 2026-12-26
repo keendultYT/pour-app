@@ -74,19 +74,23 @@ fun amount(r: Record) = "${r.poured.g()}g" + (if (r.seconds > 0) " · ${clock(r.
 fun day(ms: Long): String = SimpleDateFormat("M월 d일 (E) a h:mm", Locale.KOREAN).format(Date(ms))
 
 @Composable
-fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier, /** 어디서 내린 기록만 볼지: s 저울, b 레시피북, 빈 값 모두 */ kind: String = "", onKind: (String) -> Unit = {}) = Column(modifier.fillMaxSize().background(pour.bg)) {
+fun RecordList(list: List<Record>, selected: String?, onOpen: (String) -> Unit, onBackup: () -> Unit, modifier: Modifier = Modifier, /** 어디서 내린 기록만 볼지: s 저울, b 레시피북, 빈 값 모두 */ kind: String = "", onKind: (String) -> Unit = {}, shots: List<com.keendult.pour.test.scale.Shot> = emptyList()) = Column(modifier.fillMaxSize().background(pour.bg)) {
     Row(Modifier.fillMaxWidth().padding(start = EDGE, end = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChipRow(listOf("s" to "저울", "b" to "레시피북", "" to "모두"), kind, onKind, Modifier.weight(1f))
+        ChipRow(listOfNotNull("s" to "저울", if (shots.isNotEmpty() || kind == "e") "e" to "에스프레소" else null, "b" to "레시피북", "" to "모두"), kind, onKind, Modifier.weight(1f))
         androidx.compose.material3.TextButton(onBackup) { Text("백업", color = pour.acc, style = MaterialTheme.typography.titleSmall) }
     }
-    if (list.isEmpty()) {
+    val espresso = if (kind == "e" || kind.isEmpty()) shots else emptyList()
+    if (list.isEmpty() && espresso.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-            Text(when (kind) { "s" -> "아직 저울 화면에서 내린 기록이 없어요.\n측정하고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요."; "b" -> "아직 레시피북에서 내린 기록이 없어요.\n레시피를 골라 내리면 여기에 모여요."; else -> "아직 기록이 없어요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요." }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Text(when (kind) { "s" -> "아직 저울 화면에서 내린 기록이 없어요.\n측정하고 나서 기록 저장을 누르거나\n레시피를 골라 내리면 여기에 모여요."; "e" -> "아직 에스프레소 기록이 없어요.\n압력센서를 켜고 레버를 누르면\n한 샷씩 기록할 수 있어요."; "b" -> "아직 레시피북에서 내린 기록이 없어요.\n레시피를 골라 내리면 여기에 모여요."; else -> "아직 기록이 없어요.\n지금 쓰던 Pour 기록은 위의 백업에서 가져올 수 있어요." }, color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         return@Column
     }
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(list, key = { it.id }) { r ->
+        val rows: List<Any> = if (espresso.isEmpty()) list else if (list.isEmpty()) espresso else (list + espresso).sortedByDescending { if (it is Record) it.date else (it as com.keendult.pour.test.scale.Shot).date }
+        items(rows, key = { if (it is Record) it.id else (it as com.keendult.pour.test.scale.Shot).id }) { x ->
+            if (x is com.keendult.pour.test.scale.Shot) { ShotRow(x, x.id == selected, Modifier.animateItem()) { onOpen(x.id) }; return@items }
+            val r = x as Record
             val on = r.id == selected
             PressBox(
                 { onOpen(r.id) }, Modifier.fillMaxWidth().animateItem(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt,

@@ -1,0 +1,139 @@
+package com.keendult.pour.test
+
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattService
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanResult
+import android.content.Context
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.keendult.pour.test.data.*
+import com.keendult.pour.test.scale.*
+import com.keendult.pour.test.ui.versus
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+private fun hex(s: String) = s.split(" ").map { it.toInt(16).toByte() }.toByteArray()
+
+/** 압력센서의 말과 한 샷의 시작 · 끝 */
+class ShotMeterTest {
+    @Test fun reads() {
+        assertEquals(Gauge.Press(8.53, 76), Gauge.read(hex("02 1b 00 00 03 55 4c 00 00 00")))
+        assertNull(Gauge.read(hex("03 0b 00 00 03 55 4c 00 00 00"))); assertNull(Gauge.read(hex("02 1b 00"))); assertNull("말이 안 되는 압력", Gauge.read(hex("02 1b 00 00 ff ff 4c 00 00 00")))
+    }
+    @Test fun notScale() {
+        for (n in listOf("BOOKOO_EM", "BOOKOO_EM 123456", "bookoo_em_1")) { assertTrue(Gauge.isGauge(n)); assertFalse(looksLikeScale(n, emptyList())); assertFalse(surelyScale(n, listOf(Gauge.SERVICE))) }
+        assertFalse(looksLikeScale(null, listOf(Gauge.SERVICE))); assertFalse(Gauge.isGauge("BOOKOO_SC")); assertTrue(surelyScale("BOOKOO_SC 1", emptyList())); assertFalse(Gauge.isGauge(null))
+    }
+
+    private val m = ShotMeter(); private var t = 100.0
+    /** [f] = 흐른 시간 → 압력, 저울 */
+    private fun run(sec: Double, alive: Boolean = true, f: (Double) -> Pair<Double, Double?>) { val a = t; while (t < a + sec) { val (p, w) = f(t - a); m.tick(t, p, alive, w); t += .033 } }
+
+    @Test fun demoShot() {
+        run(60.0) { DemoShot.bar(it) to DemoShot.cup(it, 36.0) }
+        val e = m.finished!!; assertEquals(35.0, e.seconds, 1.0); assertEquals(8.4, e.peak, .1); assertEquals(36.4, e.out!!, .3); assertEquals(10.5, e.first!!, 1.5)
+        assertTrue(e.points.size in 120..230); assertEquals(0.0, e.points.first().t, 1e-6)
+    }
+    @Test fun cupNotTared() {   // 영점을 안 눌러도 컵 무게는 빠짐
+        run(60.0) { DemoShot.bar(it) to 212.0 + DemoShot.cup(it, 36.0) }; assertEquals(36.4, m.finished!!.out!!, .4)
+    }
+    @Test fun cupPlacedLate() {   // 누른 뒤에 컵을 올려도, 다 받고 들어도 커피로 세지 않음
+        run(60.0) { DemoShot.bar(it) to DemoShot.cup(it, 36.0) + if (it > 8) 150.0 else 0.0 }; assertEquals(36.4, m.finished!!.out!!, .6)
+    }
+    @Test fun noScale() { run(60.0) { DemoShot.bar(it) to null }; val e = m.finished!!; assertNull(e.out); assertNull(e.first); assertEquals(35.0, e.seconds, 1.0) }
+    @Test fun soakThenPull() {   // 뜸 들이고 압력을 뺐다가 다시 눌러도 한 샷
+        run(70.0) { x -> (if (x in 2.0..5.0) 3.0 else if (x in 15.0..40.0) 8.0 else 0.0) to if (x < 18) 0.0 else ((x - 18) * 1.6).coerceAtMost(35.0) }
+        assertEquals(38.0, m.finished!!.seconds, .5); assertEquals(35.0, m.finished!!.out!!, .5)
+    }
+    @Test fun nudge() { run(20.0) { x -> (if (x in 2.0..3.0) .8 else 0.0) to 0.0 }; assertNull(m.finished); assertFalse(m.running) }   // 살짝 건드린 것은 샷이 아님
+    @Test fun startsPressed() { run(5.0) { 6.0 to 0.0 }; assertFalse("이미 눌린 채로는 시작 안 함", m.running); run(1.0) { 0.0 to 0.0 }; run(1.0) { 6.0 to 0.0 }; assertTrue(m.running) }
+    @Test fun blink() {   // 신호가 잠깐 끊겨도 이어지고, 오래 끊기면 거기까지
+        run(8.0) { DemoShot.bar(it + 5) to null }; assertTrue(m.running); run(4.0, false) { 0.0 to null }; assertTrue(m.running); run(3.0) { 7.0 to null }; assertTrue(m.running)
+        run(12.0, false) { 0.0 to null }; assertEquals(15.0, m.finished!!.seconds, .6)
+    }
+    @Test fun byHand() { m.tick(t, 0.0, true, 0.0); m.start(t); run(3.0) { 5.0 to it }; m.stop(t); assertEquals(3.0, m.finished!!.seconds, .2); m.reset(); assertNull(m.finished); run(1.0) { 0.0 to 0.0 }; m.start(t); run(2.0) { 0.0 to 0.0 }; m.stop(t); assertNull("아무것도 안 했으면 기록 없음", m.finished) }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = QuietApp::class)
+class GaugeLinkTest {
+    private val ctx = ApplicationProvider.getApplicationContext<Context>()
+    private val adapter = ctx.getSystemService(BluetoothManager::class.java).adapter
+    private fun pass(ms: Long) = ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+
+    /** 저울을 찾던 중에 센서가 보이면 저울이 아니라 센서로 붙고, 저울 찾기는 이어짐 */
+    @Test fun joins() {
+        shadowOf(adapter).setEnabled(true); ctx.getSharedPreferences("scale", 0).edit().clear().commit()
+        val mac = "AA:BB:CC:DD:EE:31"; val dev = adapter.getRemoteDevice(mac); shadowOf(dev).setName("BOOKOO_EM 1234")
+        val l = ScaleLink(ctx); val p = PressureLink(ctx); l.gauge = p; l.wake(); pass(500)
+        @Suppress("DEPRECATION") shadowOf(adapter.bluetoothLeScanner).scanCallbacks.first().onScanResult(1, ScanResult(dev, null, -40, 0L)); pass(3500)
+        assertEquals(Link.OFF, l.state.value.link); assertTrue(l.state.value.searching); assertTrue(l.known().isEmpty()); assertEquals(Link.CONNECTING, p.state.value.link)
+        val g = shadowOf(dev).bluetoothGatts.last(); val sh = shadowOf(g); val s = BluetoothGattService(Gauge.SERVICE, 0)
+        val n = BluetoothGattCharacteristic(Gauge.NOTIFY, BluetoothGattCharacteristic.PROPERTY_NOTIFY, 17); s.addCharacteristic(n); s.addCharacteristic(BluetoothGattCharacteristic(Gauge.WRITE, BluetoothGattCharacteristic.PROPERTY_WRITE, 17))
+        sh.addDiscoverableService(s); sh.allowCharacteristicNotification(n); sh.notifyConnection(mac); repeat(40) { pass(100) }
+        assertEquals(Link.ON, p.state.value.link); assertTrue("시작 명령", sh.latestWrittenBytes!!.contentEquals(Gauge.START))
+        sh.gattCallback.onCharacteristicChanged(g, n, hex("02 1b 00 00 03 84 5a 00 00 00")); pass(50); assertEquals(9.0, p.bar, .001); assertTrue(p.live); assertEquals(90, p.state.value.battery)
+        pass(3000); assertFalse("조용하면 끊긴 신호", p.live)
+        p.disconnect(); pass(2000); assertEquals(Link.OFF, p.state.value.link); assertEquals(0.0, p.bar, 0.0)
+        p.heard(mac); assertEquals("직접 끊었으면 다시 안 붙음", Link.OFF, p.state.value.link); l.wake(); p.heard(mac); assertEquals(Link.CONNECTING, p.state.value.link); l.rest(); l.stopScan()
+    }
+    /** 저울이 붙은 뒤에만 따로 찾고, 내리는 중에는 쉼 */
+    @Test fun looks() {
+        shadowOf(adapter).setEnabled(true); val p = PressureLink(ctx); val sc = shadowOf(adapter.bluetoothLeScanner); val a = sc.scanCallbacks.size
+        fun n() = sc.scanCallbacks.size
+        p.tend(true, false); assertEquals(a, n()); p.wake(); p.tend(false, false); assertEquals(a, n()); p.tend(true, false); assertEquals(a + 1, n()); p.tend(true, true); assertEquals(a, n())
+        p.tend(true, false); assertEquals("너무 자주 다시 찾지 않음", a, n()); pass(13_000); p.tend(true, false); assertEquals(a + 1, n()); p.rest(); assertEquals(a, n())
+    }
+}
+
+/** 앱에서: 저절로 바뀌기 · 되돌리기 · 기록 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-port-xhdpi")
+class EspressoTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private inline fun <reified T : androidx.lifecycle.ViewModel> of() = ViewModelProvider(rule.activity)[T::class.java]
+    private val vm get() = of<ScaleViewModel>(); private val app get() = vm.getApplication<PourApp>()
+    private fun pass(sec: Double) { Snapshot.sendApplyNotifications(); repeat((sec * 20).toInt()) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); rule.mainClock.advanceTimeBy(50) } }
+    private fun until(what: String, ok: () -> Boolean) { for (i in 0..900) { if (ok()) return; Thread.sleep(3); pass(.1) }; error(what) }
+    private fun begin() { rule.mainClock.autoAdvance = false; until("ready") { of<ShelfViewModel>().shelf.ready.value && of<RecipeViewModel>().ready }; pass(1.0) }
+    private fun snap(n: String) = rule.onAllNodes(isRoot()).onLast().captureRoboImage("build/shots/esp_$n.png")
+    private fun tap(s: String) { rule.onAllNodes(hasText(s) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(.6) }
+    private fun shown(s: String) = rule.onAllNodes(hasText(s, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun wholeShot() {
+        begin(); val had = vm.records.list.value.size; vm.tryShot(); for (i in 1..3) { pass(.1); snap("turn$i") }; pass(1.0); assertNotNull(vm.ui.shot); assertTrue(shown("레버를 누르면 시작돼요")); snap("wait")
+        tap("카페랏 로봇 · 18g → 36g"); snap("set"); tap("플레어"); rule.onNode(hasContentDescription("원두 늘리기")).performSemanticsAction(SemanticsActions.OnClick); pass(.3); assertEquals(ShotSet("플레어", 18.5, 36.0), vm.shotSet); tap("이대로 하기")
+        app.gauge.again(); until("run") { vm.ui.running }; pass(3.0); assertTrue(shown("뜸 들이는 중")); snap("soak"); until("drip") { (vm.ui.shot!!.weight ?: 0.0) > 15 }; assertTrue(shown("g 더")); snap("pull")
+        until("full") { vm.ui.shot!!.full }; pass(.3); assertTrue(shown("레버를 놓아요") || shown("마무리하는 중")); assertEquals(1, vm.alarm); until("done") { vm.ui.shot!!.done != null }; pass(1.0); snap("done"); assertTrue(shown("플레어 한 샷"))
+        tap("기록하기"); pass(1.0); assertEquals(1, vm.shots.size); assertEquals("핸드드립 기록에는 안 섞임", had, vm.records.list.value.size); assertEquals("플레어", vm.ui.shot!!.past?.machine); snap("next")
+        // 백업에 담기고 되돌아옴
+        val text = runBlocking { app.backup.export(1L) }; val o = JSONObject(text); assertEquals(vm.shots[0], shotsIn(o)[0].copy(date = vm.shots[0].date, points = vm.shots[0].points, seconds = vm.shots[0].seconds, peak = vm.shots[0].peak, out = vm.shots[0].out, first = vm.shots[0].first))
+        vm.deleteShot(vm.shots[0].id); pass(1.0); assertTrue(vm.shots.isEmpty()); runBlocking { app.backup.apply(app.backup.read(text)) }; pass(1.0); assertEquals(1, vm.shots.size); assertEquals(1, app.backup.kept.value.shots)
+        vm.gaugeOff(); pass(1.0); assertNull(vm.ui.shot); assertEquals(Link.OFF, vm.scale.state.value.link); snap("back")
+    }
+    @Test fun dripFirst() {   // 핸드드립을 내리는 중에는 안 바뀌고, 끝나면 바뀜
+        begin(); vm.scale.startDemo(); pass(1.0); vm.startStop(); pass(3.0); assertTrue(vm.ui.running); app.gauge.startDemo(); pass(1.0); assertNull(vm.ui.shot); assertTrue(vm.ui.running); snap("hold")
+        vm.reset(); pass(.5); assertNotNull(vm.ui.shot); vm.espressoOn(false); pass(.5); assertNull(vm.ui.shot); vm.espressoOn(true); pass(.5); assertNotNull(vm.ui.shot)
+        val r = of<RecipeViewModel>().book.all.first(); vm.pick(r); pass(.5); assertNull("레시피를 고르면 핸드드립", vm.ui.shot); vm.pick(null); pass(.5); assertNotNull(vm.ui.shot); vm.gaugeOff()
+    }
+    @Test fun redo() { begin(); vm.tryShot(); until("run") { vm.ui.running }; pass(3.0); vm.reset(); pass(.5); assertFalse(vm.ui.running); assertNull(vm.ui.shot!!.done); pass(12.0); assertFalse("체험은 시작을 누를 때까지 쉼", vm.ui.running); vm.startStop(); pass(2.0); assertTrue(vm.ui.running); vm.gaugeOff(); pass(.5); assertNull(vm.ui.shot) }
+    @Test fun panel() { begin(); of<ScaleViewModel>(); vm.scale.startDemo(); pass(1.0); tap("체험 저울"); assertTrue(shown("에스프레소 압력센서")); snap("panel"); tap("압력센서 없이 체험하기"); pass(.5); assertNotNull(vm.ui.shot); tap("체험 저울"); snap("panel_on"); assertTrue(shown("에스프레소 화면으로 보기")); vm.gaugeOff() }
+    @Test fun compares() { val a = Shot("a", 1, "플레어", 18.0, 36.0, 30.0, 8.0, 36.0, 8.0, emptyList()); assertEquals("지난 샷보다 최고 압력이 0.7bar 높아요", versus(8.7, 30.0, a)); assertEquals("지난 샷과 압력이 비슷하고 4초 짧아요", versus(8.1, 26.0, a)); assertEquals("지난 샷과 거의 같아요", versus(8.0, 30.4, a)) }
+}

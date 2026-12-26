@@ -52,14 +52,14 @@ val NAME_PREFIX = listOf(
 /** 회사 이름 없이 모델 이름만 보내는 것도 있어 이름 어디에 있든 봄 (베이직 3는 'Basic3'로 시작하기도 함 · Beanconqueror) */
 private val NAME_PART = listOf("timemore", "basic3", "basic 3", "basic_3", "basic-3", "tes017", "bookoo", "felicita", "acaia", "difluid", "microbalance", "hiroia", "bm-esp")
 
-fun looksLikeScale(name: String?, services: Collection<UUID>): Boolean =
-    services.any { it in Gatt.SERVICES } || scaleName(name)
+fun looksLikeScale(name: String?, services: Collection<UUID>): Boolean = !Gauge.isGauge(name, services) &&
+    (services.any { it in Gatt.SERVICES } || scaleName(name))
 
 private fun scaleName(name: String?) = name != null && name.trim().lowercase().let { n -> isManta(n) || NAME_PREFIX.any(n::startsWith) || NAME_PART.any { it in n } }
 
 /** 저절로 붙어도 되는 것. 이름이 저울이거나, 저울 회사만 쓰는 통로 번호일 때. FFF0·FFE0은 다른 기기도 흔히 써서 이름까지 봐야 함 */
-fun surelyScale(name: String?, services: Collection<UUID>) =
-    scaleName(name) || services.any { it in Gatt.SERVICES && it != Gatt.FFF0 && it != Gatt.FELICITA }
+fun surelyScale(name: String?, services: Collection<UUID>) = !Gauge.isGauge(name, services) &&
+    (scaleName(name) || services.any { it in Gatt.SERVICES && it != Gatt.FFF0 && it != Gatt.FELICITA })
 
 /** 만타브루 웨이마스터(ECS-02). 디센트와 통로 번호(FFF0·FFF4)가 같아 이름으로 먼저 가름 */
 fun isManta(name: String?) = name.orEmpty().lowercase().let { "weighmaster" in it || "mantabrew" in it }

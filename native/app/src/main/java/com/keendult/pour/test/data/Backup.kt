@@ -12,8 +12,8 @@ import org.json.JSONObject
 import java.io.File
 
 /** 항목별 개수 (화면에 보여 줄 것) */
-data class Counts(val records: Int = 0, val recipes: Int = 0, val beans: Int = 0, val waters: Int = 0, val cuppings: Int = 0, val grinds: Int = 0) {
-    val kept get() = listOf("레시피" to recipes, "원두" to beans, "물" to waters, "커핑" to cuppings, "입자 분석" to grinds).filter { it.second > 0 }
+data class Counts(val records: Int = 0, val recipes: Int = 0, val beans: Int = 0, val waters: Int = 0, val cuppings: Int = 0, val grinds: Int = 0, val shots: Int = 0) {
+    val kept get() = listOf("레시피" to recipes, "원두" to beans, "물" to waters, "커핑" to cuppings, "입자 분석" to grinds, "에스프레소" to shots).filter { it.second > 0 }
 }
 
 class BadBackup(message: String) : Exception(message)
@@ -26,7 +26,7 @@ data class Incoming(internal val rest: JSONObject, val records: List<Record>, va
 
 private fun countsOf(o: JSONObject, records: Int): Counts {
     fun n(k: String) = o.optJSONArray(k)?.length() ?: 0
-    return Counts(records, n("recipes"), n("beans"), n("waters"), n("cuppings"), n("grindscope"))
+    return Counts(records, n("recipes"), n("beans"), n("waters"), n("cuppings"), n("grindscope"), n("espresso"))
 }
 
 /**

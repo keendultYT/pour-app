@@ -29,6 +29,16 @@ import com.keendult.pour.test.data.g
 import com.keendult.pour.test.data.Kept
 import org.json.JSONObject
 import com.keendult.pour.test.scale.Sample
+import com.keendult.pour.test.scale.DemoShot
+import com.keendult.pour.test.scale.MACHINES
+import com.keendult.pour.test.scale.Shot
+import com.keendult.pour.test.scale.ShotEnd
+import com.keendult.pour.test.scale.ShotMeter
+import com.keendult.pour.test.scale.ShotPoint
+import com.keendult.pour.test.data.addShot
+import com.keendult.pour.test.data.dropShot
+import com.keendult.pour.test.data.shotsIn
+import kotlin.math.abs
 import com.keendult.pour.test.watch.tell
 import com.keendult.pour.test.widget.updateWidgets
 import kotlinx.coroutines.delay
@@ -57,6 +67,18 @@ data class ScaleUi(
     val ghost: Ghost? = null,
     /** 앱이 멈춰 재지 못한 구간 (그래프에 점선) */
     val gaps: List<Gap> = emptyList(),
+    /** 압력센서로 에스프레소를 내리는 중이면 */
+    val shot: ShotUi? = null,
+)
+
+/** 고른 머신과 원두(g) · 목표 커피(g) */
+data class ShotSet(val machine: String = MACHINES[0], val dose: Double = 18.0, val out: Double = 36.0) { val ratio get() = out / dose }
+
+/** 에스프레소 화면. [weight]가 null이면 저울 없이 압력과 시간만 */
+data class ShotUi(
+    val bar: Double = 0.0, val weight: Double? = null, val flow: Double = 0.0, val seconds: Double = 0.0, val running: Boolean = false, val set: ShotSet = ShotSet(),
+    /** 크게 보여 줄 할 일과 그 밑의 한 줄 */ val todo: String = "", val say: String = "", /** 목표에 닿음 */ val full: Boolean = false, val lost: Boolean = false,
+    val points: List<ShotPoint> = emptyList(), val past: Shot? = null, val done: ShotEnd? = null,
 )
 
 /** 듀얼 곡선에 필요한 것. [hold] = 가루가 머금는 물, [beans] = 아래 저울 무게에 섞인 원두 */
@@ -78,7 +100,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     var ui by mutableStateOf(ScaleUi(autoStart = meter.autoStart)); private set
 
     private fun now() = SystemClock.elapsedRealtime() / 1000.0
-    fun time() = brew?.time() ?: meter.time(now())
+    fun time() = brew?.time() ?: if (pulling) shot.time(now()) else meter.time(now())
 
     private var brew: Brew? = null
     /** 고른 레시피 (고른 원두 양으로 맞춘 것) */
@@ -102,7 +124,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     fun startWithBook(on: Boolean) { bookFirst = on; prefs.edit { putBoolean("bookFirst", on) } }
 
     private fun free(): Boolean {
-        if (brew?.active == true || meter.running) { scale.say("추출을 끝낸 뒤 바꿀 수 있어요"); return false }
+        if (brew?.active == true || meter.running || shot.running) { scale.say("추출을 끝낸 뒤 바꿀 수 있어요"); return false }
         return true
     }
     /** 저울 화면에서 쓸 레시피. null이면 레시피 없이. 추출 중이면 바꾸지 않고 false. [coffee] = 듀얼 목표 커피액 */
@@ -151,7 +173,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** 재는 중이 아닐 때 아래 저울이 없으면 남은 컵 저울로 한 대 모드. 재는 중에 끊겼으면 끝난 뒤에 */
     private fun settle() {
-        if (pour.pouring || pour.portioning || brew?.active == true || meter.running || !scale.promote()) return
+        if (pour.pouring || pour.portioning || brew?.active == true || meter.running || shot.running || !scale.promote()) return
         checking = false; meter.tare(0.0, true)
         if (brew != null) { fresh = true; if (result == null) { brew = null; arm() } }
     }
@@ -165,11 +187,12 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val t = now()
         settle(); watchRoles(t)
         // 소분하는 동안은 원두 무게를 추출로 보지 않음
-        if (pour.portioning || pour.brewing || pour.holding) { away = true; pour.flowing = false; if (!pour.brewing) pour.watch.show(null); return }
+        if (pour.portioning || pour.brewing || pour.holding) { away = true; if (shot.running) shot.reset(); pour.flowing = false; if (!pour.brewing) pour.watch.show(null); return }
         if (away) { away = false; if (meter.idle) meter.reset() }
         // 신호가 끊긴 동안은 마지막 무게로 끝을 판단하지 않음 (타이머는 실제 시간이라 계속 감)
         val live = scale.live
         val m = pour.mug.tick(t); mug = m
+        if (espresso(t, live)) return
         brew?.let { b ->
             demo()
             if (b.tick(t, scale.raw, live, scale.rawAt, m)) { undo(); scale.say("이어서 측정해요") }
@@ -235,19 +258,101 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    // ---------- 에스프레소 (압력센서) ----------
+    private val gauge = pour.gauge
+    private val shot = ShotMeter()
+    /** 지금 화면이 에스프레소 */
+    private var pulling = false
+    private var gaugeWas = false
+    /** 되돌리기를 눌러 핸드드립 화면으로 둠. 센서가 새로 붙거나 다시 고르면 풀림 */
+    var dripOnly by mutableStateOf(false); private set
+    private var news = false
+    private var wasDemo = false
+    private var shotZero = 0.0
+    private var shotTared = -9.0
+    var shotSet by mutableStateOf(ShotSet(prefs.getString("shotMc", null)?.takeIf { it in MACHINES } ?: MACHINES[0], prefs.getFloat("shotDose", 18f).toDouble(), prefs.getFloat("shotOut", 36f).toDouble())); private set
+    /** 저장한 샷. 새것부터 */
+    var shots by mutableStateOf<List<Shot>>(emptyList()); private set
+    /** 머신과 원두를 고르는 창 */
+    var shotAsk by mutableStateOf(false)
+
+    fun setShot(s: ShotSet) { shotSet = s; prefs.edit { putString("shotMc", s.machine); putFloat("shotDose", s.dose.toFloat()); putFloat("shotOut", s.out.toFloat()) } }
+    /** 압력센서가 붙어 있을 때 핸드드립과 에스프레소를 바꿈 */
+    fun espressoOn(on: Boolean) { if (shot.running || !free()) return; dripOnly = !on; news = false; step() }
+
+    /** 센서가 붙으면 에스프레소로. 핸드드립을 내리는 중이거나 레시피를 골라 둔 동안에는 그대로 두고, 끝난 뒤에 바꿈. 에스프레소 화면이면 true */
+    private fun espresso(t: Double, live: Boolean): Boolean {
+        val on = gauge.isOn
+        if (on && !gaugeWas) { dripOnly = false; news = !pulling; wasDemo = gauge.state.value.demo }
+        val gone = gaugeWas && !on; gaugeWas = on
+        gauge.tend(scale.isConnected && !scale.state.value.demo, pour.inBrew || shot.running)
+        val want = (on || shot.running || shot.finished != null) && !dripOnly && brew == null && result == null && meter.idle && meter.finished == null && meter.ghost == null
+        if (want != pulling) {
+            pulling = want; shotZero = 0.0
+            if (want) { meter.reset(); shot.reset(); if (news && !wasDemo) scale.say(TO_ESPRESSO); news = false; demoShot(true) }
+            else { shot.reset(); shotAsk = false; demoShot(false); if (gone || !on) scale.say(if (wasDemo) "체험을 끝냈어요" else "압력센서가 꺼져서 저울로 돌아왔어요") }
+        }
+        if (!pulling) return false
+        val m = mug; if (t - shotTared < 2.5 && abs(scale.raw) < .3) shotZero = 0.0
+        val was = shot.running; val ended = shot.finished != null
+        shot.tick(t, gauge.bar, gauge.live, m?.w ?: if (live) scale.raw - shotZero else null, if (m != null) pour.cup.rawAt else scale.rawAt)
+        if (was && shotLeft().let { it != null && it <= .5 } && !shotHit) { shotHit = true; alarm++ }
+        if (!shot.running) shotHit = false
+        if (!ended && shot.finished != null) buzz++
+        pour.flowing = shot.running; pour.watch.show(null)
+        publishShot(t); return true
+    }
+    private var shotHit = false
+    private fun shotLeft() = shot.weight?.takeIf { shot.first != null }?.let { shotSet.out - it }
+    private fun demoShot(on: Boolean) {
+        if (on && gauge.state.value.demo) gauge.again()
+        if (scale.state.value.demo) scale.demoAs(f = if (on && gauge.state.value.demo) { _ -> DemoShot.cup(gauge.demoTime, shotSet.out) } else null)
+    }
+    private fun publishShot(t: Double) {
+        val w = shot.weight; val r = shot.running; val sec = shot.time(t); val left = shotLeft(); val lost = r && !gauge.live
+        val (a, b) = when {
+            !r -> "레버를 누르면 시작돼요" to if (w != null) if (gauge.state.value.demo && gauge.demoTime < 0) "시작을 누르면 체험 샷이 나와요" else "컵을 올리고 영점을 눌러요" else "저울이 없으면 압력과 시간만 남아요"
+            lost -> "센서를 기다리는 중" to "압력 신호가 잠깐 끊겼어요"
+            w == null -> if (shot.low != null) "마무리하는 중" to "가장 높은 압력 ${shot.peak.g()}bar" else if (sec < 8 && shot.peak < 4) "뜸 들이는 중" to "약하게 누르고 기다려요" else "추출 중" to "가장 높은 압력 ${shot.peak.g()}bar"
+            left == null -> if (sec < 8 && shot.peak < 4 || shot.low != null) "뜸 들이는 중" to if (shot.low != null) "준비되면 다시 눌러요" else "약하게 누르고 기다려요" else "곧 나와요" to "천천히 힘을 올려요"
+            left <= .5 -> (if (shot.low != null) "마무리하는 중" else "레버를 놓아요") to "목표에 닿았어요"
+            shot.low != null -> "마무리하는 중" to "떨어지는 커피를 기다려요"
+            else -> "${left.g()}g 더" to "지금 ${maxOf(0.0, shot.flow).g()}g/s로 나와요"
+        }
+        val old = ui.shot; val pts = if (old != null && old.points.size == shot.points.size) old.points else shot.points.toList()
+        val s = ShotUi(shot.bar, w, shot.flow, sec, r, shotSet, a, b, left != null && left <= .5, lost, pts, shots.firstOrNull { it.machine == shotSet.machine }, shot.finished)
+        ui = ScaleUi(scale.isConnected, w ?: 0.0, shot.flow, sec, r, !r, meter.autoStart, shot = s, canTare = !r)
+    }
+    fun saveShot() {
+        val f = shot.finished ?: return; val d = System.currentTimeMillis(); val s = shotSet
+        val x = Shot("e$d", d, s.machine, s.dose, s.out, f.seconds, f.peak, f.out, f.first, f.points, gauge.state.value.demo); nextShot()
+        shots = listOf(x) + shots; step()
+        viewModelScope.launch { pour.backup.addShot(x); scale.say("기록했어요. 다음 샷에 겹쳐 보여요") }
+    }
+    fun dropShot() { nextShot(); step(); scale.say("기록하지 않았어요") }
+    private fun nextShot() { shot.reset(); if (gauge.state.value.demo) gauge.pause() }
+    fun deleteShot(id: String) { shots = shots.filter { it.id != id }; viewModelScope.launch { pour.backup.dropShot(id); scale.say("샷 기록을 지웠어요") } }
+    /** 센서 없이 해 보기 */
+    fun tryShot() { if (!free()) return; if (brew != null || meter.ghost != null) pick(null); if (!scale.isConnected) scale.startDemo(); gaugeWas = false; gauge.startDemo(); step() }
+    /** 센서 끊기. 체험이었으면 체험 저울도 같이 */
+    fun gaugeOff() { val d = gauge.state.value.demo; gauge.disconnect(); if (shot.running) shot.reset(); if (d && scale.state.value.demo) scale.disconnect() }
+
     private var mug: CupNow? = null
     private var asked = -9.0
 
     fun startStop() {
+        if (pulling) { if (shot.running) shot.stop(now()) else if (gauge.state.value.demo) gauge.again(4.5) else shot.start(now()); step(); return }
         brew?.let { b -> if (b.active) b.stop() else if (b.phase == Phase.PREP && scale.isConnected) { val raw = scale.raw; b.prepared(raw, scale.tare()); pour.mug.zero(now()) }; publish(); return }
         if (meter.running) meter.stop(now()) else meter.start(now()); publish()
     }
     fun tare() {
+        if (pulling) { if (!shot.running) { pour.mug.zero(now()); val r = scale.raw; shotZero = if (scale.tare()) { shotTared = now(); r } else r; if (scale.state.value.demo) shotZero = 0.0 }; return }
         brew?.let { b -> if (b.canTare) { val raw = scale.raw; b.tare(raw, scale.tare()); pour.mug.zero(now()) }; publish(); return }
         pour.mug.zero(now()); val sent = scale.tare(); meter.tare(scale.raw, sent); publish()
     }
     /** 레시피로 붓는 중에는 2초 안에 두 번 눌러야 취소 */
     fun reset() {
+        if (pulling) { nextShot(); step(); return }
         val b = brew
         if (b == null) { meter.clear(); publish(); return }
         if (b.active && now() - asked > 2) { asked = now(); scale.say("한 번 더 누르면 이번 추출을 취소해요"); return }
@@ -308,14 +413,18 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     // 위의 값이 다 만들어진 뒤에 시작해야 함
     init {
         viewModelScope.launch { records.load() }
+        viewModelScope.launch { pour.backup.load(); pour.backup.rev.collect { shots = pour.backup.book(::shotsIn) } }
         viewModelScope.launch {
             while (true) {
                 step()
-                delay(if (visible || meter.running || brew?.active == true) 33 else 500)
+                delay(if (visible || meter.running || shot.running || brew?.active == true) 33 else 500)
             }
         }
     }
 }
+
+/** 되돌리기 버튼이 같이 뜨는 알림 */
+internal const val TO_ESPRESSO = "압력센서가 연결돼 에스프레소로 바꿨어요"
 
 /** 듀얼 계기판과 곡선에 넣을 것 */
 fun Brew.dualUi(m: CupNow, more: Cup.() -> Cup = { this }): DualUi {

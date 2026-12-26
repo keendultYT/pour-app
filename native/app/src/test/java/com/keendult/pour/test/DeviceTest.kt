@@ -175,6 +175,12 @@ abstract class DeviceWalk {
         pass(.6); if (!vm.ui.running) step("fill_ready", true); until("run") { vm.ui.running }; pass(4.0); step("fill_pour", true); pass(14.0); step("fill_wait", true)
         until("draw") { vm.ui.guide?.phase == com.keendult.pour.test.scale.Phase.DRAW }; pass(1.0); step("fill_draw", true); vm.reset(); vm.reset(); vm.pick(null); app.scale.disconnect(); pass(1.5); step("fill_back", false)
         app.scale.startDemo(); pass(1.0); vm.startStop(); pass(if (fills) .4 else .8); step("fill_free", true); pass(12.0); step("fill_free2", true); vm.reset(); vm.reset(); app.scale.disconnect(); pass(1.0)
+        // 에스프레소: 압력센서가 붙으면 바뀌고, 누르면 메뉴가 내려가고, 끝나면 결과
+        vm.tryShot(); pass(1.5); step("shot_wait", false); over { vm.shotAsk = true }; page("shot_set"); shut { vm.shotAsk = false }
+        until("shot") { vm.ui.shot!!.running }; pass(2.0); step("shot_soak", true); until("drip") { (vm.ui.shot!!.weight ?: 0.0) > 12 }; step("shot_pull", true)
+        until("done") { vm.ui.shot!!.done != null }; pass(1.5); under = emptySet(); val back = all().map { it.id }.toSet(); under = back.filter { n -> all().first { it.id == n }.let { x -> (sequenceOf(x) + up(x)).none { it.config.getOrNull(SemanticsProperties.TestTag) == "shot_end" } } }.toSet(); page("shot_done")
+        vm.saveShot(); pass(5.0); under = emptySet(); step("shot_next", false); sub("기록"); pass(1.5); page("shot_records"); if (fills) { rule.onAllNodes(hasText("카페랏 로봇 한 샷", substring = true) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(1.5) }; page("shot_detail")
+        menu("저울"); sub("저울"); pass(1.0); vm.gaugeOff(); vm.shots.forEach { vm.deleteShot(it.id) }; pass(5.0); step("shot_back", false)
     }
 
     protected open fun look() {

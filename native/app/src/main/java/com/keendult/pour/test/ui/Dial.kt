@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -83,10 +84,11 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     val hit = ui.hit; val seen = remember { intArrayOf(hit?.id ?: 0) }; val wave = remember { Animatable(1f) }
     LaunchedEffect(hit?.id) { if (hit != null && hit.id != seen[0]) { seen[0] = hit.id; if (!hit.over) { wave.snapTo(0f); wave.animateTo(1f, tween(900, easing = LinearEasing)) } } else seen[0] = hit?.id ?: 0 }
     val combo = (hit?.streak ?: 0) >= 3; val flight = LocalFlight.current
-    val ring by animateFloatAsState((guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
+    val shot = ui.shot; val keptShot = remember { arrayOfNulls<com.keendult.pour.test.ShotUi>(1) }; if (shot != null) keptShot[0] = shot
+    val ring by animateFloatAsState((shot?.let { (it.bar / 12).coerceIn(0.0, 1.0) } ?: guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
     BoxWithConstraints(
         modifier.aspectRatio(1f).onGloballyPositioned { if (ui.recipe != null) { flight.dial = it.boundsInWindow(); flight.at = SystemClock.uptimeMillis() } }.clearAndSetSemantics {
-            testTag = "dial"; contentDescription = "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "") + (ui.dual?.let { ", 커피액 ${shown(it.cup)}그램" } ?: "")
+            testTag = "dial"; contentDescription = if (shot != null) "압력 ${shot.bar.g()}바, 시간 ${clock2(shot.seconds)}" + (shot.weight?.let { ", 커피 ${shown(it)}그램" } ?: "") else "무게 ${shown(ui.weight)}그램, 시간 ${clock2(ui.seconds)}, 유량 초당 ${max(0.0, ui.flow).g()}그램" + (guide?.let { ", ${it.lab} ${it.sub}" } ?: "") + (ui.dual?.let { ", 커피액 ${shown(it.cup)}그램" } ?: "")
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -96,7 +98,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             val k = size.width / 300f; val q = wave.value * .9f; val big = if (combo) 2.6f else 1.3f
             val o = center
             drawCircle(c.ring, 149 * k)
-            val turn = guide?.let { if (it.phase == Phase.READY) (old?.second ?: 0f) * drop.toDouble() else ring.toDouble() } ?: if (ui.idle) 0.0 else t % 60 / 60
+            val turn = if (shot != null) ring.toDouble() else guide?.let { if (it.phase == Phase.READY) (old?.second ?: 0f) * drop.toDouble() else ring.toDouble() } ?: if (ui.idle) 0.0 else t % 60 / 60
             val lit = floor(turn * N).toInt()
             for (i in 0 until N) {
                 val a = i.toDouble() / N * 2 * PI - PI / 2
@@ -104,7 +106,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
                 val up = if (q < .75f) sin(PI * clamp((q / .7f - i / 72f * .45f) / .45f)).toFloat() else 0f
                 val r = ((if (i % 6 == 0) 2.6f else 1.7f) + big * up) * k
                 drawCircle(c.dotOff, r, p)
-                val on = if (i < lit) 1f else if (i == lit && (guide != null || !ui.idle)) (turn * N - lit).toFloat() else 0f
+                val on = if (i < lit) 1f else if (i == lit && (guide != null || shot != null || !ui.idle)) (turn * N - lit).toFloat() else 0f
                 if (on > 0.02f) drawCircle(c.dotOn, r, p, alpha = on)
                 if (up > .02f) drawCircle(c.acc, r, p, alpha = up)
             }
@@ -129,6 +131,13 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
                 Spot(if (i == 0) "커피액(g)" else if (guide?.unit == "더한 물(g)") guide.unit else "부은 물(g)", d, DUAL_WEIGHT, y + .055f, .048f, c.dialText2, side = Side.RIGHT)
             }
             Rule(d, .19f, .568f, .81f, .568f)
+        } else androidx.compose.animation.AnimatedContent(shot != null, Modifier.fillMaxSize(), {
+            // 무게와 압력이 바뀔 때 숫자가 살짝 커지며 갈아탐
+            (androidx.compose.animation.fadeIn(tween(300, 90)) + androidx.compose.animation.scaleIn(spring(dampingRatio = .7f, stiffness = 320f), .86f)) togetherWith (androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.scaleOut(tween(180), .92f))
+        }, label = "mode") { press -> Box(Modifier.fillMaxSize()) { if (press) keptShot[0]?.let { s ->
+            Spot(s.bar.g(), d, .5f, .475f, .215f, num, FontWeight.SemiBold); Spot("압력(bar)", d, .5f, .545f, .052f, c.dialText2)
+            val x = if (s.weight != null) .315f else .5f; Spot(clock2(if (s.running) t else s.seconds), d, x, .69f, .105f, num, FontWeight.SemiBold); Spot("시간", d, x, .755f, .05f, c.dialText2)
+            if (s.weight != null) { Rule(d, .5f, .61f, .5f, .755f); Spot(shown(s.weight), d, .68f, .69f, .105f, num, FontWeight.SemiBold); Spot("커피(g)", d, .68f, .755f, .05f, c.dialText2) }
         } else {
             if (guide != null) Spot(guide.lab, d, .5f, .275f, .05f, c.dialText2, FontWeight.SemiBold)
             Box(Modifier.fillMaxSize().graphicsLayer { val z = 1 + sin(PI * clamp(wave.value * .9f / .35f)).toFloat() * if (combo) .1f else .045f; scaleX = z; scaleY = z; transformOrigin = TransformOrigin(.5f, .42f) }) {
@@ -140,7 +149,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
             Rule(d, .5f, .61f, .5f, .755f)
             Spot(max(0.0, ui.flow).g(), d, .68f, .69f, .105f, num, FontWeight.SemiBold)
             Spot("유량(g/s)", d, .68f, .755f, .05f, c.dialText2)
-        }
+        } } }
     }
 }
 

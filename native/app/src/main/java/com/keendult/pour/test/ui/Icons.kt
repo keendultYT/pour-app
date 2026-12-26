@@ -67,6 +67,7 @@ object Ico {
     val pause = line("pause", "M8.5 6.5v11M15.5 6.5v11", 3f)
     val more = line("more", "M12 5.5h.01M12 12h.01M12 18.5h.01", 3f)
     val tag = line("tag", "M4.5 5.5h8.5l6.5 6.5-6.5 6.5H4.5z")
+    val gauge = line("gauge", "M4.2 17.6a9 9 0 1 1 15.6 0M13.3 12.3l2.9-3.4M12 11.8a2 2 0 1 0 0 4a2 2 0 1 0 0-4")
     val curves = line("curves", "M4 18.5c4 0 4.5-9 8.5-9s4 4 7.5 4M4 13.5c4 0 5-8 9-8s4 2.5 7 2.5")
     val people = line("people", "M6 9a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0-6.4 0M3.5 19c.4-3.4 2.6-5.2 5.7-5.2s5.3 1.8 5.7 5.2M15.5 6.2a3 3 0 0 1 0 5.7M17.2 14.4c1.9.8 3 2.3 3.3 4.6", 2f)
     val trophy = line("trophy", "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3.4 4M17 6h3a3 3 0 0 1-3.4 4M12 14v4M8.5 20h7M10 18h4", 1.6f)

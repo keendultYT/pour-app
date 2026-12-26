@@ -46,6 +46,8 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     /** 레시피북에서 물을 붓는 중 */
     var pouring = false
     val scale by lazy { ScaleLink(this).also { s -> s.log = { trail.add("저울 · $it") }; s.other = ScaleLink(this, cup = true).also { it.other = s; it.log = { m -> trail.add("컵 저울 · $m") } } } }
+    /** 레버 머신의 압력센서 */
+    val gauge by lazy { com.keendult.pour.test.scale.PressureLink(this).also { it.log = { m -> trail.add("압력센서 · $m") }; scale.gauge = it } }
     /** 서버 밑 컵 저울 (듀얼) */
     val cup get() = scale.other!!
     val mug by lazy { com.keendult.pour.test.scale.CupReader(cup) }
