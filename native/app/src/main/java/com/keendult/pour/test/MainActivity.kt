@@ -406,7 +406,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
                     openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, pickAt = { rc.pickAt = it }, part = { part = it }, count = scaleOnes.size, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
-                    noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울은 메뉴에 있어요") }) else null,
+                    noScale = if (linkable && vm.ui.idle) ({ tab = 1 }) else null,
                 ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } }, card = card,
             )
             1 -> if (bookPart == 2) {

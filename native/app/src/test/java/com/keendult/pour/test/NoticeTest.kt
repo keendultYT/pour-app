@@ -24,9 +24,9 @@ class NoticeTest {
     private fun look(name: String) {
         rule.mainClock.autoAdvance = false; pass(20)
         rule.onAllNodes(hasText("레시피북") and hasClickAction()).onFirst().performClick(); pass(10)
-        ViewModelProvider(rule.activity)[ScaleViewModel::class.java].scale.say("다음부터 레시피북으로 열려요 · 저울은 메뉴에 있어요"); pass(8)
+        ViewModelProvider(rule.activity)[ScaleViewModel::class.java].scale.say("알림이 제목 옆에 다른 것을 가리지 않고 떠요"); pass(8)
         rule.onRoot().captureRoboImage("build/shots/notice_$name.png")
-        val b = rule.onNodeWithText("다음부터", substring = true).fetchSemanticsNode().boundsInRoot
+        val b = rule.onNodeWithText("알림이 제목", substring = true).fetchSemanticsNode().boundsInRoot
         assertTrue("$b", b.bottom < 60 * 2)
         rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.width < 1500 }.forEach { assertTrue("$b $it", it.intersect(b).let { x -> x.width <= 0 || x.height <= 0 }) }
     }

@@ -61,4 +61,11 @@ class TabletFixTest {
         RuntimeEnvironment.setQualifiers("w901dp-h1360dp-port-night-xhdpi"); rule.activityRule.scenario.recreate(); pass(2.0); assertTrue(on()); snap("pen_turned")
         rule.onAllNodes(field, true).onFirst().performTextInput(".5"); pass(.3); assertEquals("15.5", rule.onAllNodes(field, true).onFirst().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
+
+    /** '저울 없이 내리기'는 레시피북으로 가기만 함. 첫 화면 설정은 그대로 */
+    @Test @Config(qualifiers = "w412dp-h892dp-port-xhdpi") fun noScaleOnlyMoves() {
+        begin(); assertFalse(of<ScaleViewModel>().bookFirst); menu("저울 없이 내리기"); pass(1.0)
+        rule.onAllNodes(hasContentDescription("오늘의 레시피 뽑기")).onFirst().assertExists()
+        assertFalse(of<ScaleViewModel>().bookFirst); assertFalse(rule.activity.getSharedPreferences("ui", 0).getBoolean("bookFirst", false))
+    }
 }
