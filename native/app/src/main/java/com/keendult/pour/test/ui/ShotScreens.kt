@@ -353,7 +353,9 @@ internal fun ShotPanels(vm: ScaleViewModel) {
     BottomPanel(vm.shotAsk && s != null, { vm.shotAsk = false }) {
         val x = vm.shotSet; fun set(f: ShotSet) = vm.setShot(f)
         PanelTitle("어떤 샷인가요"); Note("한 번 고르면 다음에도 그대로예요.", Modifier)
-        Chips(MACHINES.map { it to it }, x.machine, { set(x.copy(machine = it)) }, Modifier.padding(top = 12.dp))
+        Label("기기"); val pen = vm.shotPen
+        Chips((MACHINES.dropLast(1) + vm.shotMine).map { it to it } + (MACHINES.last() to "직접 적기"), if (pen != null) MACHINES.last() else x.machine, vm::pickMachine)
+        AnimatedVisibility(pen != null) { val kept = remember { arrayOf("") }; if (pen != null) kept[0] = pen; Field("", kept[0], vm::nameMachine, Modifier.padding(top = 8.dp), hint = "쓰는 기기 이름", max = 20) }
         Label("원두(g)"); Stepper(x.dose.n(), "원두", { set(x.copy(dose = (x.dose - .5).coerceAtLeast(5.0))) }, { set(x.copy(dose = (x.dose + .5).coerceAtMost(30.0))) })
         Label("목표 커피(g)"); Stepper(x.out.n(), "목표 커피", { set(x.copy(out = (x.out - 1).coerceAtLeast(10.0))) }, { set(x.copy(out = (x.out + 1).coerceAtMost(100.0))) })
         Note("비율 1:${x.ratio.g()}", Modifier.padding(top = 4.dp))

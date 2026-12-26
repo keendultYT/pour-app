@@ -410,7 +410,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, pickAt = { rc.pickAt = it }, part = ::toPart, at = if (part == 3) 3 else 0, tryShot = vm::tryShot, line = vm::shotLine, count = scaleOnes.size + vm.shots.size, gauge = press.link == Link.ON, shot = { vm.shotAsk = true }, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, pickAt = { rc.pickAt = it }, part = ::toPart, at = if (part == 3) 3 else 0, tryShot = vm::tryShot, line = vm::shotLine, count = scaleOnes.size + vm.shots.size, gauge = press.link == Link.ON, shot = { vm.askShot() }, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
                     noScale = if (linkable && vm.ui.idle) ({ tab = 1 }) else null,
                 ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } }, card = card,
             ) }

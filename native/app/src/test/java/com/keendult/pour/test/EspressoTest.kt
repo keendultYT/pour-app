@@ -173,6 +173,11 @@ class EspressoTest {
         vm.deleteShot(vm.shots[0].id); pass(1.0); assertTrue(vm.shots.isEmpty()); runBlocking { app.backup.apply(app.backup.read(text)) }; pass(1.0); assertEquals(1, vm.shots.size); assertEquals(1, app.backup.kept.value.shots)
         tap("기록 1"); pass(1.0); assertTrue("에쏘에서 넘어가면 에스프레소 기록", shown("플레어 한 샷")); assertEquals("나가면 체험도 끝", Link.OFF, app.gauge.state.value.link); assertEquals(Link.OFF, vm.scale.state.value.link); assertNull(vm.ui.shot); tap("저울"); snap("back")
     }
+    @Test fun ownMachine() {   // 기기 이름을 직접 적고, 다음에는 칸으로 골라 씀
+        begin(); esso(); tap("카페랏 로봇 · 18g"); tap("직접 적기"); pass(.6); assertEquals("그 밖의 레버", vm.shotSet.machine); vm.nameMachine(" 로얄 프레스 "); pass(.4); assertEquals("로얄 프레스", vm.shotSet.machine); assertTrue(vm.shotMine.isEmpty()); snap("own"); tap("이대로 하기"); pass(.6); assertTrue(shown("로얄 프레스 · 18g"))
+        tap("로얄 프레스 · 18g"); pass(.6); assertNull(vm.shotPen); tap("플레어"); pass(.3); assertEquals("플레어", vm.shotSet.machine); assertEquals(listOf("로얄 프레스"), vm.shotMine); tap("로얄 프레스"); pass(.3); assertEquals("로얄 프레스", vm.shotSet.machine); snap("own2")
+        vm.pickMachine("그 밖의 레버"); vm.nameMachine("아주 긴 이름의 에스프레소 머신 모델 투"); pass(.4); assertEquals(20, vm.shotPen!!.length); snap("own_long"); vm.nameMachine("  "); assertEquals("그 밖의 레버", vm.shotSet.machine)
+    }
     @Test fun onlyInTab() {   // 브루잉 중에 센서를 켜도 화면이 안 바뀌고, 에쏘 칸에서만 붙음
         begin(); vm.scale.startDemo(); pass(1.0); app.gauge.wake(); app.gauge.heard("AA:BB:CC:DD:EE:01"); pass(.5); assertEquals(Link.OFF, app.gauge.state.value.link); assertNull(vm.ui.shot)
         vm.startStop(); pass(2.0); assertTrue(vm.ui.running); app.gauge.heard("AA:BB:CC:DD:EE:01"); pass(.5); assertEquals(Link.OFF, app.gauge.state.value.link); assertTrue(vm.ui.running); vm.reset(); vm.reset(); pass(.5)

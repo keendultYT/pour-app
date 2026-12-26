@@ -281,11 +281,24 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
     fun shotLine(bit: Int) { shotHide = shotHide xor bit; prefs.edit { putInt("shotHide", shotHide) }; step() }
     private var shotZero = 0.0
     private var shotTared = -9.0
-    var shotSet by mutableStateOf(ShotSet(prefs.getString("shotMc", null)?.takeIf { it in MACHINES } ?: MACHINES[0], prefs.getFloat("shotDose", 18f).toDouble(), prefs.getFloat("shotOut", 36f).toDouble())); private set
+    var shotSet by mutableStateOf(ShotSet(prefs.getString("shotMc", null)?.takeIf { it.isNotBlank() } ?: MACHINES[0], prefs.getFloat("shotDose", 18f).toDouble(), prefs.getFloat("shotOut", 36f).toDouble())); private set
     /** 저장한 샷. 새것부터 */
     var shots by mutableStateOf<List<Shot>>(emptyList()); private set
     /** 머신과 원두를 고르는 창 */
     var shotAsk by mutableStateOf(false)
+    /** 직접 적는 중인 기기 이름. 고르는 창에서 '직접 적기'를 눌렀을 때만 */
+    var shotPen by mutableStateOf<String?>(null); private set
+    private var shotOwn by mutableStateOf(prefs.getString("shotOwn", null).orEmpty())
+    /** 내가 적은 기기 이름: 마지막에 적은 것과 샷을 남긴 것 */
+    val shotMine get() = (listOf(shotOwn) + shotSet.machine + shots.map { it.machine }).filter { it.isNotBlank() && it !in MACHINES && (shotPen == null || it != shotSet.machine) }.distinct().take(6)
+    fun askShot() { shotPen = if (shotSet.machine == MACHINES.last()) "" else null; shotAsk = true }
+    /** 기기 고르기. 마지막 칸은 이름을 직접 적음 */
+    fun pickMachine(m: String) { if (m == MACHINES.last()) { if (shotPen == null) nameMachine("") } else { shotPen = null; setShot(shotSet.copy(machine = m)) } }
+    fun nameMachine(s: String) {
+        val t = s.replace('\n', ' ').take(20); val m = t.trim(); shotPen = t
+        if (m.isNotEmpty() && m !in MACHINES) { shotOwn = m; prefs.edit { putString("shotOwn", m) } }
+        setShot(shotSet.copy(machine = m.ifEmpty { MACHINES.last() }))
+    }
 
     fun setShot(s: ShotSet) { shotSet = s; prefs.edit { putString("shotMc", s.machine); putFloat("shotDose", s.dose.toFloat()); putFloat("shotOut", s.out.toFloat()) } }
     /** 에쏘 칸을 열고 닫음. 센서는 여기서만 저절로 붙고, 나가면 끊음 (사용자: 브루잉 할 때 잡히면 안 됨) */
