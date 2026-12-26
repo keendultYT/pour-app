@@ -40,8 +40,10 @@ data class ShotEnd(val seconds: Double, val peak: Double, val out: Double?, val 
 /**
  * 압력으로 시작과 끝을 아는 에스프레소 한 샷. 시간은 밖에서 초로 넣어 줌 → 기기 없이 시험할 수 있음.
  *  - 시작: 압력이 0.5bar를 0.3초 넘기면. 시간은 압력이 막 오르기 시작한 때부터
- *  - 끝: 압력이 0.3bar 밑으로 빠지고 2초, 커피도 더 안 떨어지면. 걸린 시간은 압력이 빠진 때까지
- *  - 커피가 나오기 전에 압력을 뺀 것은 뜸으로 보고 기다림
+ *  - 끝(저울이 있을 때): 압력이 아니라 커피로 앎. 압력이 0 가까이 빠진 뒤 무게가 3초 멈추거나, 나오던 중에 컵을 들면 그 순간까지
+ *    · 압력이 빠져도 주르륵 나오는 동안은 이어짐(길어도 45초). 몇 g 안 나왔을 때 뺀 것은 뜸으로 보고 12초, 첫 방울 전이면 25초 기다림
+ *    · 레버를 안 놓아 압력이 남아 있어도 커피가 10초 멈추면 끝. 컵을 잠깐 들었다 바로 놓으면 이어짐
+ *  - 끝(저울이 없을 때): 압력이 빠지고 4초. 시간은 압력이 빠진 때까지
  */
 class ShotMeter {
     var running = false; private set
@@ -67,6 +69,12 @@ class ShotMeter {
     private var raw: Double? = null
     private var rawAt = 0.0
     private var dropAt = -1.0
+    /** 무게가 마지막으로 움직인 때와 그 무게 */
+    private var moveT = 0.0
+    private var moveW = 0.0
+    /** 첫 방울 때의 기준. 여기서 15g 넘게 꺼지면 컵을 든 것 */
+    private var home: Double? = null
+    private var liftT = -1.0
     private val before = ArrayDeque<ShotPoint>()
 
     fun time(now: Double) = finished?.seconds ?: if (running) now - t0 else 0.0
@@ -82,16 +90,21 @@ class ShotMeter {
 
         val t = now - t0; peak = maxOf(peak, bar)
         if (points.isEmpty() || t - points.last().t >= .1) points += ShotPoint(t, bar, weight)
-        weight?.let { x -> if (first == null) { if (x < .5) dropAt = -1.0 else if (dropAt < 0) dropAt = t else if (t - dropAt >= .8) first = dropAt } }
+        weight?.let { x -> if (first == null) { if (x < .5) dropAt = -1.0 else if (dropAt < 0) dropAt = t else if (t - dropAt >= .8) { first = dropAt; home = zero } }
+            if (abs(x - moveW) >= .3) { moveW = x; moveT = t } }
+        // 컵을 들었다: 1초 안에 돌아오지 않으면 든 순간까지가 한 샷
+        val h = home
+        if (w != null && h != null && zero < h - 15) { if (liftT < 0) liftT = t; if (t - liftT >= 1) { lifted(liftT); return } } else liftT = -1.0
+        val still = if (liftT >= 0) 0.0 else t - moveT
         // 신호가 끊긴 동안은 압력이 빠진 것으로 보지 않고, 10초가 넘으면 마무리
-        if (!alive) { if (down < 0) down = now; if (now - down > 10) end(down - t0); return }
+        if (!alive) { if (down < 0) down = now; val x = now - down; if (x > 10 && (w == null || still >= 3 || x > 45)) end(if (w == null) down - t0 else maxOf(down - t0, moveT)); return }
         down = -1.0
-        if (bar >= .3) { low = null; return }
+        if (bar >= if (peak < 1.2) .3 else (peak * .25).coerceAtMost(1.0)) { low = null; if (w != null && first != null && (weight ?: 0.0) >= 10 && still >= 10) end(moveT); return }
         val from = low ?: t.also { low = it }; val gone = t - from
         if (peak < 1) { if (!byHand && gone > 3) reset(); return }
         val x = weight
-        val stop = if (x == null) gone >= 4 else if (first == null && x < 1) gone >= 25 else gone >= 2 && flow < .4 || gone >= 8
-        if (stop) { if (!byHand && from < 3) reset() else end(from) }
+        val stop = if (x == null || w == null) gone >= 4 else if (first == null && x < 1) gone >= 25 else gone >= 2 && still >= (if (x < 5) 12 else 3) || gone >= 45
+        if (stop) { val at = if (x == null || w == null || first == null) from else maxOf(from, moveT); if (!byHand && at < 3) reset() else end(at) }
     }
 
     /** 컵을 놓거나 들어 확 바뀐 무게는 커피로 세지 않음 */
@@ -120,12 +133,17 @@ class ShotMeter {
         for (p in l) if (points.isEmpty() || p.t - t0 - points.last().t >= .1) points += ShotPoint(p.t - t0, p.bar, p.w?.let { (it - zero).coerceAtLeast(0.0) })
         peak = l.maxOf { it.bar }
     }
+    /** 드는 손이 건드린 무게는 버리고, 들기 바로 전의 커피로 */
+    private fun lifted(at: Double) {
+        points.lastOrNull { it.t <= at - .2 }?.let { p -> weight = p.w; while (points.last().t > p.t) points.removeAt(points.size - 1) }
+        end(at)
+    }
     private fun end(sec: Double) { running = false; finished = ShotEnd(sec, peak, weight?.takeIf { it >= 1 }, first, thin(points)) }
 
     fun start(now: Double) { if (!running && finished == null) begin(listOf(ShotPoint(now, bar, raw)), true) }
-    fun stop(now: Double) { if (running) { val t = now - t0; if (peak < 1 && (weight ?: 0.0) < 1) reset() else end(low ?: t) } }
+    fun stop(now: Double) { if (running) { val t = now - t0; if (peak < 1 && (weight ?: 0.0) < 1) reset() else end(if (first != null) t else low ?: t) } }
     fun reset() { clear(); running = false; finished = null; ready = bar < .3 }
-    private fun clear() { points.clear(); before.clear(); peak = 0.0; first = null; low = null; over = -1.0; down = -1.0; dropAt = -1.0; weight = null; finished = null }
+    private fun clear() { points.clear(); before.clear(); peak = 0.0; first = null; low = null; over = -1.0; down = -1.0; dropAt = -1.0; moveT = 0.0; moveW = 0.0; home = null; liftT = -1.0; weight = null; finished = null }
 
     companion object {
         /** 저장할 때는 0.2초에 한 점 */

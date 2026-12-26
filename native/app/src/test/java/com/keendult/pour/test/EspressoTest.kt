@@ -47,7 +47,7 @@ class ShotMeterTest {
 
     @Test fun demoShot() {
         run(60.0) { DemoShot.bar(it) to DemoShot.cup(it, 36.0) }
-        val e = m.finished!!; assertEquals(35.0, e.seconds, 1.0); assertEquals(8.4, e.peak, .1); assertEquals(36.4, e.out!!, .3); assertEquals(10.5, e.first!!, 1.5)
+        val e = m.finished!!; assertEquals(35.6, e.seconds, 1.0); assertEquals(8.4, e.peak, .1); assertEquals(36.4, e.out!!, .3); assertEquals(10.5, e.first!!, 1.5)
         assertTrue(e.points.size in 120..230); assertEquals(0.0, e.points.first().t, 1e-6)
     }
     @Test fun cupNotTared() {   // 영점을 안 눌러도 컵 무게는 빠짐
@@ -61,6 +61,31 @@ class ShotMeterTest {
         run(70.0) { x -> (if (x in 2.0..5.0) 3.0 else if (x in 15.0..40.0) 8.0 else 0.0) to if (x < 18) 0.0 else ((x - 18) * 1.6).coerceAtMost(35.0) }
         assertEquals(38.0, m.finished!!.seconds, .5); assertEquals(35.0, m.finished!!.out!!, .5)
     }
+    // ---------- 끝은 커피로 (사용자: 압력이 낮아도 주루룩 나올 수 있음) ----------
+    /** 10초부터 1.5g/s, [cut]부터는 [tail]g/s */
+    private fun cup(x: Double, cut: Double, tail: Double, until: Double) = 200 + ((minOf(x, cut) - 10).coerceAtLeast(0.0)) * 1.5 + (minOf(x, until) - cut).coerceAtLeast(0.0) * tail
+    @Test fun runsOn() {   // 압력이 빠진 뒤 15초를 더 흘러도 안 끊김
+        run(42.0) { x -> (if (x in 1.0..25.0) 8.0 else .0) to cup(x, 25.0, .8, 40.0) }; assertTrue(m.running); run(3.0) { 0.0 to cup(42.0, 25.0, .8, 40.0) }
+        val e = m.finished!!; assertEquals(39.0, e.seconds, .7); assertEquals(34.5, e.out!!, .4)
+    }
+    @Test fun cupLifted() {   // 나오는 중에 컵을 들면 그 순간까지. 레버는 아직 눌린 채
+        run(28.0) { x -> (if (x > 1) 7.0 else 0.0) to if (x < 26) cup(x, 99.0, 0.0, 99.0) else 0.0 }
+        val e = m.finished!!; assertEquals(25.0, e.seconds, .3); assertEquals(24.0, e.out!!, .6); assertTrue(e.points.all { (it.w ?: 0.0) < 25 }); m.reset(); run(3.0) { 7.0 to 0.0 }; assertFalse("남은 압력으로 새 샷이 시작되지 않음", m.running)
+    }
+    @Test fun cupLiftedTared() { run(28.0) { x -> (if (x > 1) 7.0 else 0.0) to if (x < 26) cup(x, 99.0, 0.0, 99.0) - 200 else -200.0 }; assertEquals(24.0, m.finished!!.out!!, .6) }
+    @Test fun cupLiftedDripping() { run(33.0) { x -> (if (x in 1.0..25.0) 7.0 else 0.0) to if (x < 30) cup(x, 25.0, .8, 99.0) else 0.0 }; assertEquals(29.0, m.finished!!.seconds, .3) }
+    @Test fun cupPeek() {   // 잠깐 들었다 놓으면 이어짐
+        run(60.0) { x -> (if (x in 1.0..30.0) 7.0 else 0.0) to if (x in 20.0..20.6) 0.0 else cup(x, 30.0, 0.0, 99.0) }; assertEquals(29.0, m.finished!!.seconds, .7); assertEquals(30.0, m.finished!!.out!!, 1.5)
+    }
+    @Test fun cupSwapEarly() { run(40.0) { x -> (if (x in 1.0..30.0) 7.0 else 0.0) to if (x in 4.0..7.0) 0.0 else cup(x, 30.0, 0.0, 99.0) }; assertEquals("커피가 나오기 전에 컵을 바꿈", 30.0, m.finished!!.out!!, .5) }
+    @Test fun leverLeft() { run(45.0) { x -> (if (x < 1) 0.0 else if (x < 30) 7.0 else 2.0) to cup(x, 30.0, 0.0, 99.0) }; assertEquals("압력이 남아 있어도 커피가 멈추면 끝", 29.0, m.finished!!.seconds, .5) }
+    @Test fun residue() { run(40.0) { x -> (if (x < 1) 0.0 else if (x < 30) 7.0 else .6) to cup(x, 30.0, 0.0, 99.0) }; assertEquals("0이 아니라 0.6에 머물러도", 29.0, m.finished!!.seconds, .5) }
+    @Test fun choked() { run(40.0) { x -> (if (x > 1) 9.0 else 0.0) to 200.0 }; assertTrue("막혀서 안 나와도 누르는 동안은 이어짐", m.running) }
+    @Test fun fewDrops() {   // 뜸 들이며 몇 방울 나온 뒤 압력을 빼고 8초 쉬었다 눌러도 한 샷
+        run(70.0) { x -> (if (x in 1.0..8.0) 3.0 else if (x in 16.0..40.0) 8.0 else 0.0) to 200 + ((x - 4).coerceIn(0.0, 4.0)) * .5 + ((x - 18).coerceIn(0.0, 22.0)) * 1.5 }; assertEquals(35.0, m.finished!!.out!!, .6); assertEquals(39.0, m.finished!!.seconds, .7)
+    }
+    @Test fun scaleLost() { run(20.0) { x -> (if (x > 1) 7.0 else 0.0) to cup(x, 99.0, 0.0, 99.0) }; run(15.0) { 7.0 to null }; assertTrue("저울이 끊겨도 누르는 동안은 이어짐", m.running); run(6.0) { 0.0 to null }; assertEquals(34.0, m.finished!!.seconds, .5) }
+    @Test fun gaugeLost() { run(20.0) { x -> (if (x > 1) 7.0 else 0.0) to cup(x, 99.0, 0.0, 99.0) }; run(20.0, false) { x -> 0.0 to cup(20 + x, 35.0, 0.0, 99.0) }; assertEquals("센서가 꺼져도 커피로 끝을 앎", 34.0, m.finished!!.seconds, .7) }
     @Test fun nudge() { run(20.0) { x -> (if (x in 2.0..3.0) .8 else 0.0) to 0.0 }; assertNull(m.finished); assertFalse(m.running) }   // 살짝 건드린 것은 샷이 아님
     @Test fun startsPressed() { run(5.0) { 6.0 to 0.0 }; assertFalse("이미 눌린 채로는 시작 안 함", m.running); run(1.0) { 0.0 to 0.0 }; run(1.0) { 6.0 to 0.0 }; assertTrue(m.running) }
     @Test fun blink() {   // 신호가 잠깐 끊겨도 이어지고, 오래 끊기면 거기까지

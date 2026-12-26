@@ -315,8 +315,8 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             lost -> "센서를 기다리는 중" to "압력 신호가 잠깐 끊겼어요"
             w == null -> if (shot.low != null) "마무리하는 중" to "가장 높은 압력 ${shot.peak.g()}bar" else if (sec < 8 && shot.peak < 4) "뜸 들이는 중" to "약하게 누르고 기다려요" else "추출 중" to "가장 높은 압력 ${shot.peak.g()}bar"
             left == null -> if (sec < 8 && shot.peak < 4 || shot.low != null) "뜸 들이는 중" to if (shot.low != null) "준비되면 다시 눌러요" else "약하게 누르고 기다려요" else "곧 나와요" to "천천히 힘을 올려요"
-            left <= .5 -> (if (shot.low != null) "마무리하는 중" else "레버를 놓아요") to "목표에 닿았어요"
-            shot.low != null -> "마무리하는 중" to "떨어지는 커피를 기다려요"
+            left <= .5 -> (if (shot.low != null) "마무리하는 중" else "레버를 놓아요") to if (shot.low != null) "커피가 멈추거나 컵을 들면 끝나요" else "목표에 닿았어요"
+            shot.low != null -> "마무리하는 중" to "커피가 멈추거나 컵을 들면 끝나요"
             else -> "${left.g()}g 더" to "지금 ${maxOf(0.0, shot.flow).g()}g/s로 나와요"
         }
         val old = ui.shot; val pts = if (old != null && old.points.size == shot.points.size) old.points else shot.points.toList()
