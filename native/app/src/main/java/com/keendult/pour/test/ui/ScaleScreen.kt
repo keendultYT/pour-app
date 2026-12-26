@@ -26,6 +26,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -115,9 +116,11 @@ class ScaleActions(
 internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act: ScaleActions, hinge: Hinge? = LocalHinge.current, modifier: Modifier = Modifier, /** 내리기 전 넓은 자리에 보여 줄 지난 추출 */ past: Record? = null, /** 내리기 전 곡선 자리의 카드 */ card: Face? = null) {
     val curve = @Composable { m: Modifier -> CurveSlot(ui, past, card, m) }
     val big = LocalDensity.current.fontScale >= 1.4f
+    val side = LocalSide.current
+    val low = !side && androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 820 } // 가로로 편 폴드와 낮은 태블릿: 버튼 이름을 빼고 할 일 글 자리를 남김
     StageFrame(
-        { ScaleTop(ui, scale, act) }, { RecipeLine(ui, scale, act) }, { Dial(ui, time, it) }, { Hint(ui, scale) },
-        { t -> Controls(ui, act, labels = !big || !t && LocalWindowInfo.current.containerSize.height / LocalDensity.current.density > 780); AutoRow(ui, act) },
+        { ScaleTop(ui, scale, act) }, { ScaleTabs(ui, scale, act) }, { Dial(ui, time, it) }, { Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) { if (!side) RecipeLine(ui, scale, act); Hint(ui, scale) } },
+        { t -> Controls(ui, act, labels = (t || !low) && (!big || !t && LocalWindowInfo.current.containerSize.height / LocalDensity.current.density > 780)); AutoRow(ui, act) },
         { m, _ -> curve(m) },
         modifier.background(pour.bg), hinge = hinge,
     ) {
@@ -131,7 +134,7 @@ internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act
                 Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(8.dp)) {
                     Header(ui, scale, act)
                     curve(Modifier.fillMaxWidth().weight(1f))
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Hint(ui, scale, Modifier.weight(1f)); Controls(ui, act, labels = false, gap = 14.dp) }
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { if (!side) RecipeLine(ui, scale, act); Hint(ui, scale) }; Controls(ui, act, labels = false, gap = 14.dp) }
                 }
             }
             // 화면 분할처럼 아주 낮은 창: 원과 버튼을 나란히
@@ -139,7 +142,7 @@ internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act
                 Header(ui, scale, act)
                 Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Dial(ui, time, Modifier.size(min(w - pad * 2 - 216.dp, h - 100.dp)))
-                    Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { Hint(ui, scale); Controls(ui, act, labels = false, gap = 14.dp) }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) { if (!side) RecipeLine(ui, scale, act); Hint(ui, scale); Controls(ui, act, labels = false, gap = 14.dp) }
                 }
                 if (h > 370.dp) curve(Modifier.fillMaxWidth().height(h - 275.dp))
             }
@@ -148,17 +151,17 @@ internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act
                 val more = 130.dp * (den.fontScale - 1).coerceAtLeast(0f) + (if (ui.guide != null) 64.dp else 16.dp) + if (ui.dual != null) 20.dp else 0.dp
                 val dial = stageDial()
                 val names = h >= 600.dp // 낮은 폰은 버튼 이름을 빼고 곡선 자리를 남김
-                val room = h - dial - more - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
+                val room = h - dial - more - (if (side) 0.dp else 42.dp) - (if (ui.idle && ui.recipe == null) 304.dp else 244.dp) + if (names) 0.dp else 34.dp
                 val wait = card != null && ui.idle && ui.recipe == null && ui.ghost == null; val slim = 56.dp * den.fontScale.coerceAtLeast(1f)
                 val fits = room >= if (wait) slim else if (ui.idle) 0.dp else 95.dp * den.fontScale
                 Column(
-                    Modifier.fillMaxSize().then(if (fits) Modifier else Modifier.scrolls())
+                    Modifier.fillMaxSize().then(if (fits) Modifier else Modifier.scrolls(stay = false))
                         .padding(horizontal = pad).padding(bottom = 12.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
                 ) {
                     Header(ui, scale, act)
                     Dial(ui, time, Modifier.size(dial))
-                    Hint(ui, scale)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) { if (!side) RecipeLine(ui, scale, act); Hint(ui, scale) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Controls(ui, act, labels = names)
                         // 시작하면 자동 시작 줄이 접히면서 곡선 자리가 부드럽게 넓어짐
@@ -193,16 +196,20 @@ private fun CurveSlot(ui: ScaleUi, past: Record?, card: Face?, modifier: Modifie
 /** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 연습' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
 fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
-    APP, onPick == null,
-    { if (onPick != null) SubTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습"), at, onPick) }, start,
+    APP, onPick?.let { { ScaleTabs(at, count, it) } }, start,
 ) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 
-/** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기 */
 @Composable
-private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.fillMaxWidth().height(STAGE_LINE), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-    Box(Modifier.weight(1f)) {
+private fun ScaleTabs(at: Int, count: Int, onPick: (Int) -> Unit) = MenuTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습"), at, onPick)
+@Composable
+private fun ScaleTabs(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Box(Modifier.fillMaxWidth().height(STAGE_LINE)) { if (LocalSide.current) Box(if (twoColumns()) Modifier.width(columnWidth()).fillMaxHeight() else Modifier.fillMaxSize(), Alignment.Center) { RecipeLine(ui, scale, act) } else if (!ui.running) ScaleTabs(0, act.count, act.part) }
+
+/** 고른 레시피(누르면 고르는 창)와 컵 저울 더하기. 원 바로 아래 가운데 */
+@Composable
+private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(Modifier.heightIn(min = 36.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Box(Modifier.weight(1f, fill = false)) {
     Row(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 40.dp),
+        Modifier.clip(RoundedCornerShape(10.dp)).then(if (ui.running) Modifier else Modifier.background(pour.card).border(1.dp, pour.line, RoundedCornerShape(10.dp))).clickable(enabled = !ui.running, onClickLabel = "레시피 고르기", role = Role.Button, onClick = act.recipe).heightIn(min = 36.dp).padding(horizontal = 14.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
         Text(
@@ -217,16 +224,19 @@ private fun RecipeLine(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Row(
             Glyph(Ico.plus, null, 16.dp, pour.sub); Text(if (scale.mug?.link == Link.CONNECTING) "컵 저울 연결 중" else "컵 저울", color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
         }
     }
+    }
+@Composable
+private fun Gear(ui: ScaleUi, act: ScaleActions) {
     if (!ui.running) act.settings?.let { Box(Modifier.size(44.dp, 40.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = it), Alignment.CenterEnd) { Box(Modifier.onGloballyPositioned { p -> act.gearAt(p.boundsInWindow()) }.gulps(act.gulp)) { Glyph(Ico.gear, "설정", 22.dp, pour.t2) } } }
 }
 
 @Composable
 private fun Header(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Column(Modifier.fillMaxWidth()) {
     ScaleTop(ui, scale, act)
-    RecipeLine(ui, scale, act)
+    ScaleTabs(ui, scale, act)
 }
 @Composable
-private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(0, act.count, if (ui.running) null else act.part, 0.dp) { ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp), call = true) }
+private fun ScaleTop(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = ScaleBar(0, act.count, if (LocalSide.current && !ui.running) act.part else null, 0.dp) { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Gear(ui, act); ScaleChip(scale, act.openScale, Modifier.widthIn(max = 190.dp), call = true) } }
 
 /** 재기 전에만 보이는 지난 추출. 지금 재는 그래프(파랑 · 청록 실선)와 헷갈리지 않게 이름표를 붙이고 회색 점선으로 그림 */
 @Composable

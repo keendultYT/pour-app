@@ -131,6 +131,32 @@ abstract class DeviceWalk {
         state = if (half) androidx.window.layout.FoldingFeature.State.HALF_OPENED else androidx.window.layout.FoldingFeature.State.FLAT,
         orientation = if (bend!!.width > bend!!.height) androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL else androidx.window.layout.FoldingFeature.Orientation.VERTICAL))))
 
+    private fun sub(t: String) = rule.onAllNodes(hasText(t, substring = true) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected) and hasClickAction() and hasAnyAncestor(hasTestTag("tabs"))).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+    /** 다섯 메뉴의 소메뉴를 모두 돌며 제목 · 소메뉴 · 큰 메뉴의 자리와 글자 크기가 저울 탭과 같은지 (DESIGN.md 앱 화면 규칙 1~2) */
+    private fun frames(sh: ShelfViewModel, gv: GrindViewModel, cv: CuppingViewModel) {
+        class Frame(val title: Rect, val tabs: Rect, val fonts: Set<Float>, val menu: List<Rect>, val menuFonts: Set<Float>)
+        var first: Frame? = null; val land = safe.height < 960 && safe.width > safe.height   // 눕힌 폰의 저울만 예외 (규칙 1)
+        fun font(n: SemanticsNode): List<Float> { val r = mutableListOf<TextLayoutResult>(); n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(r); return r.map { it.layoutInput.style.fontSize.value * it.layoutInput.density.fontScale } + n.children.flatMap(::font) }
+        fun check(name: String) {
+            pass(1.5); page(name); val l = all(); val bad = found.getOrPut(name) { linkedSetOf() }
+            val tag = { t: String -> l.filter { it.config.getOrNull(SemanticsProperties.TestTag) == t } }; val a = tag("title"); val b = tag("tabs")
+            if (a.size != 1 || b.size != 1) { bad += "제목 ${a.size}개 · 소메뉴 ${b.size}개"; return }
+            val five = listOf("저울", "레시피북", "원두/도감", "입자 분석", "커핑").map { m -> l.last { n -> SemanticsProperties.Selected in n.config && SemanticsActions.OnClick in n.config && words(n) == m && up(n).none { it.id == b[0].id } } }
+            val f = Frame(full(a[0]), full(b[0]), font(b[0]).toSet(), five.map(::full), five.flatMap(::font).toSet()); val z = first ?: run { if (!(land && name.startsWith("m_scale"))) first = f; f }
+            fun off(x: Float, y: Float) = kotlin.math.abs(x - y) > 2
+            // 가운데에 맞춘 제목은 가운데가, 왼쪽에 맞춘 제목은 왼쪽이 같아야 함
+            if (off(z.title.top, f.title.top) || off(z.title.bottom, f.title.bottom) || off(z.title.left, f.title.left) && off(z.title.center.x, f.title.center.x)) bad += "제목 자리가 다름 ${f.title} (처음 ${z.title})"
+            if (off(z.tabs.top, f.tabs.top) || off(z.tabs.left, f.tabs.left) || off(z.tabs.width, f.tabs.width) || off(z.tabs.height, f.tabs.height)) bad += "소메뉴 자리가 다름 ${f.tabs} (처음 ${z.tabs})"
+            if (z.fonts != f.fonts || f.fonts.size != 1) bad += "소메뉴 글자 크기가 다름 ${f.fonts} (처음 ${z.fonts})"
+            if (z.menu.zip(f.menu).any { (p, q) -> off(p.left, q.left) || off(p.top, q.top) || off(p.width, q.width) || off(p.height, q.height) }) bad += "큰 메뉴 자리가 다름"
+            if (z.menuFonts != f.menuFonts || f.menuFonts.size != 1) bad += "큰 메뉴 글자 크기가 다름 ${f.menuFonts}"
+        }
+        menu("레시피북"); check("m_book"); sub("기록"); check("m_book2"); sub("커뮤니티"); check("m_book3"); sub("레시피")
+        menu("원두/도감"); for (n in 0..3) { sh.showPart(n); check("m_bean$n") }; sh.showPart(0)
+        menu("입자 분석"); check("m_grind"); sub("기록"); check("m_grind2"); sub("그라인더"); check("m_grind3"); sub("측정"); menu("커핑"); check("m_cup"); sub("기록"); check("m_cup2"); sub("준비"); pass(.5)
+        menu("저울"); if (!land) { check("m_scale"); sub("기록"); check("m_scale2"); sub("연습"); check("m_scale3"); sub("저울"); pass(1.0) }
+    }
+
     private fun look() {
         val vm = of<ScaleViewModel>(); val sh = of<ShelfViewModel>(); val rc = of<RecipeViewModel>(); val br = of<BrewViewModel>(); val cv = of<CuppingViewModel>(); val gv = of<GrindViewModel>(); val cm = of<CommunityViewModel>(); val pr = of<PracticeViewModel>()
         until("ready") { sh.shelf.ready.value && rc.ready && cv.now != null && gv.ready }
@@ -150,6 +176,7 @@ abstract class DeviceWalk {
         until("data") { app.records.list.value.size == 3 && Measured.all.size == 2 }; until("idle") { !cm.busy }; cm.refresh(true); until("week") { !cm.busy }; pass(.5)
         val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
 
+        frames(sh, gv, cv)
         menu("저울"); page("scale"); panel("today", { td.show() }, { td.open = false }); panel("today_done", { td.show(); td.pick = 1 }, { td.open = false }); over { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; page("settings"); shut { rule.onNode(hasContentDescription("창 닫기") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) }; app.scale.startDemo(); pass(1.0); page("scale_demo"); app.scale.disconnect(); pass(.5)
         val fb = of<FeedbackViewModel>(); panel("tell", { fb.open() }, { fb.close() }); panel("tell_scale", { fb.open(FeedbackViewModel.SCALE); fb.text = "닷을 켰는데 목록에 안 나와요"; fb.details = true }, { fb.close() })
         val ai = of<LinkViewModel>(); aiFill(app); over { ai.page = LinkPage.Hub }; page("ai_hub"); ai.page = LinkPage.Home; pass(1.0); page("ai"); aiKnock(app, ai); page("ai_knock"); shut { ai.link.answer(null); ai.page = null }
@@ -157,7 +184,7 @@ abstract class DeviceWalk {
         app.link.turn(false)
         val fw = (app as QuietApp).wrist; val row: () -> Unit = { rule.onNode(hasContentDescription("설정") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick); pass(1.0); rule.onAllNodes(hasText("워치 연결") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick) }
         over(row); page("watch"); fw.near = true; tap("워치 찾기"); page("watch_found"); tap("Galaxy Watch4"); until("watch") { app.watch.state.value.on == com.keendult.pour.test.watch.On.ON }; pass(1.0); page("watch_on"); fw.off(); pass(1.0); page("watch_off"); shut { app.watch.forget(); rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
-        tap("기록 "); page("scale_records"); tap("테츠 10푸어"); page("record")
+        sub("기록"); pass(1.0); page("scale_records"); tap("테츠 10푸어"); page("record")
         val adv = of<AdviceViewModel>(); FakeAi().use { f -> val r = { app.records.list.value.first { it.id == "r1" } }; val all = of<RecipeViewModel>().book.all
             over { adv.open(r()) }; if (adv.page == AdvicePage.Ways) { page("adv_ways"); adv.toPick(); pass(1.0) }; page("adv_pick"); adv.join(com.keendult.pour.test.ailink.AiKind.PC); pass(1.0); page("adv_pc"); adv.addr("127.0.0.1:${f.port}"); adv.check(); until("models") { adv.models.isNotEmpty() }; pass(1.0); page("adv_join"); shut { adv.use() }
             shut { adv.shut() }; panel("adv_ask", { adv.begin() }, { adv.shut() }); f.hold = 9000; over { adv.send(r(), r().base(all), listOf("시험")) }; page("adv_wait"); f.hold = 0; adv.back(); adv.shut(); pass(1.0)

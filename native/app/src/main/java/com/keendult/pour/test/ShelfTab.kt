@@ -96,7 +96,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
         entryProvider = entryProvider {
             entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (vm.part == 3) androidx.compose.runtime.key(seat) { DexSide(dx, cf, seat, records, beans, dex) } else if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
-                    TopBar("원두/도감", tabs = { SubTabs(listOf(0 to "원두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
+                    TopBar("원두/도감", tabs = { com.keendult.pour.test.ui.MenuTabs(listOf(0 to "원두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         if (vm.part == 1) com.keendult.pour.test.ui.HelpButton("소분 안내 보기") { vm.showGuide(Guide.PORTION) }
                     }

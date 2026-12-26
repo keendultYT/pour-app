@@ -42,10 +42,10 @@ class FirstDayTest {
 
     @Test fun firstDay() {
         ready(); val td = of<TodayViewModel>(); until("첫 카드") { shown("35초만 보면") }; shot("1"); assertFalse("처음에는 오늘의 한 장이 없음", shown("오늘의 한 장"))
-        tap("35초 안내 보기"); pass(.6); shot("2"); assertTrue(shown("다음 장면")); assertFalse("보는 동안은 주황 버튼이 없음", shown("레시피북 가기"))
+        tap("35초만 보면"); pass(.6); shot("2"); assertTrue(shown("다음 장면")); assertFalse("보는 동안은 주황 버튼이 없음", shown("레시피북 가기"))
         repeat(5) { tap("다음 장면"); pass(.4) }; assertTrue(shown("처음이면 레시피북이 쉬워요")); tap("다음 장면"); pass(.2); assertTrue(shown("레시피북 가기")); tap("레시피북 가기"); assertNotNull("바뀐 직후에는 안 눌림", td.guide); pass(1.0); shot("3")
         tap("여기서 해 볼래요"); for (i in 1..9) { pass(.05); shot("suck$i") }; until("빨려 들어감") { td.guide == null && td.gulp == 1 }; shot("4"); assertTrue(shown("설정에서 다시 볼 수 있어요")); assertTrue(shown("레시피 따라 한 잔 내려요")); pass(4.0); assertFalse(shown("설정에서 다시"))
-        tap("레시피북 가기"); until("안내 카드") { shown("40초만 보면") }; pass(1.0); shot("5"); tap("40초 안내 보기"); pass(.6)
+        tap("레시피 따라 한 잔"); until("안내 카드") { shown("40초만 보면") }; pass(1.0); shot("5"); tap("40초 안내 보기"); pass(.6)
         repeat(6) { tap("다음 장면"); pass(.4) }; pass(1.0); shot("6"); tap("레시피 고르기"); pass(.8); assertTrue(shown("저울을 찾게 해") || shown("블루투스를 켜") || shown("이제 저울을 켜")); shot("7")
         tap("블루투스 저울이 없어요"); pass(.8); assertEquals(Guide.BOOK, td.guide); shot("8"); tap("블루투스 저울이 있어요"); pass(.5); repeat(6) { tap("다음 장면"); pass(.4) }; pass(1.0); tap("레시피 고르기"); pass(.8)
         app.scale.startDemo(); pass(.8); shot("9"); assertTrue(shown("연결됐어요")); until("저절로 넘어감") { td.guide == null }; pass(1.0); shot("10"); assertFalse(shown("40초만 보면")); assertTrue(td.sawBook); app.scale.disconnect(); pass(.5)
@@ -58,13 +58,13 @@ class FirstDayTest {
 
     @Test fun stepsGoOn() {
         ready(); val td = of<TodayViewModel>(); runBlocking { app.records.add(rec("a", 0)) }; until("원두") { shown("마시는 원두 등록하기") }; shot("s2"); runBlocking { app.shelf.put(Bean("b", "케냐 AA", roast = System.currentTimeMillis() - 12 * DAY, left = 120.0, total = 200.0)) }; until("다 함") { shown("첫 걸음을 다 뗐어요") }; shot("s3")
-        td.now += DAY; until("다음 날") { shown("오늘의 한 장") }; assertTrue(shown("마시기 좋아요")); shot("d1"); tap("카드 열기"); pass(.8); shot("d2"); assertTrue(shown("퀴즈를 풀면"))
+        td.now += DAY; until("다음 날") { shown("오늘의 한 장") }; assertTrue(shown("마시기 좋아요")); shot("d1"); tap("오늘의 한 장"); pass(.8); shot("d2"); assertTrue(shown("퀴즈를 풀면"))
         val q = td.cards.quiz(td.now); tap(q.a[1 - q.ok]); pass(1.2); assertTrue(shown("몰랐던 걸 하나 알았어요") && shown("내가 고른 답") && shown("정답")); shot("d3"); if (shown("해 볼래요")) { tap("해 볼래요"); assertNotNull(of<BrewViewModel>().wish) }
         tap("오늘 카드 모으기"); until("모음") { shown("오늘 카드를 모았어요") }; shot("d4"); assertEquals(1, td.cards.got.size); until("백업에") { runBlocking { app.backup.export(1) }.contains("\"daily\"") }
         td.now += DAY; pass(.5); assertNotSame("다음 날은 다음 문제", q, td.cards.quiz(td.now))
     }
 
-    @Test fun freeOnly() { ready(); runBlocking { app.records.add(rec("a", 3, false)) }; until("카드") { shown("오늘의 한 장") }; tap("카드 열기"); pass(.8); assertTrue(shown("어떤 원두를 마시고 있나요?") && shown("레시피 하나 따라 내려 보기")); shot("n1") }
+    @Test fun freeOnly() { ready(); runBlocking { app.records.add(rec("a", 3, false)) }; until("카드") { shown("오늘의 한 장") }; tap("오늘의 한 장"); pass(.8); assertTrue(shown("어떤 원두를 마시고 있나요?") && shown("레시피 하나 따라 내려 보기")); shot("n1") }
 
     @Test fun quizzes() { assertTrue(QUIZZES.size >= 19); for (q in QUIZZES) { assertEquals(2, q.a.size); assertTrue(q.url.startsWith("https://")); assertFalse("재기" in q.q + q.why + q.a.joinToString()) }; val d = 1_800_000_000_000L; val c = Cards(mapOf(dayKey(d - DAY) to 0, dayKey(d) to 1)); assertSame("모은 날은 하루 종일 같은 문제", QUIZZES[1], c.quiz(d)); assertSame(QUIZZES[2], c.quiz(d + 3 * DAY)) }
 }

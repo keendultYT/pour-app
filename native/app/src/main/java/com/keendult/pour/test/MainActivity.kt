@@ -512,9 +512,10 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         cf.won?.let { w -> com.keendult.pour.test.ui.StampScene(w, { cf.won = null; toBoard() }, { b -> cf.won = null; toBoard(); sh.form(title = b) }) { from -> cf.put(from); toBoard() } }
         com.keendult.pour.test.ui.CafeFlight(cf)
         com.keendult.pour.test.ui.FinishScene(tr, if (cm.me.fixed) cm.me.who else "") { b -> try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, tr.picture(b)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "그림 보내기")) } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요") } }
-        // 넓은 화면은 제목 줄 오른쪽 빈자리에, 폰은 제목 줄 바로 아래에. 어느 쪽이든 본문을 되도록 안 가림
-        val roomy = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 880.dp
-        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) Modifier.padding(start = 440.dp, end = 110.dp) else Modifier.padding(top = 56.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) {
+        // 왼쪽 판이 있고 폭 880 이상이면 소메뉴와 설정 사이 빈자리에, 아니면 첫 줄 바로 아래에(폰의 다섯 메뉴에서는 소메뉴를 가리지 않게 그 아래). 어느 쪽이든 본문을 되도록 안 가림
+        val side = com.keendult.pour.test.ui.sideMenu(); val left = with(androidx.compose.ui.platform.LocalDensity.current) { edge.x.coerceAtLeast(0f).toDp() }
+        val roomy = side && hinge == null && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 880
+        Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).then(if (roomy) (if (tab == 1) Modifier.padding(start = left + 346.dp, end = 58.dp) else Modifier.padding(start = left + 288.dp, end = 150.dp)) else Modifier.padding(start = if (side) left else 0.dp, top = if (side || br.open || rc.reading != null || sh.portion != null) 56.dp else 102.dp)), if (roomy) Alignment.TopEnd else Alignment.TopCenter) {
             SnackbarHost(snack, Modifier.widthIn(max = 460.dp)) { androidx.compose.material3.Snackbar(it, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) }
             tr.note?.let { f -> androidx.compose.runtime.key(f) { com.keendult.pour.test.ui.FirstNote(f, tr.count(f), tr.next, Modifier.padding(horizontal = 14.dp), { val n = tr.next; tr.told(f); if (n == null) tr.openCard() else tryIt(n) }) { tr.told(f) } } }
         }
@@ -532,9 +533,16 @@ private fun pickWater(sh: ShelfViewModel, now: String?, bean: String?, f: (Strin
 @Composable
 fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
     val c = pour; val edge = LocalStageEdge.current
+    if (com.keendult.pour.test.ui.sideMenu()) {
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().background(c.bg)) {
+            com.keendult.pour.test.ui.SideMenu(tab, onTab)
+            androidx.compose.runtime.CompositionLocalProvider(com.keendult.pour.test.ui.LocalSide provides true) { Box(Modifier.weight(1f).fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).onGloballyPositioned { edge.x = it.positionInWindow().x }) { content() } }
+        }
+        return
+    }
     NavigationSuiteScaffold(
         navigationSuiteItems = {
-            listOf("저울" to Ico.scale, "레시피북" to Ico.recipes, "원두/도감" to Ico.beans, "입자 분석" to Ico.grind, "커핑" to Ico.cup).forEachIndexed { i, (l, ic) ->
+            com.keendult.pour.test.ui.MENUS.forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Capped { Text(l) } })
             }
         },

@@ -81,7 +81,7 @@ fun CuppingTab(vm: CuppingViewModel, scale: ScaleState, acts: CuppingActs) = Col
     BackHandler(vm.history) { if (old != null) vm.view = null else vm.history = false }
     val two = twoUp()
     if (vm.history && old != null && !two) { CupResult(old, { vm.view = null }, { vm.delete(old.id) }); return@Column }
-    TopBar("커핑", tabs = { SubTabs(listOf(false to "준비", true to if (vm.saved.isEmpty()) "기록" else "기록 ${vm.saved.size}"), vm.history) { vm.history = it; vm.view = null } }) {
+    TopBar("커핑", tabs = { MenuTabs(listOf(false to "준비", true to if (vm.saved.isEmpty()) "기록" else "기록 ${vm.saved.size}"), vm.history) { vm.history = it; vm.view = null } }) {
         Box(Modifier.weight(1f), Alignment.CenterEnd) { ScaleChip(scale, acts.scale, Modifier.widthIn(max = 170.dp)) }
     }
     val c = vm.now ?: return@Column
@@ -162,7 +162,7 @@ private fun SetLine(name: String, value: String, f: (Rect?) -> Unit) = Tap(f, Mo
 
 @Composable
 private fun CupHistory(l: List<Cupping>, on: String? = null, edge: Dp = EDGE, onOpen: (String) -> Unit) {
-    if (l.isEmpty()) { Empty("아직 커핑 기록이 없어요.\n커핑을 끝내고 기록 저장을 누르면 여기에 모여요."); return }
+    if (l.isEmpty()) { Empty("아직 커핑 기록이 없어요.\n커핑을 끝내고 기록 저장을 누르면 여기에 모여요.", if (LocalHinge.current?.book == false) Modifier.fillMaxWidth().padding(top = 48.dp) else Modifier.fillMaxSize().onePage()); return }   // 접어 세우면 위 면에
     HintList(Modifier.fillMaxSize(), PaddingValues(edge, 4.dp, edge, 20.dp), Arrangement.spacedBy(10.dp)) {
         items(l.size, { l[it].id }) { j ->
             val c = l[j]; val top = c.rank().first()

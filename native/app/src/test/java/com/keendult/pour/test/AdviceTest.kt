@@ -159,7 +159,7 @@ class AdviceAppTest {
         runBlocking { app.records.load(); app.records.list.value.forEach { app.records.remove(it.id) }; app.records.add(recordFrom(JSONObject("""{"id":"q1","via":"scm","date":1799900000000,"name":"테스트 15g","t":100,"w":240,"dose":15,"endKind":"cup","beanName":"비밀원두","tempC":93,"grinder":"C40","setting":"24클릭","steps":[{"name":"뜸","target":45,"at":0,"endW":46},{"name":"2차","target":240,"at":40,"endW":240}]}"""))) }
         fun rec() = app.records.list.value.first { it.id == "q1" }
         app.ai = s.base; pass(1.0); shot("a")
-        tap("기록"); tap("테스트 15g"); seen("내 AI를 연결해 물어봐요"); rule.onAllNodes(hasText("AI 조언 받기") and hasClickAction()).onLast().performScrollTo(); pass(.5); shot("0"); tap("AI 조언 받기"); shot("1"); seen("더블블룸 서버는 거치지 않아요")
+        tap("기록"); tap("테스트 15g"); seen("내 AI를 연결해 물어봐요"); rule.onAllNodes(hasText("AI 조언 받기") and hasClickAction()).onLast().let { rule.mainClock.autoAdvance = true; it.performScrollTo(); rule.mainClock.autoAdvance = false }; pass(.5); shot("0"); tap("AI 조언 받기"); shot("1"); seen("더블블룸 서버는 거치지 않아요")
         // 내 PC: 주소와 포트를 직접 적음
         tap("Ollama · LM Studio"); shot("2"); seen("Expose Ollama to the network"); tap("주소 직접 넣기"); type("PC의 와이파이 주소", "127.0.0.1:${s.port}"); tap("연결 확인"); until { vm.models.isNotEmpty() }; tap("qwen3:8b"); shot("3"); tap("이 AI로 정하기"); seen("맛을 아직 안 골랐어요"); tap("보내는 것"); seen("사진, 닉네임, 메모는"); shot("4")
         assertTrue("고르기만 해서는 기록이 안 나감", s.asks.none { "비밀원두" in it.body })

@@ -58,7 +58,7 @@ val HintKey = SemanticsPropertyKey<Boolean>("ScrollHint")
 
 /** 세로로 미는 칸은 모두 이걸 씀. 아래에 내용이 더 있으면 안내가 뜸 */
 @Composable
-fun Modifier.scrolls(st: ScrollState = rememberScrollState()): Modifier = scrollHint(st) { st.maxValue < Int.MAX_VALUE && st.maxValue - st.value > 16.dp.toPx() }.verticalScroll(st)
+fun Modifier.scrolls(st: ScrollState = rememberScrollState(), stay: Boolean = true): Modifier = scrollHint(st, stay) { st.maxValue < Int.MAX_VALUE && st.maxValue - st.value > 16.dp.toPx() }.verticalScroll(st)
 
 /** 카드 목록. 한 번 밀고 나면 아는 것이니 맨 위에 있을 때만 안내하고, 카드 글자를 가리지 않게 까딱인 뒤 사라짐 */
 @Composable

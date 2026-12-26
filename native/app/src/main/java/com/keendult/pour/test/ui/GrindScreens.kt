@@ -72,7 +72,7 @@ private val WIDE = 640.dp
 fun GrindTab(vm: GrindViewModel, records: List<Record>, acts: GrindActs, /** 그라인더 화면 아래: 다른 사람의 분쇄도 */ others: @Composable (String?, Double) -> Unit = { _, _ -> }) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     val shown = Measured.shown
     BackHandler(vm.view != GrindView.MEASURE) { vm.view = GrindView.MEASURE }
-    TopBar("입자 분석", tabs = { SubTabs(listOf(GrindView.MEASURE to "측정", GrindView.RECORDS to if (shown.isEmpty()) "기록" else "기록 ${shown.size}", GrindView.MILL to "그라인더"), vm.view) { vm.view = it } })
+    TopBar("입자 분석", tabs = { MenuTabs(listOf(GrindView.MEASURE to "측정", GrindView.RECORDS to if (shown.isEmpty()) "기록" else "기록 ${shown.size}", GrindView.MILL to "그라인더"), vm.view) { vm.view = it } })
     if (!vm.ready) return@Column
     when (vm.view) { GrindView.MEASURE -> Measure(vm, acts); GrindView.RECORDS -> Kept(vm, shown, records, acts); GrindView.MILL -> Mill(vm, records, others) }
 }
