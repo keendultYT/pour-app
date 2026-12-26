@@ -22,7 +22,7 @@ fun orderItem(x: JSONObject): OrderItem? {
     val coffee = x.optBoolean("is_coffee_beans"); val g = n("weight_g", 10..5000).takeIf { it > 0 } ?: d.weight?.takeIf { it in 10..5000 } ?: 0
     return OrderItem(
         name, g, n("quantity", 1..50).coerceAtLeast(1), n("paid_won", 1..10_000_000), t("roaster").take(40), t("origin").ifEmpty { d.origin.orEmpty() }, t("region").ifEmpty { d.region.orEmpty() },
-        t("variety").ifEmpty { d.variety.orEmpty() }, t("process").ifEmpty { d.process.orEmpty() }, t("roast_level").takeIf { l -> LEVELS.any { it.first == l } } ?: d.level,
+        t("variety").ifEmpty { d.variety.orEmpty() }, t("process").ifEmpty { d.process.orEmpty() }, d.level,   // 서버의 roast_level은 캡처에 없는 것을 지어내서(같은 캡처에 강·약·강) 상품명에 적힌 것만 씀
         on = coffee, why = if (coffee) "" else "원두가 아닌 것 같아서 뺐어요", need = g == 0,
     )
 }

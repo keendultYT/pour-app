@@ -96,7 +96,7 @@ internal fun RoastSlot(desk: CardDesk, card: RoastCard?, again: Boolean, onCard:
         } }
     }
 }
-private fun steps(c: RoastCard) = listOf(if (c.pours.isEmpty()) "붓는 순서 없음" else "${c.pours.size}번 붓기", c.end?.let { "${clock(it)}에 끝" }.orEmpty(), c.grind.let { if (it.isEmpty()) "" else "분쇄도 $it" }, c.drip).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun steps(c: RoastCard) = listOf(if (c.pours.isEmpty()) "붓는 순서 없음" else "${c.pours.size}번 붓기", c.ends.let { if (it.isEmpty()) "" else "${it}에 끝" }, c.grind.let { if (it.isEmpty()) "" else "분쇄도 $it" }, c.drip).filter { it.isNotEmpty() }.joinToString(" · ")
 
 /** 원두 화면의 칸 */
 @Composable
@@ -111,7 +111,7 @@ internal fun RoastSection(vm: ShelfViewModel, b: Bean, onRoast: (Bean) -> Unit) 
         if (c.numbers) {
             Three(listOfNotNull(c.dose?.let { "원두" to "${it.n()}g" }, c.total?.let { "물" to "${it.n()}g" }, c.temp.ifEmpty { null }?.let { "물 온도" to it }))
             if (c.pours.isNotEmpty()) PourTable(c)
-            val more = listOf("분쇄도" to c.grind, "드리퍼" to c.drip, "끝나는 시간" to c.end?.let(::clock).orEmpty()).filter { it.second.isNotEmpty() }
+            val more = listOf("분쇄도" to c.grind, "드리퍼" to c.drip, "끝나는 시간" to c.ends).filter { it.second.isNotEmpty() }
             if (more.isNotEmpty()) Text(more.joinToString(" · ") { "${it.first} ${it.second}" }, color = pour.t2, style = MaterialTheme.typography.bodySmall)
         }
         if (c.url.isNotEmpty()) Host(c, vm::say)
@@ -161,7 +161,7 @@ private fun ColumnScope.Form(desk: CardDesk, d: CardDraft, b: android.graphics.B
         if (desk.note.isNotEmpty()) Note(desk.note)
         if (b != null) PressBox({ big = !big }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = pour.well) { Image(remember(b) { b.asImageBitmap() }, if (big) "사진 줄이기" else "사진 크게 보기", Modifier.fillMaxWidth().then(if (big) Modifier.aspectRatio((b.width.toFloat() / b.height).coerceAtLeast(.4f)) else Modifier.height(132.dp)).clip(RoundedCornerShape(12.dp)), contentScale = if (big) ContentScale.Fit else ContentScale.Crop) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("원두", d.dose, { d.dose = it }, Modifier.weight(1f), unit = "g", number = true, hot = miss(d.dose)); Field("물", if (d.rows.any { (it.second.num() ?: 0.0) > 0 }) d.rows.last { (it.second.num() ?: 0.0) > 0 }.second else d.water, { d.water = it }, Modifier.weight(1f), unit = "g", number = true, hot = miss(d.water)) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("물 온도", d.temp, { d.temp = it }, Modifier.weight(1f), hint = "예: 93℃", max = 20, hot = miss(d.temp)); Field("끝나는 시간", d.end, { d.end = it }, Modifier.weight(1f), hint = "예: 2:40", max = 5, hot = miss(d.end)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("물 온도", d.temp, { d.temp = it }, Modifier.weight(1f), hint = "예: 93℃", max = 20, hot = miss(d.temp)); Field("끝나는 시간", d.end, { d.end = it }, Modifier.weight(1f), hint = "예: 2:40", max = 11, hot = miss(d.end)) }
         Field("분쇄도", d.grind, { d.grind = it }, hint = "예: 중간 굵기, C40 24클릭", max = 40, hot = miss(d.grind)); Field("드리퍼", d.drip, { d.drip = it }, hint = "예: V60", max = 40, hot = miss(d.drip))
     }) {
         Label("붓는 순서 · 시작 시간과 그때까지 부은 양")

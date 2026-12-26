@@ -18,17 +18,18 @@ import kotlin.math.max
 
 /** 확인하고 고치는 중인 권장 레시피. [read] = 사진에서 읽은 것이라 못 읽은 칸을 표시함 */
 class CardDraft(val from: RoastCard, val read: Boolean) {
-    var dose by mutableStateOf(from.dose?.n().orEmpty()); var water by mutableStateOf(from.water?.n().orEmpty()); var temp by mutableStateOf(from.temp); var grind by mutableStateOf(from.grind); var drip by mutableStateOf(from.drip); var end by mutableStateOf(from.end?.let(::clock).orEmpty())
+    var dose by mutableStateOf(from.dose?.n().orEmpty()); var water by mutableStateOf(from.water?.n().orEmpty()); var temp by mutableStateOf(from.temp); var grind by mutableStateOf(from.grind); var drip by mutableStateOf(from.drip); var end by mutableStateOf(from.ends)
     val rows = mutableStateListOf<Pair<String, String>>().apply { addAll(from.pours.map { (t, g) -> t?.let(::clock).orEmpty() to g.n() }); if (isEmpty()) add("0:00" to "") }
     var error by mutableStateOf("")
     fun add() { val z = rows.last(); rows.add((seconds(z.first)?.takeIf { !it.isNaN() }?.let { clock(it + 30) }.orEmpty()) to "") }
     fun build(): RoastCard? {
-        val l = rows.mapIndexedNotNull { i, (t, g) -> (g.num() ?: 0.0).takeIf { it > 0 }?.let { (if (i == 0) 0.0 else seconds(t)) to it } }; val e = seconds(end)
-        if (e?.isNaN() == true || l.any { it.first?.isNaN() == true }) { error = "시간은 1:05처럼 적어 주세요"; return null }
+        val l = rows.mapIndexedNotNull { i, (t, g) -> (g.num() ?: 0.0).takeIf { it > 0 }?.let { (if (i == 0) 0.0 else seconds(t)) to it } }; val z = end.split('~', '-', '–').map { seconds(it) }; val e = z[0]; val e2 = z.getOrNull(1)
+        if (e?.isNaN() == true || e2?.isNaN() == true || z.size > 2 || l.any { it.first?.isNaN() == true }) { error = "시간은 1:05처럼 적어 주세요"; return null }
+        if (z.size == 2 && (e == null || e2 == null || e2 <= e)) { error = "끝나는 시간은 2:40이나 2:00~3:00처럼 적어 주세요"; return null }
         l.zipWithNext().forEachIndexed { i, (a, b) -> if (b.second <= a.second) { error = "${i + 2}번째 g은 앞(${a.second.n()}g)보다 커야 해요. 그때까지 부은 양을 모두 더해 적어 주세요."; return null } }
         l.mapNotNull { it.first }.zipWithNext().forEach { (a, b) -> if (b < a) { error = "붓기 시작하는 시간이 앞보다 빨라요"; return null } }
         val u = temp.trim().let { if (it.matches(Regex("\\d{2,3}(~\\d{2,3})?"))) "$it℃" else it }
-        return from.copy(dose = dose.num()?.takeIf { it > 0 }, water = l.lastOrNull()?.second ?: water.num()?.takeIf { it > 0 }, temp = u, grind = grind.trim(), drip = drip.trim(), end = e, pours = l)
+        return from.copy(dose = dose.num()?.takeIf { it > 0 }, water = l.lastOrNull()?.second ?: water.num()?.takeIf { it > 0 }, temp = u, grind = grind.trim(), drip = drip.trim(), end = e, till = e2, pours = l)
     }
 }
 

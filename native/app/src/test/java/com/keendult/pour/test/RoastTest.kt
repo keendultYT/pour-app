@@ -47,6 +47,13 @@ class RoastTest {
         assertEquals(listOf(60.0, 180.0, 300.0), b.pours.map { it.second }); assertEquals("92~94℃", b.temp); assertEquals(180.0, b.end!!, 0.0); assertEquals("medium", b.grind)
         // 물이 없으면 비율로, 시각이 없으면 비워 둠. g 뒤의 시간은 붓는 때로 치지 않음
         val c = see("원두 18g", "비율 1:15", "뜸 40g 30초", "1차 150g", "2차 270g"); assertEquals(270.0, c.water!!, 0.0); assertEquals(listOf(0.0, null, null), c.pours.map { it.first })
+        // 두 칸 표와 문장으로 적은 카드: 다음 줄로 넘어간 양, 한 번에 붓는 양, 끝나는 시간 범위. 희석하는 물은 뺌
+        fun g(t: String, x: Int, y: Int) = Glimpse(t, x.toFloat(), y.toFloat(), 26f, 100f)
+        val t = readCard(listOf(g("원두", 54, 501), g("20g", 210, 503), g("추천 드리퍼", 420, 500), g("오리가미", 608, 500), g("추출 온도", 54, 562), g("91도", 212, 564), g("추출 시간", 54, 623), g("2분 -3분", 214, 625), g("추천 정수", 420, 623), g("생수", 609, 623), g("추출 양", 54, 684), g("200ml", 213, 686), g("추천 분쇄도", 420, 684), g("900미크론", 610, 684),
+            g("1. 드리퍼에 필터를 넣고 뜨거운 물 100ml로 린싱해 주세요.", 52, 868), g("2. 추천 분쇄도로 원두를 20g 분쇄 후", 52, 935), g("드리퍼에 부어 주세요.", 82, 969), g("3. 타이머 시작과 함께 10초 동안", 52, 1035), g("추천 물 온도로 50ml를 부어 주세요.", 82, 1069), g("4. 타이머가 30초가 되면 15초 동안 70ml 물을 부어 주세요.", 52, 1136), g("5. 타이머가 1:10초가 되면 15초 동안 80ml 물을 부어 주세요.", 52, 1202),
+            g("6. 물은 2분 -3분 사이 빠지게 돼요.", 52, 1269), g("#. HOT은 물을 120ml 부어 희석해 주세요.", 52, 1336), g("분쇄도를 조여 주세요", 82, 1470))).card
+        assertEquals(RoastCard("", "", 20.0, 200.0, "91℃", "900미크론", "오리가미", 120.0, 180.0, listOf(0.0 to 50.0, 30.0 to 120.0, 70.0 to 200.0)), t); assertEquals("2:00~3:00", t.ends)
+        assertEquals(t, CardDraft(t, true).build()); assertEquals(t, RoastCard.from(t.json())); CardDraft(t, true).run { end = "3:00~2:00"; assertNull(build()); end = "2:30"; assertNull(build()!!.till) }; t.recipe(Bean("b", "가", total = 1.0, left = 1.0))!!.run { assertEquals(120.0, endMin!!, 0.0); assertEquals(180.0, endMax!!, 0.0) }
         // 레시피가 아닌 글에서는 지어내지 않음
         assertFalse(see("에티오피아 예가체프 200g", "19,000원", "로스팅 2026.12.20", "맛있게 드세요").numbers); assertFalse(readCard(emptyList()).card.numbers)
     }
@@ -56,7 +63,7 @@ class RoastTest {
         assertNull(RoastCard.from(JSONObject("{\"url\":\"file:///data/x\",\"pic\":\"../../shelf\"}")))
     }
     @Test fun keeps() {
-        val c = RoastCard("https://a.example/x", "cabc", 15.0, 240.0, "93℃", "중간", "V60", 160.0, listOf(0.0 to 40.0, null to 240.0)); val b = Bean("b1", "구지", "물결", total = 200.0, left = 200.0, created = 5, card = c)
+        val c = RoastCard("https://a.example/x", "cabc", 15.0, 240.0, "93℃", "중간", "V60", 160.0, null, listOf(0.0 to 40.0, null to 240.0)); val b = Bean("b1", "구지", "물결", total = 200.0, left = 200.0, created = 5, card = c)
         assertEquals(c, beanFrom(JSONObject(b.toJson().toString())).card); assertNull(beanFrom(b.copy(card = null).toJson()).card)
         assertEquals(c, lastCard(listOf(b), "구 지", "")); assertNull(lastCard(listOf(b), "구지", "다른 곳")); assertNull(lastCard(listOf(b), "", ""))
         val r = c.recipe(b)!!; assertEquals("로스터리 권장 · 구지", r.name); assertTrue(r.free); assertEquals("2:40", r.end); assertNull(c.copy(dose = null).recipe(b)); assertNull(c.copy(pours = emptyList()).recipe(b))
