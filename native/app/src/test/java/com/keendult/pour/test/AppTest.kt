@@ -113,7 +113,7 @@ class AppTest {
         until("recipes") { rc.ready }; rule.onNodeWithText("저울 없이 내리기").assertExists()
         vm().scale.startDemo(); pass(1); rule.onNodeWithText("컵 저울", useUnmergedTree = true).performClick(); pass(1)
         assertTrue(vm().ui.dual != null); rule.onNodeWithText("체험 컵", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("듀얼 모드 · 레시피 없이", useUnmergedTree = true).performClick(); pass(1); rule.onNodeWithText("듀얼 모드 레시피").assertExists()
+        rule.onNodeWithText("듀얼 모드 · 레시피 고르기", useUnmergedTree = true).performClick(); pass(1); rule.onNodeWithText("듀얼 모드 레시피").assertExists()
         rc.sheet = null; assertTrue(vm().pick(rc.book.lib.first { it.name.startsWith("랜스 더블") }, 150.0 to 150.0))
         until("dosed") { vm().ui.weight > 14.9 }; pass(2); vm().startStop(); until("running") { vm().ui.running }; pass(10); vm().reset(); assertTrue(vm().ui.running)      // 한 번 눌러서는 안 지워짐
         until("saved") { vm().result != null }; pass(2)
@@ -160,7 +160,7 @@ class AppTest {
     /** 저울 탭은 따로: 레시피를 골라도 저울 화면에서만 */
     @Test fun scaleTabStaysSimple() {
         rule.mainClock.autoAdvance = false; pass(1)
-        rule.onNodeWithText("레시피 없이").assertExists(); assertEquals(null, vm().ui.guide); rule.onNodeWithText("시작").assertExists()
+        rule.onNodeWithText("레시피 고르기").assertExists(); assertEquals(null, vm().ui.guide); rule.onNodeWithText("시작").assertExists()
     }
 
     /** 화면에서 백업 열기 → 확인 → 목록에 나옴 → 저장 */

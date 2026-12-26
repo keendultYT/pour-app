@@ -37,6 +37,7 @@ class RecipeViewModel(app: Application) : AndroidViewModel(app) {
     var book by mutableStateOf(Book()); private set
     var ready by mutableStateOf(false); private set
     var sheet by mutableStateOf<RecipeSheet?>(null)
+    /** 저울 화면의 레시피 고르기 자리 (창 기준) */ var pickAt: androidx.compose.ui.geometry.Rect? = null
 
     /** 책처럼 보는 중인 레시피 */
     var reading by mutableStateOf<Recipe?>(null)

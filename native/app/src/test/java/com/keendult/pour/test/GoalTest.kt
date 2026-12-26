@@ -50,7 +50,7 @@ class GoalTest {
 
     @Test fun offers() {
         val first = Goal.offers(recipe, emptyList()); assertEquals(listOf(Aim.FIRST, Aim.HITS, Aim.TIME), first.map { it.aim }); assertEquals(2, first[2].n)
-        val a = Goal.offers(recipe, listOf(rec("a", 1, off = listOf(9.0, 12.0, 0.0)))); assertEquals(Aim.HITS, a[0].aim); assertEquals("지난번에는 세 번 중 한 번 맞혔어요", a[0].why); assertEquals("세 번 모두 5g 안으로 붓기", a[0].title)
+        val a = Goal.offers(recipe, listOf(rec("a", 1, off = listOf(9.0, 12.0, 0.0)))); assertEquals(Aim.HITS, a[0].aim); assertEquals("목표 ±5g 안이면 돼요. 지난번에는 푸어 3번 중 1번 맞췄어요", a[0].why); assertEquals("푸어마다 목표 무게 맞추기", a[0].title)
         val b = Goal.offers(recipe, listOf(rec("b", 1, late = listOf(0.0, 8.0, 0.0)))); assertEquals(Aim.TIME, b[0].aim); assertEquals("지난번에는 2차 푸어가 8초 늦었어요", b[0].why)
         val c = Goal.offers(recipe, listOf(rec("c", 1, bumpy = true))); assertEquals(Aim.EVEN, c[0].aim); assertTrue(c[0].why, c[0].why.matches(Regex("지난번 고른 유량은 20점 중 \\d+점이었어요")))
         // 다 잘했으면 최고 점수, 최고가 100점이면 그것도 없음
@@ -65,7 +65,7 @@ class GoalTest {
     @Test fun judging() {
         fun j(a: Aim, r: Record, need: Int = 0) = Goal.judge(Goal(a, 3, need), r)
         val good = rec("a", 1); val off = rec("b", 1, off = listOf(0.0, 9.0, 0.0), late = listOf(0.0, 1.0, 5.0))
-        assertEquals(Judged(true, "세 번 모두 5g 안으로 부었어요"), j(Aim.HITS, good)); assertEquals(Judged(false, "세 번 중 두 번 맞혔어요"), j(Aim.HITS, off)); assertEquals(Judged(true, "첫 레시피에서 두 번 맞혔어요"), j(Aim.FIRST, off))
+        assertEquals(Judged(true, "푸어 3번 모두 목표 무게에 맞췄어요"), j(Aim.HITS, good)); assertEquals(Judged(false, "푸어 3번 중 2번 맞췄어요"), j(Aim.HITS, off)); assertEquals(Judged(true, "첫 레시피에서 두 번 맞혔어요"), j(Aim.FIRST, off))
         assertEquals(Judged(true, "두 번 모두 3초 안에 시작했어요"), j(Aim.TIME, good)); assertEquals(Judged(false, "마지막 푸어가 5초 늦었어요. 나머지는 잘했어요"), j(Aim.TIME, off))
         assertEquals(Judged(false, "가장 가까운 푸어가 9g 넘었어요"), j(Aim.FIRST, rec("c", 1, off = listOf(9.0, 14.0, 12.0))))
         assertTrue(j(Aim.EVEN, good).ok); assertFalse(j(Aim.EVEN, rec("d", 1, bumpy = true)).ok); assertEquals(15, Goal.floor(20))
@@ -85,7 +85,7 @@ class GoalTest {
     @Test fun demoBrew() {
         rule.mainClock.autoAdvance = false; until("ready") { of<ShelfViewModel>().shelf.ready.value && of<RecipeViewModel>().ready }; val br = of<BrewViewModel>(); val r = of<RecipeViewModel>().book.all.first { it.name == "랜스 더블블룸 · 15g" }
         br.start(r); pass(1.0); assertTrue(has("한 번이라도 딱 맞혀 보기")); snap("card"); tap("오늘의 목표"); pass(1.0); snap("pick"); tap("목표 없이 내리기"); pass(1.0); assertNull(br.goal); assertTrue(has("목표 없이 내려요")); br.close(); br.start(r); assertNull(br.goal); pass(.5)
-        tap("목표 없이 내려요"); pass(1.0); tap("세 번 모두 5g 안으로 붓기"); pass(1.0); assertEquals(Aim.HITS, br.goal!!.aim); br.close(); br.start(r); assertEquals(Aim.FIRST, br.goal!!.aim); br.aim(br.offers[1])
+        tap("목표 없이 내려요"); pass(1.0); tap("푸어마다 목표 무게 맞추기"); pass(1.0); assertEquals(Aim.HITS, br.goal!!.aim); br.close(); br.start(r); assertEquals(Aim.FIRST, br.goal!!.aim); br.aim(br.offers[1])
         app.scale.startDemo(); until("pour") { br.active }; assertEquals(0, br.filled); until("fill") { br.filled == 1 }; pass(.6); snap("pour"); assertTrue(has("3개 중 1개 채움"))
         for (n in 0..6000) { if (br.result != null) break; pass(.1) }; pass(4.0); snap("demo"); assertTrue(has("체험 저울이라 콩은 모으지 않아요")); assertEquals(0, br.beans.size); assertNull(br.cup); assertNotNull(app.records.list.value.first { it.id == br.result }.goal); br.close(); app.scale.disconnect()
     }

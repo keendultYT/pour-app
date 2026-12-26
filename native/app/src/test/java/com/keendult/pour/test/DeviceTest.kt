@@ -112,7 +112,7 @@ abstract class DeviceWalk {
         }
         val oops = runCatching { look() }.exceptionOrNull()
         // 원은 어느 화면에서나 같은 자리 (눕힌 폰은 원이 왼쪽을 다 써서 예외)
-        if (r.bottom >= 960) dials["scale"]?.let { a -> dials.forEach { (n, b) -> if (kotlin.math.abs(a.left - b.left) > 2 || kotlin.math.abs(a.top - b.top) > 2 || kotlin.math.abs(a.width - b.width) > 2) found.getOrPut(n) { linkedSetOf() } += "원이 저울 탭과 다른 자리: ${b.left / 2},${b.top / 2} ${b.width / 2} (저울 탭 ${a.left / 2},${a.top / 2} ${a.width / 2})" } }
+        if (r.bottom >= 960 || "fill_wait" in dials) dials["scale"]?.let { a -> dials.forEach { (n, b) -> if (kotlin.math.abs(a.left - b.left) > 2 || kotlin.math.abs(a.top - b.top) > 2 || kotlin.math.abs(a.width - b.width) > 2) found.getOrPut(n) { linkedSetOf() } += "원이 저울 탭과 다른 자리: ${b.left / 2},${b.top / 2} ${b.width / 2} (저울 탭 ${a.left / 2},${a.top / 2} ${a.width / 2})" } }
         println("DIAL $dev ${dials.size}곳 ${dials["scale"]}")
         val l = found.filterValues { it.isNotEmpty() }
         println("DEV $dev 화면 $pages · 문제 ${l.values.sumOf { it.size }}"); l.forEach { (n, b) -> b.forEach { println("DEV $dev | $n | $it") } }
@@ -157,7 +157,27 @@ abstract class DeviceWalk {
         menu("저울"); if (!land) { check("m_scale"); sub("기록"); check("m_scale2"); sub("연습"); check("m_scale3"); sub("저울"); pass(1.0) }
     }
 
-    private fun look() {
+    /** 저울 탭에서 내리기: 푸어를 기다릴 때부터 메뉴가 내려가고 곡선이 통째로 보임. [fills] = 메뉴가 아래에 있는 세로 화면 */
+    protected fun brewing(fills: Boolean) {
+        val vm = of<ScaleViewModel>(); val rc = of<RecipeViewModel>(); until("ready") { of<ShelfViewModel>().shelf.ready.value && rc.ready }; val lance = rc.book.all.first { it.name == "랜스 더블블룸 · 15g" }
+        fun bar() = rule.onAllNodes(hasText("커핑") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        fun step(n: String, full: Boolean) { page(n); val bad = found[n]!!; if (fills && bar() == full) bad += if (full) "메뉴가 안 내려감" else "메뉴가 없음"
+            if (full) { val c = all().firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == "slot" }; if (c == null) bad += "곡선이 없음" else { val f = full(c); val b = c.boundsInRoot; println("SLOT $dev $n 높이 ${f.height / 2}")
+                if (f.bottom > safe.bottom + 2 || f.height - b.height > 3) bad += "곡선이 잘림 ${(f.bottom - b.bottom) / 2}dp"; if (fills && f.height < 128) bad += "곡선이 너무 낮음 ${f.height / 2}dp" } } }
+        menu("저울"); page("scale"); app.scale.startDemo(); pass(1.0); 
+        // 레시피 고르기: 누른 자리에서 커지며 열리고, 고르면 막대가 솟음
+        fun snap(n: String) { if (System.getenv("DEV_ALL") != null) rule.onRoot().captureRoboImage("build/shots/dev_${n}_$dev.png") }
+        fun open(s: String) = rule.onAllNodes(hasText(s) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        under = all().map { it.id }.toSet(); open("레시피 고르기"); for (i in 1..3) { pass(.1); snap("pick_open$i") }; pass(1.5); page("pick_list"); check(rc.sheet != null); rc.sheet = null; for (i in 1..2) { pass(.1); snap("pick_shut$i") }; pass(1.0); under = emptySet()
+        vm.pick(lance); for (i in 1..3) { pass(.1); snap("pick_rise$i") }; pass(.5); step("fill_prep", false); over { open("랜스 더블블룸 · 15g") }; page("pick_now"); shut { rc.sheet = null }
+        until("dosed") { vm.ui.weight > 14.9 }; pass(1.0); if (vm.ui.guide!!.phase == com.keendult.pour.test.scale.Phase.PREP) vm.startStop(); 
+        for (i in 1..3) { pass(.1); if (System.getenv("DEV_ALL") != null) rule.onRoot().captureRoboImage("build/shots/dev_fill_move${i}_$dev.png") }
+        pass(.6); if (!vm.ui.running) step("fill_ready", true); until("run") { vm.ui.running }; pass(4.0); step("fill_pour", true); pass(14.0); step("fill_wait", true)
+        until("draw") { vm.ui.guide?.phase == com.keendult.pour.test.scale.Phase.DRAW }; pass(1.0); step("fill_draw", true); vm.reset(); vm.reset(); vm.pick(null); app.scale.disconnect(); pass(1.5); step("fill_back", false)
+        app.scale.startDemo(); pass(1.0); vm.startStop(); pass(if (fills) .4 else .8); step("fill_free", true); pass(12.0); step("fill_free2", true); vm.reset(); vm.reset(); app.scale.disconnect(); pass(1.0)
+    }
+
+    protected open fun look() {
         val vm = of<ScaleViewModel>(); val sh = of<ShelfViewModel>(); val rc = of<RecipeViewModel>(); val br = of<BrewViewModel>(); val cv = of<CuppingViewModel>(); val gv = of<GrindViewModel>(); val cm = of<CommunityViewModel>(); val pr = of<PracticeViewModel>()
         until("ready") { sh.shelf.ready.value && rc.ready && cv.now != null && gv.ready }
         // 처음 쓰는 날: 비어 있을 때의 카드와 안내
@@ -282,4 +302,30 @@ class DeviceTextWideTest : DeviceWalk() {
     @Test fun landx150() = walk("w892dp-h412dp-land", Triple(24, 0, 48), 1.5f)
     @Test fun t960x150() = walk("w960dp-h600dp-land", DOCK, 1.5f)
     @Test fun t800x150() = walk("w800dp-h1280dp-port", DOCK, 1.5f)
+}
+
+/** 저울 탭에서 내릴 때 곡선이 잘리지 않는지: 작은 폰부터 울트라까지, 글씨 크기마다 */
+class FillTest : DeviceWalk() {
+    override fun look() = brewing(true)
+    @Test fun ultra() = walk("w412dp-h892dp-port", KEYS)
+    @Test fun p360() = walk("w360dp-h740dp-port", KEYS)
+    @Test fun p320() = walk("w320dp-h640dp-port", KEYS)
+    @Test fun closedFold() = walk("w345dp-h840dp-port", KEYS)
+    @Test fun ultraBig() = walk("w412dp-h892dp-port-night", KEYS, 1.3f)
+}
+class FillMoreTest : DeviceWalk() {
+    override fun look() = brewing(true)
+    @Test fun phoneLand() = walk("w892dp-h412dp-land", Triple(24, 0, 48))
+    @Test fun p360big() = walk("w360dp-h740dp-port", KEYS, 1.3f)
+    @Test fun p360x150() = walk("w360dp-h740dp-port", KEYS, 1.5f)
+    @Test fun p320x150() = walk("w320dp-h640dp-port", KEYS, 1.5f)
+    @Test fun flipTable() = walk("w412dp-h915dp-port", GEST, fold = "table")
+}
+class FillWideTest : DeviceWalk() {
+    override fun look() = brewing(false)
+    @Test fun openPort() = walk("w701dp-h841dp-port", DOCK)
+    @Test fun openLand() = walk("w841dp-h701dp-land", DOCK)
+    @Test fun foldTable() = walk("w841dp-h701dp-land", DOCK, fold = "table")
+    @Test fun k11port() = walk("w901dp-h1442dp-port-night", Triple(28, 55, 0))
+    @Test fun k11land() = walk("w1442dp-h901dp-land-night", Triple(28, 55, 0))
 }

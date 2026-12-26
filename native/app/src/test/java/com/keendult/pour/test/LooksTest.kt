@@ -37,8 +37,8 @@ class LooksTest {
     @Test fun phoneSizeOnce() {
         rule.mainClock.autoAdvance = false; val app = RuntimeEnvironment.getApplication()
         app.getSharedPreferences("looks", 0).edit().clear().commit(); RuntimeEnvironment.setFontScale(1.4f); again()
-        val first = Looks.text; assertTrue("$first", first == 1.3f || first == 1.5f); assertEquals(first, scaleOf("레시피 없이"), .001f)
-        for (f in listOf(1f, 2f, .85f)) { RuntimeEnvironment.setFontScale(f); again(); assertEquals(first, scaleOf("레시피 없이"), .001f) }
+        val first = Looks.text; assertTrue("$first", first == 1.3f || first == 1.5f); assertEquals(first, scaleOf("레시피 고르기"), .001f)
+        for (f in listOf(1f, 2f, .85f)) { RuntimeEnvironment.setFontScale(f); again(); assertEquals(first, scaleOf("레시피 고르기"), .001f) }
     }
 
     /** 폰의 '글씨 굵게'(+300)를 켜도 화면과 글꼴이 그대로 */

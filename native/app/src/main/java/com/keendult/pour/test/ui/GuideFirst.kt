@@ -21,7 +21,7 @@ internal enum class ScaleStep(override val ms: Int, override val title: String, 
     ZERO(4600, "다 올리고 영점을 눌러요", "서버와 드리퍼를 올리고 가루까지 넣은 다음 눌러요. 그때부터 부은 물만 나와요."),
     POUR(5400, "시작을 누르고 부어요", "무게, 시간, 유량이 같이 나와요. 자동 시작을 켜 두면 붓기만 해도 돼요."),
     END(4600, "드리퍼를 들면 끝나요", "곡선과 함께 저장 창이 나와요. 저장하면 기록에서 다시 볼 수 있어요."),
-    SIMPLE(6000, "레시피도 여기서 고를 수 있어요", "'레시피 없이'를 눌러 골라요. 내리는 동안 목표 g과 시간을 간단히 알려 줘요."),
+    SIMPLE(6000, "레시피도 여기서 고를 수 있어요", "'레시피 고르기'를 눌러요. 내리는 동안 목표 g과 시간을 간단히 알려 줘요."),
     DETAIL(5200, "처음이면 레시피북이 쉬워요", "원두 계량부터 가루 넣기까지 한 단계씩, 붓는 방법도 자세히 알려 줘요.");
     override fun paint(a: Art, p: Float) = Rig(a).scale(this, p)
 }
@@ -253,10 +253,12 @@ internal class Rig(val a: Art) {
             a.tap(p, .2f, 182f, 255f)
         }
     }
+    /** 레시피 이름 앞의 푸어 막대 */
+    private fun bars(col: Color, vararg h: Float) { h.forEachIndexed { i, x -> a.box(86f + i * 6, 90f - x, 4f, x, col, 2f) } }
     /** 저울 화면 위쪽과 레시피 고르는 창 */
     private fun pickHere(p: Float) = phone(70f, 14f, 240f, 310f) {
         a.d.bloom("BLOOM", 86f, 26f, .14f, c.txt, c.txt, c.bg); a.box(222f, 28f, 74f, 26f, c.card, 13f, line = c.line); a.dot(235f, 41f, 3.6f, c.green); tx("Basic 3", 243f, 45f, 11f, c.txt, 0f)
-        val done = at(p, .8f, .88f); a.fade(1 - done) { tx("레시피 없이", 86f, 88f, 14f, c.txt, 0f, B); edge(c.txt, 1.8f, 163f, 81f, 167f, 85f, 171f, 81f) }; a.fade(done) { tx("랜스 더블블룸 · 15g", 86f, 88f, 14f, c.txt, 0f, B) }
+        val done = at(p, .8f, .88f); a.fade(1 - done) { bars(c.sub.copy(alpha = .5f), 5f, 8f, 11f); tx("레시피 고르기", 109f, 88f, 14f, c.acc, 0f, B) }; a.fade(done) { bars(ORANGE, 5f, 5f, 15f); tx("랜스 더블블룸 · 15g", 109f, 88f, 14f, c.txt, 0f, B) }
         disc(190f, 190f, 80f); a.fade(1 - done) { tx("0.0", 190f, 202f, 38f, c.txt) }; a.tap(p, .1f, 128f, 84f)
         val u = at(p, .2f, .34f) * (1 - at(p, .74f, .84f))
         if (u > 0) { a.box(70f, 14f, 240f, 310f, Color.Black, 22f, .4f * u); a.move(0f, mix(215f, 0f, u)) {

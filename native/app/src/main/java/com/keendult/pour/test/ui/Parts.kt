@@ -1,5 +1,8 @@
 package com.keendult.pour.test.ui
 
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.graphicsLayer
@@ -66,7 +69,7 @@ internal val LocalPanelBar = compositionLocalOf<PanelBar?> { null }
 
 /** 떠오르는 창. 폰은 아래에서, 태블릿과 펼친 폴드는 화면 가운데에. 닫기 버튼은 늘 오른쪽 위, 높이는 뒤 화면이 보일 만큼만. [onDismiss]가 null이면 바깥을 눌러도 안 닫힘(결과를 잃지 않게) */
 @Composable
-internal fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, /** 닫을 때 빨려 들어가는 창 */ genie: Genie? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boolean = true, /** 폰 뒤로가기가 닫기와 다를 때 */ onBack: (() -> Unit)? = null, /** 닫기 옆 물음표 */ help: (() -> Unit)? = null, /** 닫을 때 빨려 들어가는 창 */ genie: Genie? = null, /** 누른 버튼의 자리(창 기준): 있으면 거기서 커지며 나오고 그리로 들어감 */ from: androidx.compose.ui.geometry.Rect? = null, content: @Composable ColumnScope.() -> Unit) {
     TopBack(open) { (onBack ?: onDismiss)?.invoke() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val most = maxHeight - (maxHeight * .14f).coerceIn(40.dp, 124.dp); val spot = panelSpot(most)
@@ -78,11 +81,16 @@ internal fun BottomPanel(open: Boolean, onDismiss: (() -> Unit)?, outside: Boole
         }
         AnimatedVisibility(
             open, Modifier.align(spot.align),
-            enter = slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { if (spot.mid) it / 10 else it } + fadeIn(),
-            exit = if (genie?.on == true) androidx.compose.animation.ExitTransition.None else slideOutVertically(spring(stiffness = 500f)) { if (spot.mid) it / 10 else it } + fadeOut(),
+            enter = if (from != null) fadeIn(androidx.compose.animation.core.tween(120)) else slideInVertically(spring(dampingRatio = .85f, stiffness = 380f)) { if (spot.mid) it / 10 else it } + fadeIn(),
+            exit = if (genie?.on == true) androidx.compose.animation.ExitTransition.None else if (from != null) fadeOut(androidx.compose.animation.core.tween(130, 110)) else slideOutVertically(spring(stiffness = 500f)) { if (spot.mid) it / 10 else it } + fadeOut(),
         ) {
+            val grow = transition.animateFloat({ if (targetState == androidx.compose.animation.EnterExitState.Visible) spring(dampingRatio = .82f, stiffness = 340f) else androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutLinearInEasing) }, label = "grow") { if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f }
+            var box by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
             Surface(
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).then(if (genie != null) genie.mark(Modifier) else Modifier).animateContentSize(spring(stiffness = 500f))
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(12.dp).widthIn(max = spot.width).fillMaxWidth().heightIn(max = spot.height).then(if (genie != null) genie.mark(Modifier) else Modifier).then(if (from == null) Modifier else Modifier.onGloballyPositioned { box = it.boundsInWindow() }.graphicsLayer {
+                    val k = grow.value; val b = box; scaleX = .3f + .7f * k; scaleY = .06f + .94f * k
+                    if (b != null && b.width > 0 && b.height > 0) transformOrigin = androidx.compose.ui.graphics.TransformOrigin((from.center.x - b.left) / b.width, (from.center.y - b.top) / b.height)
+                }).animateContentSize(spring(stiffness = 500f))
                     .clickable(remember0(), indication = null) {},
                 shape = RoundedCornerShape(20.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.dp, pour.line),
             ) {

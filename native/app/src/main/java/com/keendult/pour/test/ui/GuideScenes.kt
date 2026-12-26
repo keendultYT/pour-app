@@ -65,7 +65,7 @@ private class Dual(val a: Art) {
             val u = at(p, .26f, .4f) * (1 - at(p, .66f, .76f)); val on = p > .7f
             a.box(70f, 16f, 240f, 300f, c.bg, 22f, line = c.line); a.d.bloom("BLOOM", 90f, 36f, .14f, c.txt, c.txt, c.bg); a.box(190f, 34f, 108f, if (on) 42f else 32f, c.card, 16f, line = c.line)
             if (on) { a.dot(204f, 47f, 4f, c.amber); a.text("Bookoo", 214f, 51f, 11.5f, c.txt, 0f); a.dot(204f, 64f, 4f, c.green); a.text("Basic 3 Link", 214f, 68f, 11.5f, c.txt, 0f) } else { a.dot(204f, 50f, 4f, c.green); a.text("Basic 3 Link", 214f, 54f, 11.5f, c.txt, 0f) }
-            a.text("레시피 없이", 90f, 102f, 13f, c.txt, 0f); if (!on) a.text("+ 컵 저울", 294f, 102f, 13f, c.txt, 1f)
+            listOf(5f, 8f, 11f).forEachIndexed { i, x -> a.box(90f + i * 6, 104f - x, 4f, x, c.sub.copy(alpha = .5f), 2f) }; a.text("레시피 고르기", 112f, 102f, 13f, c.acc, 0f); if (!on) a.text("+ 컵 저울", 294f, 102f, 13f, c.txt, 1f)
             a.dot(190f, 206f, 78f, c.disc); a.ring(190f, 206f, 78f, c.line, 1f); if (on) a.text("듀얼 모드", 190f, 212f, 20f, c.txt) else a.text("0.0", 190f, 220f, 40f, c.txt)
             a.tap(p, .2f, 268f, 98f)
             if (u > 0) { a.move(0f, mix(170f, 0f, u)) { a.box(80f, 142f, 220f, 170f, c.card, 18f, line = c.line); a.text("컵 저울 고르기", 98f, 172f, 15f, c.txt, 0f); a.box(92f, 190f, 196f, 48f, c.well, 10f); a.text("Bookoo", 106f, 212f, 14f, c.txt, 0f); a.text("새 저울", 106f, 229f, 11f, c.sub, 0f, FontWeight.Medium) }; a.tap(p, .56f, 190f, 214f) }

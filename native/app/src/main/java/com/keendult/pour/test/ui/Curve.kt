@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -147,13 +148,14 @@ fun Curve(samples: List<Sample>, modifier: Modifier = Modifier, empty: String = 
 @Composable
 fun CurveCard(samples: List<Sample>, modifier: Modifier = Modifier, recipe: Recipe? = null, duo: Duo? = null, ghost: Ghost? = null, gaps: List<com.keendult.pour.test.scale.Gap> = emptyList()) {
     val c = pour
-    Column(
-        modifier.background(c.card, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(12.dp),
+    // 아주 낮으면 색 이름 줄을 빼고 곡선에 다 줌
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) { val names = maxHeight >= 92.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale; Column(
+        Modifier.fillMaxWidth().then(if (constraints.hasBoundedHeight) Modifier.fillMaxHeight() else Modifier).background(c.card, RoundedCornerShape(16.dp)).border(1.dp, c.line, RoundedCornerShape(16.dp)).padding(if (names) 12.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Curve(samples, Modifier.fillMaxWidth().weight(1f), recipe = recipe, duo = duo, ghost = ghost, gaps = gaps)
-        Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp)) { Key("무게", c.water); if (duo != null) { Key("고인 물", c.txt.copy(alpha = .35f)); Key("커피액", c.amber) } else Key("유량", c.flow); if (recipe != null) Key("목표", c.sub); if (ghost != null) Key("따라갈 기록", c.sub) }
-    }
+        if (names) Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp)) { Key("무게", c.water); if (duo != null) { Key("고인 물", c.txt.copy(alpha = .35f)); Key("커피액", c.amber) } else Key("유량", c.flow); if (recipe != null) Key("목표", c.sub); if (ghost != null) Key("따라갈 기록", c.sub) }
+    } }
 }
 
 @Composable

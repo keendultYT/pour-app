@@ -11,11 +11,11 @@ enum class Aim { HITS, TIME, EVEN, BEST, FIRST }
 /** [n] = 붓는 동안 채울 콩 수 · [need] = 넘을 점수 · [why] = 권하는 까닭 */
 data class Goal(val aim: Aim, val n: Int, val need: Int = 0, val why: String = "") {
     val title get() = when (aim) {
-        Aim.HITS -> if (n == 1) "5g 안으로 붓기" else "${times(n)} 모두 5g 안으로 붓기"
+        Aim.HITS -> "푸어마다 목표 무게 맞추기"
         Aim.TIME -> "제때 붓기 시작하기"; Aim.EVEN -> "물줄기 고르게 붓기"; Aim.BEST -> "내 최고 점수 넘기기"; Aim.FIRST -> "한 번이라도 딱 맞혀 보기"
     }
     /** 붓는 화면에 */
-    val short get() = when (aim) { Aim.HITS -> "5g 안으로"; Aim.TIME -> "3초 안에"; Aim.EVEN -> "고르게"; Aim.BEST -> "${need}점 넘기"; Aim.FIRST -> "한 번 맞히기" }
+    val short get() = when (aim) { Aim.HITS -> "목표 ±5g"; Aim.TIME -> "3초 안에"; Aim.EVEN -> "고르게"; Aim.BEST -> "${need}점 넘기"; Aim.FIRST -> "한 번 맞히기" }
     fun json(ok: Boolean? = null): JSONObject = JSONObject().put("aim", aim.name).put("n", n).put("need", need).put("why", why).also { if (ok != null) it.put("ok", ok) }
 
     companion object {
@@ -29,13 +29,13 @@ data class Goal(val aim: Aim, val n: Int, val need: Int = 0, val why: String = "
             val old = records.filter { it.name == r.name && !it.demo && it.steps.isNotEmpty() }.sortedByDescending { it.date }; val last = old.firstOrNull()
             val timed = r.pours.drop(1).count { it.at != null }
             if (last == null) return listOfNotNull(
-                Goal(Aim.FIRST, n, why = "첫 레시피라 가볍게 시작해요"), Goal(Aim.HITS, n, why = "푸어마다 정한 무게에 맞춰요").takeIf { n > 1 }, Goal(Aim.TIME, timed, why = "정한 시각의 3초 안에 부어요").takeIf { timed > 0 },
+                Goal(Aim.FIRST, n, why = "첫 레시피라 가볍게 시작해요"), Goal(Aim.HITS, n, why = "목표에서 5g 넘거나 모자라지 않게 부어요").takeIf { n > 1 }, Goal(Aim.TIME, timed, why = "정한 시각의 3초 안에 부어요").takeIf { timed > 0 },
             )
             val hits = last.steps.count { it.hit == true }; val late = last.steps.drop(1).filter { it.at != null }; val even = last.even
             val best = old.mapNotNull { it.score }.maxOrNull()
             // 목표와 지난번에 얼마나 됐는지 (1 = 다 됨)
             val list = listOfNotNull(
-                Goal(Aim.HITS, n, why = if (hits == last.steps.size) "지난번처럼 다 맞혀 봐요" else if (hits == 0) "지난번에는 아쉽게 못 맞혔어요" else "지난번에는 ${times(last.steps.size)} 중 ${times(hits)} 맞혔어요") to hits / last.steps.size.toDouble(),
+                Goal(Aim.HITS, n, why = if (hits == last.steps.size) "목표 ±5g 안이면 돼요. 지난번처럼 다 맞춰 봐요" else if (hits == 0) "목표 ±5g 안이면 돼요. 지난번에는 아쉽게 못 맞췄어요" else "목표 ±5g 안이면 돼요. 지난번에는 푸어 ${last.steps.size}번 중 ${hits}번 맞췄어요") to hits / last.steps.size.toDouble(),
                 if (timed == 0) null else Goal(Aim.TIME, timed, why = late.filter { !it.inTime }.let { l -> val w = l.filter { it.late != null }.maxByOrNull { abs(it.late!!) }
                     if (late.isEmpty()) "정한 시각의 3초 안에 부어요" else if (l.isEmpty()) "지난번처럼 제때 부어 봐요" else if (w == null) "지난번에는 다 붓지 못했어요" else "지난번에는 ${last.nth(w)}가 ${off(w.late!!)}" }) to if (late.isEmpty()) .9 else late.count { it.inTime } / late.size.toDouble(),
                 even?.let { (v, max) -> Goal(Aim.EVEN, n, why = "지난번 고른 유량은 ${max}점 중 ${v}점이었어요") to if (v >= floor(max)) 1.0 else v / max.toDouble() },
@@ -54,8 +54,8 @@ data class Goal(val aim: Aim, val n: Int, val need: Int = 0, val why: String = "
             val s = r.steps; val hits = s.count { it.hit == true }; val n = s.size
             if (n == 0) return Judged(false, "푸어를 재지 못했어요")
             return when (g.aim) {
-                Aim.HITS -> if (hits == n) Judged(true, if (n == 1) "5g 안으로 부었어요" else "${times(n)} 모두 5g 안으로 부었어요")
-                    else if (hits > 0) Judged(false, "${times(n)} 중 ${times(hits)} 맞혔어요") else Judged(false, near(s))
+                Aim.HITS -> if (hits == n) Judged(true, if (n == 1) "목표 무게에 맞췄어요" else "푸어 ${n}번 모두 목표 무게에 맞췄어요")
+                    else if (hits > 0) Judged(false, "푸어 ${n}번 중 ${hits}번 맞췄어요") else Judged(false, near(s))
                 Aim.FIRST -> if (hits > 0) Judged(true, "첫 레시피에서 ${times(hits)} 맞혔어요") else Judged(false, near(s))
                 Aim.TIME -> {
                     val l = s.drop(1).filter { it.at != null }; val good = l.count { it.inTime }; val w = l.filter { !it.inTime && it.late != null }.maxByOrNull { abs(it.late!!) }

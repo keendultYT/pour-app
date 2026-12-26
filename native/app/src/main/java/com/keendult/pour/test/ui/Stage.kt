@@ -46,6 +46,22 @@ import androidx.compose.ui.unit.min
 val STAGE_LINE = 40.dp
 val STAGE_GAP = 12.dp
 
+/** 추출 화면이 메뉴 자리까지 다 쓰는 중인지와 바뀌는 데 걸리는 시간 */
+data class Fill(val on: Boolean = false, val ms: Int = 420, /** 아래 메뉴의 높이 (시스템 바 빼고) */ val menu: Dp = 80.dp)
+val LocalFill = androidx.compose.runtime.compositionLocalOf { Fill() }
+
+/** 메뉴가 아래에 있는 폰에서만 (아주 작게 나눈 창은 빼고). 눕힌 폰의 원은 메뉴가 있을 때의 크기로 묶어 둠. 왼쪽 판이 있는 화면은 곡선이 안 잘려 그대로 둠 */
+@Composable
+internal fun canFill(): Boolean = !sideMenu() && LocalWindowInfo.current.containerSize.let { val d = LocalDensity.current.density; val w = it.width / d; val h = it.height / d; if (h > w) h >= 560 else w >= 560 && h in 340f..480f }
+
+/** 레시피로 내릴 때는 부드럽게, 레시피 없이 물줄기가 잡혔을 때는 빠르게. 돌아올 때는 늘 부드럽게 */
+@Composable
+internal fun fillMs(on: Boolean, quick: Boolean) = if (on && quick) 180 else 420
+
+/** 시스템 바를 뺀 창 높이 */
+@Composable
+internal fun safeHeight(): Dp { val den = LocalDensity.current; val b = WindowInsets.systemBars.union(WindowInsets.displayCutout); return with(den) { (LocalWindowInfo.current.containerSize.height - b.getTop(den) - b.getBottom(den)).toDp() } }
+
 /** 모든 화면이 같이 쓰는 원의 지름. 아래에 계량 화면의 줄들이 다 들어가는 만큼만 */
 @Composable
 fun stageDial(): Dp {

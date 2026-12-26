@@ -100,7 +100,7 @@ class WatchTest {
     }
 
     @Test fun scaleTab() {
-        start(); link(); val vm = of<ScaleViewModel>(); app.scale.startDemo(); pass(1.5); assertEquals(listOf("레시피 없이", "시작"), listOf(w.words[0], w.words[4]))
+        start(); link(); val vm = of<ScaleViewModel>(); app.scale.startDemo(); pass(1.5); assertEquals(listOf("저울만 쓰기", "시작"), listOf(w.words[0], w.words[4]))
         w.say(JSONObject().put("t", "tap")); pass(.5); assertTrue("워치에서 시작", vm.ui.running); until("저울 추출") { w.words[0] == "저울 추출" }; assertEquals("재는 중에는 단추가 없음", "", w.words[4]); w.say(JSONObject().put("t", "tap")); pass(.3); assertTrue(vm.ui.running)
         // 붓는 중에 끊겨도 추출은 이어지고 다시 붙음
         w.off(); pass(.5); assertTrue(vm.ui.running); assertEquals(On.OFF, s.on); w.appear(); pass(1.5); w.appear(); until("다시") { s.on == On.ON }; assertTrue(vm.ui.running); pass(1.0); assertEquals("저울 추출", w.words[0])

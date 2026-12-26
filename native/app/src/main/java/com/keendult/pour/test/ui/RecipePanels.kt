@@ -58,14 +58,14 @@ import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.problem
 
 /** 고르는 창에 더 필요한 것. [cup] = 컵 저울 연결됨 */
-class PickMore(val records: List<Record> = emptyList(), val cup: Boolean = false, val follow: (Record) -> Unit = {}, val attach: (Recipe?) -> Unit = {})
+class PickMore(val records: List<Record> = emptyList(), val cup: Boolean = false, val follow: (Record) -> Unit = {}, /** 지금 고른 레시피 */ val now: String? = null, val attach: (Recipe?) -> Unit = {})
 
 /** 레시피 창들. [onBrew] = 저울 화면에서 이 레시피로 (null이면 레시피 없이) */
 @Composable
 fun RecipePanels(vm: RecipeViewModel, more: PickMore = PickMore(), onBrew: (Recipe?) -> Unit) {
     val s = vm.sheet
     val kept = remember { arrayOfNulls<RecipeSheet>(1) }; if (s != null) kept[0] = s
-    BottomPanel(s != null, { vm.sheet = null }, outside = s !is RecipeSheet.Form) {
+    BottomPanel(s != null, { vm.sheet = null }, outside = s !is RecipeSheet.Form, from = vm.pickAt.takeIf { kept[0] == RecipeSheet.Pick }) {
         when (val x = kept[0]) {
             RecipeSheet.Drippers -> {
                 PanelTitle("드리퍼")
@@ -115,19 +115,22 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
     val dual = remember(book) { all.filter { it.cut } }
     val curves = remember(more.records) { more.records.filter { !it.halted && it.samples.size > 5 && it.water > 20 && it.seconds > 20 }.take(6) }
     val hits = remember(book, q) { all.filter { it.matches(q) } }
-    HintList(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp)) {
+    // 창이 열릴 때 막대가 위 줄부터 솟음. 밀어서 새로 보이는 줄은 이미 솟은 모습
+    val rise = remember { Animatable(0f) }; LaunchedEffect(Unit) { rise.animateTo(1f, tween(1100, 160, androidx.compose.animation.core.LinearEasing)) }
+    HintList(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * .5f).dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        var at = 0
         fun line(r0: Recipe, k: String) = item(k + r0.key) {
             val r = if (r0.ratio || attach) r0 else r0.of(vm.dose ?: r0.dose)
-            val goal = if (r0.cut) book.band(r0)?.let { (a, b) -> "커피액 ${a.n()}${if (b > a) "~${b.n()}" else ""}g 빼기" } else null
-            PickLine(r.name, listOf("${r.dose.n()} → ${r.pourWater.n()}g", r.tempText, goal ?: r.end).filter { it.isNotEmpty() }.joinToString(" · "), r.key in book.fav) { onBrew(r) }
+            val n = at++; val goal = if (r0.cut) book.band(r0)?.let { (a, b) -> "커피액 ${a.n()}${if (b > a) "~${b.n()}" else ""}g 빼기" } else null
+            PickLine(r.name, listOf("${r.dose.n()} → ${r.pourWater.n()}g", r.tempText, goal ?: r.end).filter { it.isNotEmpty() }.joinToString(" · "), r.key in book.fav, on = !attach && r.name == more.now, lead = { PourBars(r, 28.dp, rise = { ((rise.value * 1100 - minOf(n, 7) * 60) / 680f).coerceIn(0f, 1f) }) }) { onBrew(r) }
         }
         fun head(t: String, sub: String = "") = item("h$t") {
             Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp), Arrangement.spacedBy(8.dp)) { Text(t, Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.labelLarge); if (sub.isNotEmpty()) Text(sub, Modifier.alignByBaseline(), color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         }
         if (q.isNotBlank()) { hits.forEach { line(it, "s") }; if (hits.isEmpty()) item { Note("찾는 레시피가 없어요") }; return@HintList }
-        item("none") { PickLine(if (attach) "레시피 붙이지 않기" else "레시피 없이", if (attach) "" else "무게 · 시간 · 유량만 측정해요", false) { onBrew(null) } }
+        item("none") { PickLine(if (attach) "레시피 붙이지 않기" else "저울만 쓰기", if (attach) "" else "무게 · 시간 · 유량만 측정해요", false, on = !attach && more.now == null, lead = if (attach) null else ({ Glyph(Ico.scale, null, 24.dp, pour.t2) })) { onBrew(null) } }
         if (!attach && curves.isNotEmpty()) {
-            item("follow") { Unfold(past, head = { PickLine("내 기록 따라 내리기", "그 곡선을 따라 부으면 비슷한 정도를 점수로 알려 줘요", false, if (past) Ico.up else Ico.down) { past = !past } }) { curves.forEach { r -> Box(Modifier.padding(start = 14.dp)) { PickLine(r.name, listOfNotNull(day(r.date), amount(r), r.score?.let { "${it}점" }, r.follow?.let { "따라 ${it.second}점" }).joinToString(" · "), false) { more.follow(r) } } } } }
+            item("follow") { Unfold(past, head = { PickLine("내 기록 따라 내리기", "그 곡선을 따라 부으면 비슷한 정도를 점수로 알려 줘요", false, if (past) Ico.up else Ico.down, lead = { Glyph(Ico.curves, null, 24.dp, pour.t2) }) { past = !past } }) { curves.forEach { r -> Box(Modifier.padding(start = 14.dp, top = 8.dp)) { PickLine(r.name, listOfNotNull(day(r.date), amount(r), r.score?.let { "${it}점" }, r.follow?.let { "따라 ${it.second}점" }).joinToString(" · "), false) { more.follow(r) } } } } }
         }
         if (!attach && more.cup && dual.isNotEmpty()) { head("듀얼 모드 레시피"); dual.forEach { line(it, "d") } }
         if (top.isNotEmpty()) { head("최근 · 즐겨찾기"); top.forEach { line(it, "t") } }
@@ -136,15 +139,18 @@ private fun PickPanel(vm: RecipeViewModel, more: PickMore, attach: Boolean, onBr
     }
 }
 
+/** 고르는 창의 한 줄. [lead] = 왼쪽 그림(푸어 막대), [on] = 지금 고른 것 */
 @Composable
-private fun PickLine(a: String, b: String, fav: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, f: () -> Unit) = PressBox(f, Modifier.fillMaxWidth(), color = pour.card, contentColor = pour.txt) {
-    Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+private fun PickLine(a: String, b: String, fav: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, on: Boolean = false, lead: (@Composable () -> Unit)? = null, f: () -> Unit) = PressBox(f, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (on) 2.dp else 1.dp, if (on) pour.acc else pour.line)) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        if (lead != null) Box(Modifier.width(58.dp), Alignment.CenterStart) { lead() }
         Column(Modifier.weight(1f)) {
-            Text(a, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(a, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (b.isNotEmpty()) Text(b, color = pour.sub, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (icon != null) Glyph(icon, null, 20.dp, pour.sub)
         if (fav) Glyph(Ico.starOn, "즐겨찾기", 18.dp, pour.acc)
+        if (on) Glyph(Ico.check, "지금 고른 것", 20.dp, pour.acc)
     }
 }
 

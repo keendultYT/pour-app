@@ -104,5 +104,5 @@ fun Meter.tell(t: Double, live: Boolean): Tell = when {
     running && !live -> Tell(Tell.WAIT, "저울 신호가 없어요", sub = "시간은 계속 가요", weight = weight, time = time(t))
     running -> Tell(Tell.POUR, "저울 추출", sub = "유량 ${flowShown.g()}", weight = weight, time = time(t), ring = time(t) % 60 / 60)
     finished != null -> Tell(Tell.DONE, "완성", weight = weight, time = time(t), ring = 1.0)
-    else -> Tell(Tell.PREP, "레시피 없이", weight = weight, act = "시작")
+    else -> Tell(Tell.PREP, "저울만 쓰기", weight = weight, act = "시작")
 }

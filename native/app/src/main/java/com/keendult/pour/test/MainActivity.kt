@@ -1,5 +1,8 @@
 package com.keendult.pour.test
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.keendult.pour.test.ui.hingeOf
 import com.keendult.pour.test.ui.StageEdge
 import com.keendult.pour.test.ui.LocalHinge
@@ -42,7 +45,6 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -389,7 +391,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
     val linkable = scale.link == Link.OFF && vm.scale.known().isEmpty()
     androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }, LocalHinge provides hinge, LocalStageEdge provides edge) { Box(Modifier.fillMaxSize().background(c.bg)) {
-        Shell(tab, { tab = it }) {
+        // 푸어를 기다릴 때(레시피)나 붓기 시작한 순간(레시피 없이)부터 추출 화면이 메뉴 자리까지 다 씀
+        val full = tab == 0 && com.keendult.pour.test.ui.canFill() && (vm.ui.guide?.phase?.let { it != com.keendult.pour.test.scale.Phase.PREP } ?: vm.ui.running)
+        Shell(tab, { tab = it }, full, vm.ui.guide == null) {
             when (tab) { 0 -> if (part == 2 && vm.ui.idle) {
                 androidx.activity.compose.BackHandler { part = 0 }
                 PracticeTab(pr, records, scale, scaleOnes.size, { part = it }, ::openScale)
@@ -401,7 +405,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 vm.ui, scale, vm::time,
                 ScaleActions(
                     vm::startStop, vm::tare, vm::reset, vm::toggleAuto,
-                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, part = { part = it }, count = scaleOnes.size, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
+                    openScale = ::openScale, recipe = { rc.sheet = RecipeSheet.Pick }, pickAt = { rc.pickAt = it }, part = { part = it }, count = scaleOnes.size, cup = { if (scale.demo || scale.mug?.link == Link.CONNECTING) addCup() else sh.learn(Guide.DUAL, ::addCup) }, settings = { settings = true }, gearAt = { td.gear = it }, gulp = td.gulp,
                     noScale = if (linkable && vm.ui.idle) ({ vm.startWithBook(true); tab = 1; vm.scale.say("다음부터 레시피북으로 열려요 · 저울은 메뉴에 있어요") }) else null,
                 ), hinge, past = remember(scaleOnes) { scaleOnes.filter { it.samples.size > 2 }.maxByOrNull { it.date } }, card = card,
             )
@@ -483,7 +487,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { pickWater(sh, vm.useWater, b?.id) { vm.useWater = it } },
             vm.useRecipe, { rc.sheet = RecipeSheet.Attach }, vm.lastDose, vm::save, vm::discard,
         )
-        RecipePanels(rc, PickMore(records, scale.link == Link.ON && mug.link == Link.ON, { if (vm.follow(it)) { rc.sheet = null; tab = 0 } }) { vm.useRecipe = it }, ::brew)
+        RecipePanels(rc, PickMore(records, scale.link == Link.ON && mug.link == Link.ON, { if (vm.follow(it)) { rc.sheet = null; tab = 0 } }, vm.recipe?.name) { vm.useRecipe = it }, ::brew)
         val hap = LocalHapticFeedback.current
         com.keendult.pour.test.ui.DexPanel(dx, cf, tab == 2 && sh.part == 3, records, shelfBeans, dexActs)
         com.keendult.pour.test.ui.CafePanels(cf, vm.scale::say)
@@ -535,7 +539,7 @@ private fun pickWater(sh: ShelfViewModel, now: String?, bean: String?, f: (Strin
 
 /** 메뉴: 폰은 아래, 넓은 화면은 옆 (창 크기에 따라 저절로) */
 @Composable
-fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
+fun Shell(tab: Int, onTab: (Int) -> Unit, full: Boolean = false, /** 레시피 없이: 물줄기가 잡히면 바로 */ quick: Boolean = false, content: @Composable () -> Unit) {
     val c = pour; val edge = LocalStageEdge.current
     if (com.keendult.pour.test.ui.sideMenu()) {
         androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().background(c.bg)) {
@@ -544,17 +548,34 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, content: @Composable () -> Unit) {
         }
         return
     }
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
+    // 아래 메뉴는 [full]이면 밑으로 내려가고, 그만큼 화면이 이어서 길어짐
+    val ms = com.keendult.pour.test.ui.fillMs(full, quick); val k = androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, androidx.compose.animation.core.tween(ms), label = "menu")
+    val gone by remember { androidx.compose.runtime.derivedStateOf { k.value >= 1f } }   // 다 내려간 메뉴는 없앰(화면 읽어 주기에도 안 잡힘)
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout); val foot = bars.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    var tall by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    val type = androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2())
+    val rail = type == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.NavigationRail || type == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.WideNavigationRailCollapsed || type == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.WideNavigationRailExpanded   // 반쯤 접어 세운 폴드: 메뉴가 왼쪽
+    val pad = bars.only(WindowInsetsSides.Top + if (rail) WindowInsetsSides.End + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal)
+    androidx.compose.ui.layout.Layout({
+        androidx.compose.runtime.CompositionLocalProvider(com.keendult.pour.test.ui.LocalFill provides com.keendult.pour.test.ui.Fill(full, ms, with(androidx.compose.ui.platform.LocalDensity.current) { (tall - foot).coerceAtLeast(0).toDp() })) {
+            Box(Modifier.windowInsetsPadding(pad).consumeWindowInsets(bars.only(WindowInsetsSides.Bottom)).onGloballyPositioned { edge.x = it.positionInWindow().x }) { content() }
+        }
+        Box(Modifier.onSizeChanged { if (it.height > 0) tall = it.height }) { if (!gone) androidx.compose.material3.adaptive.navigationsuite.NavigationSuite(
+            layoutType = type,
+            colors = NavigationSuiteDefaults.colors(navigationBarContainerColor = c.bg, navigationRailContainerColor = c.bg),
+        ) {
             com.keendult.pour.test.ui.MENUS.forEachIndexed { i, (l, ic) ->
                 item(tab == i, { onTab(i) }, { Glyph(ic, null) }, label = { Capped { Text(l) } })
             }
-        },
-        containerColor = c.bg, contentColor = c.txt,
-        navigationSuiteColors = NavigationSuiteDefaults.colors(navigationBarContainerColor = c.bg, navigationRailContainerColor = c.bg),
-    ) {
-        // 메뉴가 아래에 있으면 시스템 바 자리는 메뉴가 이미 채움(스캐폴드가 뺌). 메뉴가 옆에 있으면 아래 바 자리를 여기서 비움
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).onGloballyPositioned { edge.x = it.positionInWindow().x }) { content() }
+        } }
+    }, Modifier.fillMaxSize().background(c.bg)) { m, q ->
+        if (rail) {
+            val side = m[1].measure(q.copy(minWidth = 0, minHeight = q.maxHeight)); val body = m[0].measure(androidx.compose.ui.unit.Constraints.fixed((q.maxWidth - side.width).coerceAtLeast(0), q.maxHeight))
+            return@Layout layout(q.maxWidth, q.maxHeight) { side.placeRelative(0, 0); body.placeRelative(side.width, 0) }
+        }
+        val menu = m[1].measure(q.copy(minWidth = q.maxWidth, minHeight = 0)); val v = k.value; val low = if (menu.height == 0) foot else Math.round(menu.height + (foot - menu.height) * v)
+        val main = m[0].measure(androidx.compose.ui.unit.Constraints.fixed(q.maxWidth, (q.maxHeight - low).coerceAtLeast(0)))
+        layout(q.maxWidth, q.maxHeight) { main.place(0, 0); if (v < 1f) menu.place(0, q.maxHeight - menu.height + Math.round(menu.height * v)) }
     }
 }
 

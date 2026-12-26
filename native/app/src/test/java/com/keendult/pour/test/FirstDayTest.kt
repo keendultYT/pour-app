@@ -53,7 +53,7 @@ class FirstDayTest {
 
     @Test fun startWithoutWatching() {
         ready(); until("첫 카드") { shown("35초만 보면") }; app.scale.startDemo(); val vm = of<ScaleViewModel>(); pass(1.0); assertTrue(shown("35초만 보면"))
-        vm.startStop(); var mid = 0; for (i in 1..12) { pass(.05); if (shown("35초만 보면")) mid++; if (i in listOf(1, 3, 5, 7, 10)) shot("go$i") }; assertTrue("한 번에 사라지지 않음: $mid", mid in 4..11); pass(2.0); assertFalse(shown("35초만 보면")); shot("go_end")
+        vm.startStop(); var mid = 0; for (i in 1..12) { pass(.05); if (shown("35초만 보면")) mid++; if (i in listOf(1, 3, 5, 7, 10)) shot("go$i") }; assertTrue("한 번에 사라지지 않음: $mid", mid in 2..11); pass(2.0); assertFalse(shown("35초만 보면")); shot("go_end")
     }
 
     @Test fun stepsGoOn() {

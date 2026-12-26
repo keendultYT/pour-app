@@ -117,7 +117,7 @@ fun StageFrame(
                             Box(Modifier.width(left).fillMaxHeight(), Alignment.TopCenter) { dial(Modifier.size(min(mh, left).coerceIn(100.dp, 440.dp))) }
                             Column(Modifier.weight(1f).fillMaxHeight().scrolls().heightIn(min = mh), Arrangement.Center, Alignment.CenterHorizontally) { say(true) }
                         } else {
-                            val room = 86.dp * den.fontScale.coerceAtLeast(1f)
+                            val room = 120.dp * den.fontScale.coerceAtLeast(1f)
                             Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                                 dial(Modifier.size(min(mh - room, mw).coerceIn(100.dp, 440.dp)))
                                 Column(Modifier.weight(1f).fillMaxWidth().scrolls(), horizontalAlignment = Alignment.CenterHorizontally) { say(true) }
