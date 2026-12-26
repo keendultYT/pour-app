@@ -175,7 +175,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
     var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습 · 에쏘
     var essoLast by rememberSaveable { mutableStateOf(false) }         // 에쏘에서 기록으로 넘어가면 에스프레소 기록부터
-    fun toPart(p: Int) { if (p == 1) essoLast = part == 3; part = p }
+    // 누른 그 자리에서 에쏘 준비까지 끝냄: 한 박자 늦으면 저울 화면의 카드가 잠깐 떴다 사라짐
+    fun toPart(p: Int) { if (p == 1) essoLast = part == 3; part = p; vm.esso(tab == 0 && p == 3) }
+    fun toTab(i: Int) { tab = i; vm.esso(i == 0 && part == 3) }
     LaunchedEffect(tab, part) { vm.esso(tab == 0 && part == 3) }
     var bookPart by rememberSaveable { mutableIntStateOf(0) }          // 레시피 · 기록 · 커뮤니티
     var forCup by rememberSaveable { mutableStateOf(false) }           // 컵 저울을 고르는 중
@@ -398,7 +400,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     androidx.compose.runtime.CompositionLocalProvider(LocalEst provides { est.est(it) }, LocalHinge provides hinge, LocalStageEdge provides edge) { Box(Modifier.fillMaxSize().background(c.bg)) {
         // 푸어를 기다릴 때(레시피)나 붓기 시작한 순간(레시피 없이)부터 추출 화면이 메뉴 자리까지 다 씀
         val full = tab == 0 && com.keendult.pour.test.ui.canFill() && (vm.ui.guide?.phase?.let { it != com.keendult.pour.test.scale.Phase.PREP } ?: vm.ui.running)
-        Shell(tab, { tab = it }, full, vm.ui.guide == null) {
+        Shell(tab, ::toTab, full, vm.ui.guide == null) {
             when (tab) { 0 -> if (part == 2 && vm.ui.idle) {
                 androidx.activity.compose.BackHandler { part = 0 }
                 PracticeTab(pr, records, scale, scaleOnes.size + vm.shots.size, ::toPart, ::openScale)
@@ -550,7 +552,7 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, full: Boolean = false, /** 레시피 �
     if (com.keendult.pour.test.ui.sideMenu()) {
         androidx.compose.foundation.layout.Row(Modifier.fillMaxSize().background(c.bg)) {
             com.keendult.pour.test.ui.SideMenu(tab, onTab)
-            androidx.compose.runtime.CompositionLocalProvider(com.keendult.pour.test.ui.LocalSide provides true) { Box(Modifier.weight(1f).fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).onGloballyPositioned { edge.x = it.positionInWindow().x }) { content() } }
+            androidx.compose.runtime.CompositionLocalProvider(com.keendult.pour.test.ui.LocalSide provides true, com.keendult.pour.test.ui.LocalInPage provides true) { Box(Modifier.weight(1f).fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).onGloballyPositioned { val at = it.positionInWindow(); edge.y = at.y; edge.x = at.x }) { content() } }
         }
         return
     }
@@ -563,8 +565,8 @@ fun Shell(tab: Int, onTab: (Int) -> Unit, full: Boolean = false, /** 레시피 �
     val rail = type == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.NavigationRail || type == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.WideNavigationRailCollapsed || type == androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType.WideNavigationRailExpanded   // 반쯤 접어 세운 폴드: 메뉴가 왼쪽
     val pad = bars.only(WindowInsetsSides.Top + if (rail) WindowInsetsSides.End + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal)
     androidx.compose.ui.layout.Layout({
-        androidx.compose.runtime.CompositionLocalProvider(com.keendult.pour.test.ui.LocalFill provides com.keendult.pour.test.ui.Fill(full, ms, with(androidx.compose.ui.platform.LocalDensity.current) { (tall - foot).coerceAtLeast(0).toDp() })) {
-            Box(Modifier.windowInsetsPadding(pad).consumeWindowInsets(bars.only(WindowInsetsSides.Bottom)).onGloballyPositioned { edge.x = it.positionInWindow().x }) { content() }
+        androidx.compose.runtime.CompositionLocalProvider(com.keendult.pour.test.ui.LocalInPage provides true, com.keendult.pour.test.ui.LocalFill provides com.keendult.pour.test.ui.Fill(full, ms, with(androidx.compose.ui.platform.LocalDensity.current) { (tall - foot).coerceAtLeast(0).toDp() })) {
+            Box(Modifier.windowInsetsPadding(pad).consumeWindowInsets(bars.only(WindowInsetsSides.Bottom)).onGloballyPositioned { val at = it.positionInWindow(); edge.y = at.y; edge.x = at.x }) { content() }
         }
         Box(Modifier.onSizeChanged { if (it.height > 0) tall = it.height }) { if (!gone) androidx.compose.material3.adaptive.navigationsuite.NavigationSuite(
             layoutType = type,

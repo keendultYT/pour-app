@@ -189,12 +189,22 @@ private fun Below(ui: ScaleUi, scale: ScaleState, act: ScaleActions) {
 /** 곡선 자리. 내리기 전에는 카드(자리가 넓으면 그 밑에 지난 추출), 시작하면 카드가 살짝 내려가며 옅어지고 그 자리에 곡선이 나옴 */
 @Composable
 private fun CurveSlot(ui: ScaleUi, past: Record?, card: Face?, onLine: (Int) -> Unit, modifier: Modifier) {
+    // 저울 ↔ 에쏘: 두 화면의 카드가 겹쳐 보이지 않게 앞의 것은 바로 빠지고 새것만 부드럽게 나옴. 처음 그릴 때는 바로
+    val first = remember { booleanArrayOf(true) }
+    androidx.compose.runtime.key(ui.shot != null) {
+        val a = remember { androidx.compose.animation.core.Animatable(if (first[0]) 1f else 0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) { first[0] = false; a.animateTo(1f, tween(240)) }
+        SlotBody(ui, past, card, onLine, modifier.graphicsLayer { alpha = a.value })
+    }
+}
+
+@Composable
+private fun SlotBody(ui: ScaleUi, past: Record?, card: Face?, onLine: (Int) -> Unit, modifier: Modifier) {
     val rest = ui.idle && ui.recipe == null && ui.ghost == null && ui.shot == null && (card != null || past != null)
     val k = animateFloatAsState(if (rest) 1f else 0f, soft(LocalFill.current.ms), label = "slot"); val line by remember { derivedStateOf { k.value < 1f } }; val front by remember { derivedStateOf { k.value > 0f } }
     val kept = remember { arrayOfNulls<Face>(1) }; if (card != null) kept[0] = card
     Box(modifier.testTag("slot")) {
-        val shot = remember { arrayOfNulls<com.keendult.pour.test.ShotUi>(1) }; if (ui.shot != null) shot[0] = ui.shot
-        if (line || !rest) Crossfade(ui.shot != null, Modifier.fillMaxSize().graphicsLayer { alpha = 1 - k.value }, soft(), label = "graph") { press -> if (press) shot[0]?.let { ShotCard(it, onLine, Modifier.fillMaxSize()) } else CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxSize()) }
+        if (line || !rest) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - k.value }) { if (ui.shot != null) ShotCard(ui.shot, onLine, Modifier.fillMaxSize()) else CurveCard(ui.samples, recipe = ui.recipe, duo = ui.dual?.duo, ghost = ui.ghost, gaps = ui.gaps, modifier = Modifier.fillMaxSize()) }
         if (front) BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = k.value; translationY = 24.dp.toPx() * (1 - k.value) }) {
             val x = card ?: kept[0]; val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val tall = 106.dp + 62.dp * z
             if (x == null) past?.let { PastCard(it, Modifier.fillMaxSize()) }

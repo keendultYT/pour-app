@@ -35,7 +35,9 @@ val LocalHinge = compositionLocalOf<Hinge?> { null }
 fun hingeOf(info: WindowAdaptiveInfo): Hinge? = info.windowPosture.hingeList.firstOrNull { !it.isFlat || it.isSeparating }?.let { h -> Hinge(h.bounds.top, h.bounds.bottom, h.bounds.left, h.bounds.right, h.isVertical) }
 
 /** 메뉴 옆 화면이 시작하는 자리(창 기준 px). 메뉴를 덮는 화면도 원을 이 자리에 맞춤 */
-class StageEdge { var x by mutableFloatStateOf(-1f) }
+class StageEdge { var x by mutableFloatStateOf(-1f); var y = 0f }
+/** 메뉴 옆(또는 위) 화면 안: 자리를 이미 알고 있어서 첫 프레임부터 제자리에 그림 */
+internal val LocalInPage = staticCompositionLocalOf { false }
 val LocalStageEdge = staticCompositionLocalOf { StageEdge() }
 
 /** 책처럼 꺾었을 때 왼쪽 면의 폭. 제목이 접힌 줄을 넘지 않게 함 */
@@ -101,7 +103,8 @@ fun StageFrame(
     side: @Composable (Modifier, Boolean) -> Unit, modifier: Modifier = Modifier, /** 할 일이 짧아져도 버튼이 안 움직이게 비워 둘 높이 */ sayMin: Dp = 0.dp,
     hinge: Hinge? = LocalHinge.current, other: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
-    var here by remember { mutableStateOf(Offset.Zero) }; val den = LocalDensity.current; val edge = LocalStageEdge.current
+    val den = LocalDensity.current; val edge = LocalStageEdge.current; val page = LocalInPage.current
+    var here by remember { mutableStateOf(if (page && edge.x >= 0) Offset(edge.x, edge.y) else Offset.Zero) }
     BoxWithConstraints(modifier.fillMaxSize().onGloballyPositioned { here = it.positionInWindow() }) {
         val w = maxWidth; val h = maxHeight; val t = table(hinge, here); val b = book(hinge, here)
         val rail = with(den) { (edge.x - here.x).toDp() }.takeIf { edge.x >= 0 && it < w / 3 }?.coerceAtLeast(0.dp) ?: 0.dp

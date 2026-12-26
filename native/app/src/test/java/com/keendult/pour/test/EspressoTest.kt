@@ -173,6 +173,24 @@ class EspressoTest {
         vm.deleteShot(vm.shots[0].id); pass(1.0); assertTrue(vm.shots.isEmpty()); runBlocking { app.backup.apply(app.backup.read(text)) }; pass(1.0); assertEquals(1, vm.shots.size); assertEquals(1, app.backup.kept.value.shots)
         tap("기록 1"); pass(1.0); assertTrue("에쏘에서 넘어가면 에스프레소 기록", shown("플레어 한 샷")); assertEquals("나가면 체험도 끝", Link.OFF, app.gauge.state.value.link); assertEquals(Link.OFF, vm.scale.state.value.link); assertNull(vm.ui.shot); tap("저울"); snap("back")
     }
+    /** 다른 메뉴에 갔다 오면 첫 프레임부터 에쏘 화면이어야 함 (사용자가 태블릿에서 찾음: 오른쪽에 저울 화면의 카드가 떴다 사라짐) */
+    @Config(qualifiers = "w1442dp-h901dp-land-tvdpi") @Test fun backNoFlash() {
+        begin(); fun click(s: String) = rule.onAllNodes(hasText(s) and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick)
+        fun at() = rule.onNodeWithTag("slot").fetchSemanticsNode().boundsInRoot
+        fun back(n: String) { val was = at(); tap("레시피북"); pass(1.0); click("저울"); Snapshot.sendApplyNotifications(); for (i in 1..4) { rule.mainClock.advanceTimeByFrame(); snap("back_${n}$i"); assertEquals("자리 $n $i", was, at()); if (n == "e") { assertNotNull("프레임 $i", vm.ui.shot); assertTrue("프레임 $i", shown("이번 샷")); assertTrue("프레임 $i", rule.onAllNodes(hasTestTag("today")).fetchSemanticsNodes().isEmpty() && !shown("추출 곡선")) }; rule.mainClock.advanceTimeBy(80) }; pass(1.0); snap("back_${n}9") }
+        back("s"); esso(); pass(1.0); back("e")
+    }
+    /** 저울 · 기록 · 연습 어디서 들어가도 첫 프레임부터 에쏘만 보임 (사용자: 저울 안에서 들어갈 때도 그럼) */
+    @Config(qualifiers = "w1442dp-h901dp-land-tvdpi") @Test fun enterNoFlash() {
+        begin(); fun click(s: String) = rule.onAllNodes(hasText(s) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
+        val bad = ArrayList<String>()
+        for ((n, from) in listOf("a" to null, "b" to "기록", "c" to "연습")) {
+            if (from != null) { tap(from); pass(1.0) }; click("에쏘"); Snapshot.sendApplyNotifications()
+            for (i in 1..5) { rule.mainClock.advanceTimeByFrame(); snap("enter_$n$i"); if (!shown("이번 샷")) bad += "$n$i 에쏘 없음"; if (shown("35초 안내 보기")) bad += "$n$i 저울 카드"; rule.mainClock.advanceTimeBy(80) }
+            pass(1.0); snap("enter_${n}9"); click("저울"); Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeByFrame(); snap("leave_$n"); if (shown("이번 샷")) bad += "$n 나갈 때 에쏘 카드"; pass(1.0)
+        }
+        assertEquals(emptyList<String>(), bad)
+    }
     @Test fun ownMachine() {   // 기기 이름을 직접 적고, 다음에는 칸으로 골라 씀
         begin(); esso(); tap("카페랏 로봇 · 18g"); tap("직접 적기"); pass(.6); assertEquals("그 밖의 레버", vm.shotSet.machine); vm.nameMachine(" 로얄 프레스 "); pass(.4); assertEquals("로얄 프레스", vm.shotSet.machine); assertTrue(vm.shotMine.isEmpty()); snap("own"); tap("이대로 하기"); pass(.6); assertTrue(shown("로얄 프레스 · 18g"))
         tap("로얄 프레스 · 18g"); pass(.6); assertNull(vm.shotPen); tap("플레어"); pass(.3); assertEquals("플레어", vm.shotSet.machine); assertEquals(listOf("로얄 프레스"), vm.shotMine); tap("로얄 프레스"); pass(.3); assertEquals("로얄 프레스", vm.shotSet.machine); snap("own2")
