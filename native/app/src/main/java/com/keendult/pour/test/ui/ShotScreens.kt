@@ -16,6 +16,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -34,12 +38,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -67,6 +73,7 @@ import com.keendult.pour.test.scale.MACHINES
 import com.keendult.pour.test.scale.Shot
 import com.keendult.pour.test.scale.ShotPoint
 import com.keendult.pour.test.scale.shotName
+import com.keendult.pour.test.scale.shotTds
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -102,41 +109,117 @@ internal fun ShotHint(s: ShotUi, modifier: Modifier = Modifier) = Column(modifie
     Text(s.say, Modifier.heightIn(min = 22.dp).fillMaxWidth(), color = pour.t2, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = TNUM), textAlign = TextAlign.Center)
 }
 
-/** 압력(주황, 왼쪽 눈금)과 커피(파랑, 오른쪽 눈금). 지난 샷의 압력은 회색 점선 */
+private const val HIDE_P = 1; private const val HIDE_W = 2; private const val HIDE_F = 4
+/**
+ * 압력(주황, 왼쪽 눈금)과 커피(파랑, 오른쪽 눈금), 유량(청록, 압력 12가 6g/s). 지난 샷의 압력은 회색 점선.
+ * 센서가 보낸 값을 다듬지 않고 그대로 이음. 가로는 샷 길이에 맞춤. [at] = 눌러서 읽는 시각, [hide] = 숨긴 선
+ */
 @Composable
-internal fun ShotCurve(points: List<ShotPoint>, target: Double, modifier: Modifier = Modifier, past: List<ShotPoint> = emptyList(), cup: Boolean = points.any { it.w != null }) {
+internal fun ShotCurve(points: List<ShotPoint>, target: Double, modifier: Modifier = Modifier, past: List<ShotPoint> = emptyList(), cup: Boolean = points.any { it.w != null }, at: Double? = null, hide: Int = 0, onAt: ((Double) -> Unit)? = null) {
     val c = pour; val tm = rememberTextMeasurer(); val st = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, color = c.t2, fontFeatureSettings = TNUM)
     val soft = spring<Float>(stiffness = 180f); val top = maxOf(target, points.maxOfOrNull { it.w ?: 0.0 } ?: 0.0)
-    val tTo = maxOf(40.0, ceil((maxOf(points.lastOrNull()?.t ?: 0.0, past.lastOrNull()?.t ?: 0.0) + 2) / 10) * 10); val bTo = if (maxOf(points.maxOfOrNull { it.bar } ?: 0.0, past.maxOfOrNull { it.bar } ?: 0.0) > 12) 16 else 12
-    val tMax by animateFloatAsState(tTo.toFloat(), soft, label = "t"); val bMax by animateFloatAsState(bTo.toFloat(), soft, label = "b"); val wMax by animateFloatAsState((top * 1.25).coerceAtLeast(10.0).toFloat(), soft, label = "w")
-    Canvas(modifier.semantics { contentDescription = "압력 그래프" + if (cup) "와 커피 무게" else "" }) {
-        val l = 26.dp.toPx(); val r = (if (cup) 28 else 10).dp.toPx(); val up = 8.dp.toPx(); val b = (6 + 14 * fontScale).dp.toPx(); val pw = size.width - l - r; val ph = size.height - up - b
+    val tTo = maxOf(20.0, ceil((maxOf(points.lastOrNull()?.t ?: 0.0, past.lastOrNull()?.t ?: 0.0) + .6) / 5) * 5); val bTo = if (maxOf(points.maxOfOrNull { it.bar } ?: 0.0, past.maxOfOrNull { it.bar } ?: 0.0) > 12) 16 else 12
+    val gStep = when { top > 160 -> 50; top > 55 -> 20; else -> 10 }; val wTo = ceil(top * 1.08 / gStep).coerceAtLeast(1.0) * gStep; val fTo = if ((points.maxOfOrNull { it.f ?: 0.0 } ?: 0.0) > bTo / 2.0) bTo.toDouble() else bTo / 2.0
+    val tMax by animateFloatAsState(tTo.toFloat(), soft, label = "t"); val bMax by animateFloatAsState(bTo.toFloat(), soft, label = "b"); val wMax by animateFloatAsState(wTo.toFloat(), soft, label = "w"); val fMax by animateFloatAsState(fTo.toFloat(), soft, label = "f")
+    val den = LocalDensity.current; val l = with(den) { (8 + 16 * fontScale).dp.toPx() }; val r = with(den) { (if (cup) 8f + 22 * fontScale else 10f).dp.toPx() }
+    val pick by androidx.compose.runtime.rememberUpdatedState(onAt); val end = tTo
+    val touch = if (onAt == null) Modifier else Modifier.pointerInput(end, l, r) {
+        fun go(x: Float) { val w = size.width - l - r; if (w > 0) pick?.invoke(((x - l) / w).coerceIn(0f, 1f) * end) }
+        awaitEachGesture {   // 톡 누르거나 옆으로 끌면 읽고, 위아래로 밀면 화면이 움직임
+            val d = awaitFirstDown(requireUnconsumed = false); go(d.position.x)
+            val s = awaitHorizontalTouchSlopOrCancellation(d.id) { c, _ -> c.consume(); go(c.position.x) } ?: return@awaitEachGesture
+            horizontalDrag(s.id) { it.consume(); go(it.position.x) }
+        }
+    }
+    Canvas(modifier.then(touch).semantics { contentDescription = "압력 그래프" + if (cup) "와 커피 무게, 유량" else "" }) {
+        val up = 8.dp.toPx(); val b = (6 + 14 * fontScale).dp.toPx(); val pw = size.width - l - r; val ph = size.height - up - b
         if (pw <= 0 || ph <= 0) return@Canvas
         fun x(t: Double) = l + (t / tMax).toFloat().coerceIn(0f, 1f) * pw
         fun y(v: Double) = up + ph - (v / bMax).toFloat() * ph
         fun yw(v: Double) = up + ph - (v / wMax).toFloat().coerceAtMost(1f) * ph
-        val tick = if (ph < 70.dp.toPx()) bTo / 2 else 4
-        for (v in 0..bTo step tick) { val gy = y(v.toDouble()); drawLine(c.line, Offset(l, gy), Offset(l + pw, gy), 1.dp.toPx()); val a = tm.measure("$v", st); drawText(a, c.acc, Offset(l - 6.dp.toPx() - a.size.width, gy - a.size.height / 2)) }
-        for (s in 0..tTo.toInt() step if (tTo > 60) 20 else 10) { val a = tm.measure(clock(s.toDouble()), st); drawText(a, topLeft = Offset((x(s.toDouble()) - a.size.width / 2).coerceIn(0f, size.width - a.size.width), size.height - a.size.height)) }
-        val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))
+        fun yf(v: Double) = up + ph - (v / fMax).toFloat().coerceAtMost(1f) * ph
+        // 글자끼리 겹치지 않게 눈금 숫자는 자리만큼만
+        val row = tm.measure("0", st).size.height * 1.15f
+        val say = listOf(2, 4, 6, 12).first { it == 12 || bTo % it == 0 && ph * it / bTo >= row }
+        for (v in 0..bTo step 2) { val gy = y(v.toDouble()); drawLine(c.line.copy(alpha = c.line.alpha * if (v % 4 == 0) 1f else .5f), Offset(l, gy), Offset(l + pw, gy), 1.dp.toPx()); if (v % say == 0) { val a = tm.measure("$v", st); drawText(a, c.acc, Offset(l - 6.dp.toPx() - a.size.width, gy - a.size.height / 2)) } }
+        val sec = if (tTo > 120) 30 else if (tTo > 50) 10 else 5; val wide = tm.measure("0:00", st).size.width * 1.35f; val each = if (pw * sec / tTo.toFloat() >= wide) sec else if (pw * sec * 2 / tTo.toFloat() >= wide) sec * 2 else sec * 4
+        for (s in 0..tTo.toInt() step sec) { val gx = x(s.toDouble()); drawLine(c.line.copy(alpha = c.line.alpha * .5f), Offset(gx, up), Offset(gx, up + ph), 1.dp.toPx()); if (s % each == 0) { val a = tm.measure(clock(s.toDouble()), st); drawText(a, topLeft = Offset((gx - a.size.width / 2).coerceIn(0f, size.width - a.size.width), size.height - a.size.height)) } }
+        val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())); val seeW = cup && hide and HIDE_W == 0
         if (cup) {
-            for (v in listOf(0.0, target)) { val a = tm.measure(v.n(), st); drawText(a, c.water, Offset(l + pw + 5.dp.toPx(), (yw(v) - a.size.height / 2).coerceAtMost(size.height - b - a.size.height * .6f))) }
-            drawLine(c.water.copy(alpha = .6f), Offset(l, yw(target)), Offset(l + pw, yw(target)), 1.2.dp.toPx(), pathEffect = dash)
+            var g = gStep; while (ph * g / wTo < row) g += gStep
+            for (v in 0..wTo.toInt() step g) { val a = tm.measure("$v", st); drawText(a, c.water, Offset(l + pw + 5.dp.toPx(), yw(v.toDouble()) - a.size.height / 2)) }
+            if (seeW) drawLine(c.water.copy(alpha = .6f), Offset(l, yw(target)), Offset(l + pw, yw(target)), 1.2.dp.toPx(), pathEffect = dash)
         }
         fun line(p: List<ShotPoint>, f: (ShotPoint) -> Float) = Path().apply { p.forEachIndexed { i, q -> if (i == 0) moveTo(x(q.t), f(q)) else lineTo(x(q.t), f(q)) } }
-        if (past.size > 1) drawPath(line(past) { y(it.bar) }, c.sub.copy(alpha = .8f), style = Stroke(2.dp.toPx(), pathEffect = dash))
+        fun pen(w: Float) = Stroke(w.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        if (past.size > 1) drawPath(line(past) { y(it.bar) }, c.sub.copy(alpha = .8f), style = Stroke(1.6.dp.toPx(), pathEffect = dash))
         if (points.size < 2) return@Canvas
-        drawPath(line(points) { y(it.bar) }.apply { lineTo(x(points.last().t), y(0.0)); lineTo(x(points.first().t), y(0.0)); close() }, c.btn.copy(alpha = .16f))
-        val pen = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val w = points.filter { it.w != null }; if (w.size > 1) drawPath(line(w) { yw(it.w!!) }, c.water, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(line(points) { y(it.bar) }, c.acc, style = pen)
+        val seeP = hide and HIDE_P == 0; val w = points.filter { it.w != null }
+        if (seeP) drawPath(line(points) { y(it.bar) }.apply { lineTo(x(points.last().t), y(0.0)); lineTo(x(points.first().t), y(0.0)); close() }, c.btn.copy(alpha = .12f))
+        if (cup && hide and HIDE_F == 0 && w.size > 1) drawPath(line(w) { yf(it.f ?: 0.0) }, c.flow, style = pen(1.7f))
+        if (seeW && w.size > 1) drawPath(line(w) { yw(it.w!!) }, c.water, style = pen(2.2f))
+        if (seeP) drawPath(line(points) { y(it.bar) }, c.acc, style = pen(2.3f))
+        val q = at?.let { t -> points.minByOrNull { abs(it.t - t) } } ?: return@Canvas; val qx = x(q.t)
+        drawLine(c.txt, Offset(qx, up), Offset(qx, up + ph), 1.2.dp.toPx())
+        fun dot(gy: Float, col: Color) { drawCircle(col, 5.5.dp.toPx(), Offset(qx, gy)); drawCircle(c.card, 3.dp.toPx(), Offset(qx, gy)) }
+        if (cup) { if (hide and HIDE_F == 0) q.f?.let { dot(yf(it), c.flow) }; if (seeW) q.w?.let { dot(yw(it), c.water) } }; if (seeP) dot(y(q.bar), c.acc)
     }
+}
+
+/** 눌러서 그 순간의 값을 읽는 그래프. 아래 칸에 값이 나오고, 칸을 누르면 그 선을 숨김 */
+@Composable
+internal fun ShotReader(points: List<ShotPoint>, target: Double, past: List<ShotPoint>, cup: Boolean, height: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(10.dp)) {
+    var hide by rememberSaveable { mutableStateOf(0) }; var at by rememberSaveable { mutableStateOf(-1.0) }
+    val t = if (at >= 0) at else points.maxByOrNull { it.bar }?.t ?: 0.0; val q = points.minByOrNull { abs(it.t - t) } ?: return@Column
+    ShotCurve(points, target, Modifier.fillMaxWidth().height(height), past, cup, t, hide) { at = it.coerceAtMost(points.last().t) }
+    com.keendult.pour.test.Capped(com.keendult.pour.test.tight(340)) { Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(6.dp)) {
+        val m = Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp)
+        @Composable fun two(name: String, v: String, col: Color?) = Column(Modifier.fillMaxSize().padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { if (col != null) Box(Modifier.size(9.dp, 3.dp).background(col, RoundedCornerShape(2.dp))); Text(name, color = pour.t2, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false) }
+            Text(v, color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+        }
+        Box(m.background(pour.well, RoundedCornerShape(12.dp))) { two("시간", "${q.t.g()}초", null) }
+        @Composable fun key(name: String, v: String, col: Color, bit: Int) { val on = hide and bit == 0; PressBox({ hide = hide xor bit }, m.semantics { contentDescription = "$name $v, 선 ${if (on) "숨기기" else "보이기"}" }.alpha(if (on) 1f else .5f), shape = RoundedCornerShape(12.dp), color = pour.card, border = BorderStroke(1.dp, pour.line)) { two(name, v, col) } }
+        key("압력", "${q.bar.g()}bar", pour.acc, HIDE_P)
+        if (cup) { key("커피", "${(q.w ?: 0.0).g()}g", pour.water, HIDE_W); key("유량", "${(q.f ?: 0.0).g()}g/s", pour.flow, HIDE_F) }
+    } }
+}
+
+/** 예상 TDS. 측정값을 적으면 다음부터 내 머신에 맞춰짐 */
+@Composable
+internal fun ShotTdsBox(dose: Double, out: Double, machine: String, tds: Double?, past: List<Shot>, id: String?, modifier: Modifier = Modifier, /** 저장하지 않은 샷의 측정값도 세어 줌 */ onMeasure: ((Double?) -> Unit)? = null) {
+    val e = shotTds(dose, out, machine, past, id) ?: return; var edit by rememberSaveable(id) { mutableStateOf(false) }
+    val at = if (machine == MACHINES.last()) "이 머신" else machine; val n = e.times + if (tds != null) 1 else 0
+    fun span(a: Double, b: Double) = if (e.times == 0) { val x = Math.round(a); val y = Math.round(b); if (x == y) "$x" else "$x~$y" } else if (a.g() == b.g()) a.g() else "${a.g()}~${b.g()}"
+    Column(modifier.fillMaxWidth().background(pour.well, RoundedCornerShape(12.dp)).padding(14.dp)) {
+        Text(if (tds != null) "측정 TDS" else "예상 TDS", color = pour.t2, style = MaterialTheme.typography.bodySmall)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (tds != null) "${tds.g()}%" else "약 ${span(e.lo, e.hi)}%", Modifier.alignByBaseline(), color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+            Text(if (tds != null) "수율 ${(tds * out / dose).g()}%" else "수율 ${span(e.eyLo, e.eyHi)}%", Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM), maxLines = 1, softWrap = false)
+        }
+        // 4%(연함)부터 16%(진함) 사이의 자리
+        val a by animateFloatAsState(((e.lo - 4) / 12).toFloat().coerceIn(0f, 1f), spring(stiffness = 200f), label = "lo"); val b by animateFloatAsState(((e.hi - 4) / 12).toFloat().coerceIn(0f, 1f), spring(stiffness = 200f), label = "hi")
+        val c = pour; Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(18.dp)) {
+            val h = 10.dp.toPx(); val y = (size.height - h) / 2; val rd = androidx.compose.ui.geometry.CornerRadius(h / 2); fun bar(from: Float, to: Float, col: Color) { val w = maxOf((to - from) * size.width, h); drawRoundRect(col, Offset((from * size.width).coerceIn(0f, size.width - w), y), androidx.compose.ui.geometry.Size(w, h), rd) }
+            bar(0f, 1f, c.line); bar(a, b, c.btn)
+            if (tds != null) { val x = (((tds - 4) / 12).toFloat().coerceIn(0f, 1f) * size.width).coerceIn(9.dp.toPx(), size.width - 9.dp.toPx()); drawCircle(c.acc, 9.dp.toPx(), Offset(x, size.height / 2)); drawCircle(c.card, 5.dp.toPx(), Offset(x, size.height / 2)) }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Text("연함", color = pour.t2, style = MaterialTheme.typography.bodySmall); Text("진함", color = pour.t2, style = MaterialTheme.typography.bodySmall) }
+        if (tds != null) { val d = tds - e.tds; Text(whole(if (abs(d) < .15) "예상과 거의 같아요" else "예상 ${e.tds.g()}%보다 ${abs(d).g()} ${if (d > 0) "진해요" else "연해요"}"), Modifier.padding(top = 8.dp), color = pour.txt, style = MaterialTheme.typography.bodyMedium) }
+        if (onMeasure == null) return@Column
+        Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { for (i in 0..2) Box(Modifier.size(20.dp, 6.dp).background(if (i < n) pour.acc else pour.line, RoundedCornerShape(3.dp))) }
+            Text(whole(if (n == 0) "측정값을 적으면 내 머신에 맞춰져요" else if (n < 3) "${n}번 측정, ${3 - n}번 더 하면 더 정확해요" else "${at}에 맞춰졌어요"), color = pour.txt, style = MaterialTheme.typography.bodySmall)
+        }
+        LineButton(if (tds != null) "측정값 고치기" else "TDS 측정값 적기", { edit = true }, Modifier.fillMaxWidth().padding(top = 12.dp))
+    }
+    if (edit) NumberDialog("TDS 측정값", tds?.g().orEmpty(), "%", "농도계에 나온 숫자를 적어요. 비우면 지워요.", { v -> if (v == null || v in 1.0..30.0) onMeasure?.invoke(v) }, { edit = false })
 }
 
 @Composable
 private fun ShotKeys(cup: Boolean, past: Boolean, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(16.dp)) {
     @Composable fun key(s: String, col: Color) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Box(Modifier.size(12.dp, 3.dp).background(col, RoundedCornerShape(2.dp))); Text(s, color = pour.t2, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
-    key("압력", pour.acc); if (cup) key("커피", pour.water); if (past) key("지난 샷", pour.sub)
+    key("압력", pour.acc); if (cup) { key("커피", pour.water); key("유량", pour.flow) }; if (past) key("지난 샷", pour.sub)
 }
 
 /** 추출 화면의 그래프 칸. [CurveCard]와 같은 틀 */
@@ -174,6 +257,7 @@ internal fun ShotPanels(vm: ScaleViewModel) {
         Label("원두(g)"); Stepper(x.dose.n(), "원두", { set(x.copy(dose = (x.dose - .5).coerceAtLeast(5.0))) }, { set(x.copy(dose = (x.dose + .5).coerceAtMost(30.0))) })
         Label("목표 커피(g)"); Stepper(x.out.n(), "목표 커피", { set(x.copy(out = (x.out - 1).coerceAtLeast(10.0))) }, { set(x.copy(out = (x.out + 1).coerceAtMost(100.0))) })
         Note("비율 1:${x.ratio.g()}", Modifier.padding(top = 4.dp))
+        if (s?.weight != null) ShotTdsBox(x.dose, x.out, x.machine, null, vm.shots, null, Modifier.padding(top = 10.dp))
         MainButton("이대로 하기", { vm.shotAsk = false }, Modifier.fillMaxWidth().padding(top = 16.dp))
     }
     val done = s?.done; val kept = remember { arrayOfNulls<ShotUi>(1) }; if (done != null) kept[0] = s   // 닫히는 동안 내용을 그대로 둠
@@ -181,10 +265,10 @@ internal fun ShotPanels(vm: ScaleViewModel) {
     BottomPanel(done != null, null) {
         val k = kept[0] ?: return@BottomPanel; val f = k.done ?: return@BottomPanel
         Column(Modifier.testTag("shot_end")) { PanelTitle(shotName(k.set.machine)); Note(amount(k.set.dose, f.out), Modifier)
-        ShotCurve(f.points, k.set.out, Modifier.fillMaxWidth().height(170.dp).padding(top = 12.dp), k.past?.points.orEmpty(), f.out != null)
-        ShotKeys(f.out != null, k.past != null, Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp))
+        ShotReader(f.points, k.set.out, k.past?.points.orEmpty(), f.out != null, 200.dp, Modifier.padding(top = 12.dp))
         ShotStats(f.seconds, f.peak, f.out, f.first, k.set.dose, Modifier.padding(top = 14.dp))
         k.past?.let { Text(versus(f.peak, f.seconds, it), Modifier.fillMaxWidth().padding(top = 12.dp), color = pour.txt, style = MaterialTheme.typography.titleSmall) }
+        f.out?.let { ShotTdsBox(k.set.dose, it, k.set.machine, k.tds, vm.shots, null, Modifier.padding(top = 12.dp)) { v -> vm.measure(null, v) } }
         Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) { LineButton("버리기", vm::dropShot, Modifier.weight(1f)); MainButton("기록하기", vm::saveShot, Modifier.weight(1.6f)) } }
     }
 }
@@ -210,7 +294,7 @@ internal fun GaugeRow(a: GaugeActs, close: () -> Unit) = Column(Modifier.fillMax
 }
 
 /** 기록 목록에 넣을 샷들 */
-class ShotBook(val all: List<Shot> = emptyList(), val delete: (String) -> Unit = {})
+class ShotBook(val all: List<Shot> = emptyList(), val delete: (String) -> Unit = {}, val measure: (String, Double?) -> Unit = { _, _ -> })
 
 @Composable
 internal fun ShotRow(s: Shot, on: Boolean, modifier: Modifier = Modifier, f: () -> Unit) = PressBox(f, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) pour.acc else pour.line)) {
@@ -235,8 +319,9 @@ internal fun ShotDetail(s: Shot, book: ShotBook, showBack: Boolean, onBack: () -
         Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
             StageHead(s.name + if (s.demo) " (체험)" else "", day(s.date), onBack.takeIf { showBack }, true, 2)
             ShotStats(s.seconds, s.peak, s.out, s.first, s.dose)
-            Column(Modifier.fillMaxWidth().height(260.dp).background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { ShotCurve(s.points, s.target, Modifier.fillMaxWidth().weight(1f), last?.points.orEmpty(), s.out != null); ShotKeys(s.out != null, last != null) }
+            Column(Modifier.fillMaxWidth().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(12.dp)) { ShotReader(s.points, s.target, last?.points.orEmpty(), s.out != null, 280.dp) }
             last?.let { Text(versus(s.peak, s.seconds, it), color = pour.txt, style = MaterialTheme.typography.titleSmall) }
+            s.out?.let { o -> ShotTdsBox(s.dose, o, s.machine, s.tds, book.all.filter { it.date <= s.date }, s.id) { v -> book.measure(s.id, v) } }
             Facts(listOfNotNull("원두" to "${s.dose.n()}g", s.out?.let { "커피" to "${it.g()}g" }, "목표 커피" to "${s.target.n()}g"))
             LineButton("기록 지우기", { ask = true }, Modifier.fillMaxWidth(), pour.red)
         }

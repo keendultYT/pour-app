@@ -48,7 +48,7 @@ class ShotMeterTest {
     @Test fun demoShot() {
         run(60.0) { DemoShot.bar(it) to DemoShot.cup(it, 36.0) }
         val e = m.finished!!; assertEquals(35.6, e.seconds, 1.0); assertEquals(8.4, e.peak, .1); assertEquals(36.4, e.out!!, .3); assertEquals(10.5, e.first!!, 1.5)
-        assertTrue(e.points.size in 120..230); assertEquals(0.0, e.points.first().t, 1e-6)
+        assertTrue(e.points.size in 240..380); assertTrue("끝난 뒤는 안 그림", e.points.last().t <= e.seconds + .9); assertTrue(e.points.maxOf { it.f!! } in 1.2..2.4); assertEquals(0.0, e.points.first().t, 1e-6)
     }
     @Test fun cupNotTared() {   // 영점을 안 눌러도 컵 무게는 빠짐
         run(60.0) { DemoShot.bar(it) to 212.0 + DemoShot.cup(it, 36.0) }; assertEquals(36.4, m.finished!!.out!!, .4)
@@ -80,6 +80,23 @@ class ShotMeterTest {
     @Test fun cupSwapEarly() { run(40.0) { x -> (if (x in 1.0..30.0) 7.0 else 0.0) to if (x in 4.0..7.0) 0.0 else cup(x, 30.0, 0.0, 99.0) }; assertEquals("커피가 나오기 전에 컵을 바꿈", 30.0, m.finished!!.out!!, .5) }
     @Test fun leverLeft() { run(45.0) { x -> (if (x < 1) 0.0 else if (x < 30) 7.0 else 2.0) to cup(x, 30.0, 0.0, 99.0) }; assertEquals("압력이 남아 있어도 커피가 멈추면 끝", 29.0, m.finished!!.seconds, .5) }
     @Test fun residue() { run(40.0) { x -> (if (x < 1) 0.0 else if (x < 30) 7.0 else .6) to cup(x, 30.0, 0.0, 99.0) }; assertEquals("0이 아니라 0.6에 머물러도", 29.0, m.finished!!.seconds, .5) }
+    @Test fun cupLiftedAfterStop() {   // 커피가 멈추고 2초 뒤에 컵을 들면(들 때 무게가 한 번 튐) 든 때가 아니라 멈춘 때까지. 실제 부쿠 샷에서 찾음
+        run(32.0) { x -> (if (x in 1.0..29.0) 8.0 else 0.0) to if (x < 27) cup(x, 25.0, 0.0, 99.0) else if (x < 27.1) 231.0 else if (x < 27.2) 90.0 else 0.0 }
+        assertEquals("레버를 누르고 있는 동안은 든 때까지", 26.0, m.finished!!.seconds, .4); m.reset(); run(2.0) { 0.0 to 0.0 }
+        run(32.0) { x -> (if (x in 1.0..24.5) 8.0 else 0.0) to if (x < 27) cup(x, 25.0, 0.0, 99.0) else if (x < 27.1) 231.0 else if (x < 27.2) 90.0 else 0.0 }
+        val e = m.finished!!; assertEquals(24.0, e.seconds, .4); assertEquals(22.5, e.out!!, .4); assertTrue(e.points.last().t < 25); assertTrue(e.points.all { it.w!! < 23 && it.f!! < 3 })
+    }
+    @Test fun soaks() {   // 뜸은 낮은 압력을 유지할 때만. 바로 눌러도, 천천히 올려도 뜸이라고 하지 않음
+        fun ever(f: (Double) -> Double): Double? { m.reset(); run(1.0) { 0.0 to 0.0 }; var at: Double? = null; run(12.0) { x -> if (m.soaking && at == null) at = x; f(x) to 0.0 }; run(30.0) { 0.0 to 0.0 }; return at }
+        assertNull(ever { x -> (x * 9).coerceAtMost(9.0) }); assertNull(ever { x -> x * 1.0 }); assertEquals(3.0, ever { x -> if (x < 5) (x * 3).coerceAtMost(3.0) else 9.0 }!!, .8)
+        m.reset(); run(1.0) { 0.0 to 0.0 }; run(5.0) { 3.0 to 0.0 }; assertTrue(m.soaking); run(1.0) { 9.0 to 0.0 }; assertFalse("본 압력으로 올리면 끝", m.soaking)
+    }
+    @Test fun tds() {
+        fun s(id: String, tds: Double?, out: Double = 36.0, mc: String = "플레어", demo: Boolean = false) = Shot(id, id.hashCode().toLong(), mc, 18.0, 36.0, 30.0, 8.0, out, 8.0, emptyList(), demo, tds)
+        val a = shotTds(18.0, 36.0, "플레어", emptyList())!!; assertEquals(20.0, a.ey, .1); assertEquals(10.0, a.tds, .1); assertEquals(0, a.times); assertTrue(shotTds(20.0, 36.0, "플레어", emptyList())!!.tds > a.tds); assertNull(shotTds(18.0, 0.0, "플레어", emptyList()))
+        val l = listOf(s("a", 9.0), s("b", 9.1), s("c", 14.0), s("d", null), s("e", 5.0, mc = "카페랏 로봇"), s("f", 5.0, demo = true)); val b = shotTds(18.0, 36.0, "플레어", l)!!
+        assertEquals(3, b.times); assertEquals("하나가 튀어도 가운데 값", 9.1, b.tds, .05); assertTrue(b.spread < a.spread); assertEquals("자기 자신은 안 셈", 2, shotTds(18.0, 36.0, "플레어", l, "a")!!.times)
+    }
     @Test fun choked() { run(40.0) { x -> (if (x > 1) 9.0 else 0.0) to 200.0 }; assertTrue("막혀서 안 나와도 누르는 동안은 이어짐", m.running) }
     @Test fun fewDrops() {   // 뜸 들이며 몇 방울 나온 뒤 압력을 빼고 8초 쉬었다 눌러도 한 샷
         run(70.0) { x -> (if (x in 1.0..8.0) 3.0 else if (x in 16.0..40.0) 8.0 else 0.0) to 200 + ((x - 4).coerceIn(0.0, 4.0)) * .5 + ((x - 18).coerceIn(0.0, 22.0)) * 1.5 }; assertEquals(35.0, m.finished!!.out!!, .6); assertEquals(39.0, m.finished!!.seconds, .7)
@@ -145,9 +162,11 @@ class EspressoTest {
     @Test fun wholeShot() {
         begin(); val had = vm.records.list.value.size; vm.tryShot(); for (i in 1..3) { pass(.1); snap("turn$i") }; pass(1.0); assertNotNull(vm.ui.shot); assertTrue(shown("레버를 누르면 시작돼요")); snap("wait")
         tap("카페랏 로봇 · 18g → 36g"); snap("set"); tap("플레어"); rule.onNode(hasContentDescription("원두 늘리기")).performSemanticsAction(SemanticsActions.OnClick); pass(.3); assertEquals(ShotSet("플레어", 18.5, 36.0), vm.shotSet); tap("이대로 하기")
-        app.gauge.again(); until("run") { vm.ui.running }; pass(3.0); assertTrue(shown("뜸 들이는 중")); snap("soak"); until("drip") { (vm.ui.shot!!.weight ?: 0.0) > 15 }; assertTrue(shown("g 더")); snap("pull")
-        until("full") { vm.ui.shot!!.full }; pass(.3); assertTrue(shown("레버를 놓아요") || shown("마무리하는 중")); assertEquals(1, vm.alarm); until("done") { vm.ui.shot!!.done != null }; pass(1.0); snap("done"); assertTrue(shown("플레어 한 샷"))
-        tap("기록하기"); pass(1.0); assertEquals(1, vm.shots.size); assertEquals("핸드드립 기록에는 안 섞임", had, vm.records.list.value.size); assertEquals("플레어", vm.ui.shot!!.past?.machine); snap("next")
+        app.gauge.again(); until("run") { vm.ui.running }; pass(3.0); assertTrue(shown("뜸 들이는 중")); assertFalse("시키지 않음", shown("약하게 누르고")); snap("soak"); until("drip") { (vm.ui.shot!!.weight ?: 0.0) > 15 }; assertTrue(shown("g 더")); snap("pull")
+        until("full") { vm.ui.shot!!.full }; pass(.3); assertTrue(shown("레버를 놓아요") || shown("마무리하는 중")); assertEquals(1, vm.alarm); until("done") { vm.ui.shot!!.done != null }; pass(1.0); snap("done"); assertTrue(shown("플레어 한 샷")); assertTrue(shown("예상 TDS"))
+        rule.onNode(hasContentDescription("압력 그래프", substring = true) and hasAnyAncestor(hasTestTag("shot_end")), useUnmergedTree = true).performTouchInput { down(center); up() }; pass(.4); snap("read"); rule.onNode(hasContentDescription("선 숨기기", substring = true) and hasContentDescription("유량", substring = true)).performSemanticsAction(SemanticsActions.OnClick); pass(.4); snap("hide")
+        vm.measure(null, 9.4); pass(.5); assertTrue(shown("측정 TDS")); assertTrue(shown("9.4%")); snap("tds")
+        tap("기록하기"); pass(1.0); assertEquals(9.4, vm.shots[0].tds!!, 0.0); vm.measure(vm.shots[0].id, 9.6); pass(1.0); assertEquals(9.6, vm.shots[0].tds!!, 0.0); assertNull("다음 샷에는 안 넘어감", vm.ui.shot!!.tds); assertEquals(1, vm.shots.size); assertEquals("핸드드립 기록에는 안 섞임", had, vm.records.list.value.size); assertEquals("플레어", vm.ui.shot!!.past?.machine); snap("next")
         // 백업에 담기고 되돌아옴
         val text = runBlocking { app.backup.export(1L) }; val o = JSONObject(text); assertEquals(vm.shots[0], shotsIn(o)[0].copy(date = vm.shots[0].date, points = vm.shots[0].points, seconds = vm.shots[0].seconds, peak = vm.shots[0].peak, out = vm.shots[0].out, first = vm.shots[0].first))
         vm.deleteShot(vm.shots[0].id); pass(1.0); assertTrue(vm.shots.isEmpty()); runBlocking { app.backup.apply(app.backup.read(text)) }; pass(1.0); assertEquals(1, vm.shots.size); assertEquals(1, app.backup.kept.value.shots)
@@ -162,6 +181,11 @@ class EspressoTest {
     @Test fun panel() { begin(); of<ScaleViewModel>(); vm.scale.startDemo(); pass(1.0); tap("체험 저울"); assertTrue(shown("에스프레소 압력센서")); snap("panel"); tap("압력센서 없이 체험하기"); pass(.5); assertNotNull(vm.ui.shot); tap("체험 저울"); snap("panel_on"); assertTrue(shown("에스프레소 화면으로 보기")); vm.gaugeOff() }
     @Test fun notInBook() {   // 레시피북에서 내리는 중에 연 저울 창에는 없음 (태블릿에서 찾음)
         begin(); of<BrewViewModel>().start(of<RecipeViewModel>().book.all.first()); pass(1.5); assertTrue(of<BrewViewModel>().open); tap("저울 연결"); assertTrue(shown("저울 없이 체험하기")); assertFalse(shown("압력센서")); snap("book")
+    }
+    @Test fun keeps() {   // TDS와 유량도 저장됨
+        val o = Shot("a", 1L, "플레어", 18.0, 36.0, 30.0, 8.0, 36.0, 8.0, tds = 9.04, points = listOf(ShotPoint(0.0, 1.0, 0.0, 0.0), ShotPoint(1.0, 8.0, 2.0, 1.5))); assertEquals(o, Shot.from(JSONObject(o.json().toString())))
+        val old = Shot.from(JSONObject("""{"id":"x","pts":[[0,1,0],[0.5,2,1],[1,3,2],[1.5,3,3],[2,3,4]]}"""))!!; assertEquals("예전 기록은 무게에서 유량을 구함", 2.0, old.points[2].f!!, .01); assertNull(old.tds)
+        assertNull(Shot.from(JSONObject("""{"id":"x","pts":[[0,1],[0.5,2]]}"""))!!.points[0].f)
     }
     @Test fun compares() { val a = Shot("a", 1, "플레어", 18.0, 36.0, 30.0, 8.0, 36.0, 8.0, emptyList()); assertEquals("지난 샷보다 최고 압력이 0.7bar 높아요", versus(8.7, 30.0, a)); assertEquals("지난 샷과 압력이 비슷하고 4초 짧아요", versus(8.1, 26.0, a)); assertEquals("지난 샷과 거의 같아요", versus(8.0, 30.4, a)) }
 }

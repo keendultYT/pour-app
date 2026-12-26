@@ -37,6 +37,7 @@ import com.keendult.pour.test.scale.ShotMeter
 import com.keendult.pour.test.scale.ShotPoint
 import com.keendult.pour.test.data.addShot
 import com.keendult.pour.test.data.dropShot
+import com.keendult.pour.test.data.putShot
 import com.keendult.pour.test.data.shotsIn
 import kotlin.math.abs
 import com.keendult.pour.test.watch.tell
@@ -78,7 +79,7 @@ data class ShotSet(val machine: String = MACHINES[0], val dose: Double = 18.0, v
 data class ShotUi(
     val bar: Double = 0.0, val weight: Double? = null, val flow: Double = 0.0, val seconds: Double = 0.0, val running: Boolean = false, val set: ShotSet = ShotSet(),
     /** 크게 보여 줄 할 일과 그 밑의 한 줄 */ val todo: String = "", val say: String = "", /** 목표에 닿음 */ val full: Boolean = false, val lost: Boolean = false,
-    val points: List<ShotPoint> = emptyList(), val past: Shot? = null, val done: ShotEnd? = null,
+    val points: List<ShotPoint> = emptyList(), val past: Shot? = null, val done: ShotEnd? = null, /** 저장하기 전에 적은 TDS */ val tds: Double? = null,
 )
 
 /** 듀얼 곡선에 필요한 것. [hold] = 가루가 머금는 물, [beans] = 아래 저울 무게에 섞인 원두 */
@@ -313,24 +314,32 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
         val (a, b) = when {
             !r -> "레버를 누르면 시작돼요" to if (w != null) if (gauge.state.value.demo && gauge.demoTime < 0) "시작을 누르면 체험 샷이 나와요" else "컵을 올리고 영점을 눌러요" else "저울이 없으면 압력과 시간만 남아요"
             lost -> "센서를 기다리는 중" to "압력 신호가 잠깐 끊겼어요"
-            w == null -> if (shot.low != null) "마무리하는 중" to "가장 높은 압력 ${shot.peak.g()}bar" else if (sec < 8 && shot.peak < 4) "뜸 들이는 중" to "약하게 누르고 기다려요" else "추출 중" to "가장 높은 압력 ${shot.peak.g()}bar"
-            left == null -> if (sec < 8 && shot.peak < 4 || shot.low != null) "뜸 들이는 중" to if (shot.low != null) "준비되면 다시 눌러요" else "약하게 누르고 기다려요" else "곧 나와요" to "천천히 힘을 올려요"
+            w == null -> if (shot.low != null) "마무리하는 중" to "가장 높은 압력 ${shot.peak.g()}bar" else if (shot.soaking) "뜸 들이는 중" to "${sec.toInt()}초" else "추출 중" to "가장 높은 압력 ${shot.peak.g()}bar"
+            // 뜸은 들일 수도, 안 들일 수도 있음: 낮은 압력을 정말 유지할 때만 말하고, 하라고 시키지 않음
+            left == null -> if (shot.low != null) (if (shot.peak < 4) "뜸 들이는 중" else "압력이 빠졌어요") to "다시 누르면 이어져요" else if (shot.soaking) "뜸 들이는 중" to "${sec.toInt()}초" else if (shot.peak < 4) "압력을 올리는 중" to "첫 방울을 기다려요" else "곧 나와요" to "첫 방울을 기다려요"
             left <= .5 -> (if (shot.low != null) "마무리하는 중" else "레버를 놓아요") to if (shot.low != null) "커피가 멈추거나 컵을 들면 끝나요" else "목표에 닿았어요"
             shot.low != null -> "마무리하는 중" to "커피가 멈추거나 컵을 들면 끝나요"
             else -> "${left.g()}g 더" to "지금 ${maxOf(0.0, shot.flow).g()}g/s로 나와요"
         }
         val old = ui.shot; val pts = if (old != null && old.points.size == shot.points.size) old.points else shot.points.toList()
-        val s = ShotUi(shot.bar, w, shot.flow, sec, r, shotSet, a, b, left != null && left <= .5, lost, pts, shots.firstOrNull { it.machine == shotSet.machine }, shot.finished)
+        val s = ShotUi(shot.bar, w, shot.flow, sec, r, shotSet, a, b, left != null && left <= .5, lost, pts, shots.firstOrNull { it.machine == shotSet.machine }, shot.finished, shotTds)
         ui = ScaleUi(scale.isConnected, w ?: 0.0, shot.flow, sec, r, !r, meter.autoStart, shot = s, canTare = !r)
     }
     fun saveShot() {
         val f = shot.finished ?: return; val d = System.currentTimeMillis(); val s = shotSet
-        val x = Shot("e$d", d, s.machine, s.dose, s.out, f.seconds, f.peak, f.out, f.first, f.points, gauge.state.value.demo); nextShot()
+        val x = Shot("e$d", d, s.machine, s.dose, s.out, f.seconds, f.peak, f.out, f.first, f.points, gauge.state.value.demo, shotTds); nextShot()
         shots = listOf(x) + shots; step()
         viewModelScope.launch { pour.backup.addShot(x); scale.say("기록했어요. 다음 샷에 겹쳐 보여요") }
     }
     fun dropShot() { nextShot(); step(); scale.say("기록하지 않았어요") }
-    private fun nextShot() { shot.reset(); if (gauge.state.value.demo) gauge.pause() }
+    private var shotTds: Double? = null
+    /** 농도계 값. [id]가 null이면 아직 저장하지 않은 샷 */
+    fun measure(id: String?, v: Double?) {
+        if (id == null) { shotTds = v; step(); return }
+        val x = shots.find { it.id == id }?.copy(tds = v) ?: return; shots = shots.map { if (it.id == id) x else it }
+        viewModelScope.launch { pour.backup.putShot(x); scale.say(if (v == null) "TDS를 지웠어요" else "TDS를 적었어요") }
+    }
+    private fun nextShot() { shotTds = null; shot.reset(); if (gauge.state.value.demo) gauge.pause() }
     fun deleteShot(id: String) { shots = shots.filter { it.id != id }; viewModelScope.launch { pour.backup.dropShot(id); scale.say("샷 기록을 지웠어요") } }
     /** 센서 없이 해 보기 */
     fun tryShot() { if (!free()) return; if (brew != null || meter.ghost != null) pick(null); if (!scale.isConnected) scale.startDemo(); gaugeWas = false; gauge.startDemo(); step() }

@@ -363,7 +363,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val bookOnes = remember(records) { records.count { !it.fromScale } }
     /** 다른 화면에서 누른 기록: 그 기록을 내린 메뉴에서 열기 */
     fun openRecord(id: String) { record = id; if (vm.ui.idle && records.find { it.id == id }?.fromScale == true) { tab = 0; part = 1 } else { tab = 1; bookPart = 1 } }
-    val shotBook = com.keendult.pour.test.ui.ShotBook(vm.shots, vm::deleteShot)
+    val shotBook = com.keendult.pour.test.ui.ShotBook(vm.shots, vm::deleteShot, vm::measure)
     val dexActs = com.keendult.pour.test.ui.DexActs({ dx.at = null; openRecord(it) }, { dx.at = null; again(it) }, { b -> dx.at = null; br.later = b.id; toBook(); vm.scale.say("레시피를 고르면 이 원두로 맞춰 둘게요") }, { dx.at = null; sh.form() })
     val grindShot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { gv.shot(it) }
     val grindPick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(gv::open) }

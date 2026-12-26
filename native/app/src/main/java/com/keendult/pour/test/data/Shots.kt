@@ -10,3 +10,4 @@ private const val KEY = "espresso"
 fun shotsIn(o: JSONObject): List<Shot> = (o.optJSONArray(KEY) ?: JSONArray()).let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(Shot::from) } }.sortedByDescending { it.date }
 suspend fun Backup.addShot(s: Shot) = edit { b -> val a = b.optJSONArray(KEY) ?: JSONArray(); b.put(KEY, JSONArray().apply { put(s.json()); for (i in 0 until a.length()) put(a.get(i)) }) }
 suspend fun Backup.dropShot(id: String) = edit { b -> val a = b.optJSONArray(KEY) ?: JSONArray(); b.put(KEY, JSONArray((0 until a.length()).map { a.get(it) }.filter { (it as? JSONObject)?.optString("id") != id })) }
+suspend fun Backup.putShot(s: Shot) = edit { b -> val a = b.optJSONArray(KEY) ?: JSONArray(); b.put(KEY, JSONArray((0 until a.length()).map { a.get(it) }.map { if ((it as? JSONObject)?.optString("id") == s.id) s.json() else it })) }
