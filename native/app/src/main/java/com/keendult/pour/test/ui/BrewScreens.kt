@@ -295,8 +295,10 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
         }
         Part("분쇄도", if (s.setting.isEmpty()) "적기" else "바꾸기", { grind = true }, { top("grind", it) }) {
             if (k.grind.isNotEmpty()) Text(k.grind, style = bold)
-            Text(when { k.rec != null -> (if (k.rec.note) "상당히 굵게. " else if (k.rec.set != null) "추천 ${k.rec.set}. " else "추천 ${k.rec.um}µm. ") + k.rec.why; r.grindNote.isNotEmpty() -> "상당히 굵게. ${r.grindNote}"; else -> "원두를 고르면 추천해 드려요. 처음이면 D50 1000~1300µm 사이로 갈아요." }, color = pour.t2, style = small)
+            Text(when { k.rec != null -> (if (k.rec.note) "상당히 굵게. " else if (k.rec.set != null) "추천 ${k.rec.set}. " else "추천 ${k.rec.um}µm. ") + k.rec.why; r.grindNote.isNotEmpty() -> "상당히 굵게. ${r.grindNote}"; else -> "어디에 맞출지 모르겠다면 그라인더를 골라 보세요. 시작할 곳을 알려 줘요." }, color = pour.t2, style = small)
             Three(listOfNotNull(k.um?.let { "입자(D50)" to "약 ${it}µm" }, last?.setting?.let { "지난번" to it }, when (last?.acid) { "sour" -> "시었어요"; "bal" -> "좋았어요"; "bitter" -> "썼어요"; else -> null }?.let { "지난번 맛" to it }))
+            val m = com.keendult.pour.test.data.Mills.find(s.grinder)
+            if (r.grindNote.isEmpty() && (m != null || s.setting.isEmpty())) LineButton(if (m != null) "다이얼로 맞추기" else if (s.grinder.isEmpty()) "그라인더 고르기" else "시작 분쇄도 찾기", { vm.startAt() }, Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         Part("물", if (k.w == null) "고르기" else "바꾸기", picks.water, { top("water", it) }) {
             k.w?.let { Text(it.name, style = bold) }
@@ -317,10 +319,10 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
     if (typing == 3) NumberDialog("목표 커피액", vm.band?.first?.n().orEmpty(), "g", if (r.cupTarget != null) "20~2000g. 비우면 레시피 값으로 돌아가요." else "20~2000g. 비우면 쓰지 않아요.", { v -> if (v == null || v in 20.0..2000.0) picks.coffee(v) }, { typing = 0 })
     if (typing == 2) NumberDialog("물 온도", s.temp?.n().orEmpty(), "℃", "60~100℃ 사이로 적어요. 비우면 안 적은 것으로 둬요.", { vm.temp(it) }, { typing = 0 })
     val rec = k.rec; val alt = vm.better()
-    if (grind) GrindDialog(s.grinder, s.setting, grinders(records), listOfNotNull(
+    if (grind || vm.write) GrindDialog(s.grinder, s.setting, grinders(records), listOfNotNull(
         rec?.let { (if (it.note) "상당히 굵게. " else if (it.set != null) "추천 ${it.set}${it.um?.let { u -> " · 약 ${u}µm" } ?: ""}. " else "추천 ${it.um}µm. ") + it.why } ?: if (r.grindNote.isNotEmpty()) "상당히 굵게. ${r.grindNote}" else "원두를 먼저 고르면 그 원두로 내린 기록을 보고 추천해요. 그냥 적어도 돼요.",
         alt?.let { "${it.grinder} ${it.setting}로 더 좋았던 기록이 있어요${if (it.rating > 0) " (평가 ${it.rating})" else ""}." },
-    ), rec?.set, vm::grind) { grind = false }
+    ), rec?.set, vm::grind) { grind = false; vm.write = false }
 }
 
 @Composable

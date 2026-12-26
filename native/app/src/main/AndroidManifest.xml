@@ -24,6 +24,7 @@
     <!-- 세로 고정·비율 제한을 두지 않음: 폰·폴드·태블릿·화면 분할에서 창 크기대로 -->
     <application android:name=".PourApp" android:label="${appName}" android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Pour" android:enableOnBackInvokedCallback="true"
+        android:dataExtractionRules="@xml/keep_photos" android:fullBackupContent="@xml/keep_photos_old"
         android:networkSecurityConfig="@xml/network">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
             <intent-filter>

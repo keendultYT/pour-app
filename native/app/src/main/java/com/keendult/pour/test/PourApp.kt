@@ -14,7 +14,7 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     val trail by lazy { com.keendult.pour.test.data.Trail(filesDir) }
     /** 앱을 열 때 로고가 잠깐 나오는지 (화면 시험에서만 끔) */
     open val opens get() = true
-    override fun onCreate() { super.onCreate(); com.keendult.pour.test.data.Trail.watch(trail); Sounds.load(this, greets) }
+    override fun onCreate() { super.onCreate(); com.keendult.pour.test.data.Trail.watch(trail); Sounds.load(this, greets); com.keendult.pour.test.data.Mills.more(try { assets.open("start-sites.json").use { it.readBytes().decodeToString() } } catch (_: java.io.IOException) { null }) }
 
     /** 글꼴은 앱 전체의 설정에서도 굵기를 읽으므로 여기서도 폰의 글씨 굵게를 뺌 */
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(base.createConfigurationContext(Looks.plain()))

@@ -30,9 +30,11 @@ class Calib(l: List<Record>, val grinder: String, measured: List<Grind> = Measur
     private val dec = min(2, pts.maxOfOrNull { setText(it.first).substringAfter('.', "").length } ?: 0)
     private fun rd(v: Double) = 10.0.pow(dec).let { Math.round(v * it) / it }
     /** 한 단계 곱게 갈 때 숫자가 느는지(1) 주는지(−1) */
+    private val mill = Mills.find(grinder)
+    fun text(v: Double) = mill?.takeIf { it.fits(v) }?.text(v) ?: setText(v)
     private val finer = if (pts.size >= 2 && pts.last().second < pts.first().second) 1 else -1
     /** 24.5처럼 반 칸을 쓰면 반 칸을 살림 (웹은 정수로 반올림) */
-    fun next(x: Double, dir: Int) = if (dir == 0) x else (if (dir < 0) x + finer else x - finer).let { if (x == Math.floor(x)) rd(it) else it }
+    fun next(x: Double, dir: Int) = if (dir == 0) x else if (mill != null && mill.fits(x)) mill.move(x, dir) else (if (dir < 0) x + finer else x - finer).let { if (x == Math.floor(x)) rd(it) else it }
     fun um(set: String?): Int? {
         val x = num(set) ?: return null
         pts.find { it.first == x }?.let { return Math.round(it.second).toInt() }
@@ -55,12 +57,21 @@ class Calib(l: List<Record>, val grinder: String, measured: List<Grind> = Measur
 
 data class Advice(val dir: Int, val time: Int, val tip: String)
 
+/** 다이얼을 아는 그라인더로 아직 맛이 좋았던 적이 없으면, 맛을 보고 한 칸씩 찾아감. -1 곱게, 1 굵게 */
+private fun Record.seek(all: List<Record>, on: Boolean): Int {
+    if (!on || halted || early != 0 || acid != "sour" && acid != "bitter") return 0
+    val m = Mills.find(grinder) ?: return 0; if (num(setting)?.let(m::fits) != true) return 0
+    if (all.any { it.id != id && it.acid == "bal" && Mills.find(it.grinder) === m }) return 0
+    return if (acid == "sour") -1 else 1
+}
 /** 끝난 시간과 맛으로 다음에 바꿀 것 */
-fun Record.advice(): Advice {
+fun Record.advice(all: List<Record>? = null): Advice {
+    val go = seek(all.orEmpty(), all != null)
     val tm = early; var dir = tm; var tip = ""
     fun up() = tempC?.let { "${it.n()}℃ → ${min(100.0, it + 2).n()}~${min(100.0, it + 3).n()}℃" } ?: "2~3℃"
     fun dn() = tempC?.let { "${it.n()}℃ → ${(it - 3).n()}~${(it - 2).n()}℃" } ?: "2~3℃"
     when {
+        go != 0 -> dir = go
         acid == "sour" && tm == 0 -> tip = "분쇄도는 그대로, 온도를 ${up()}로 올리거나 물을 조금 늘려 보세요."
         acid == "bitter" && tm == 0 -> tip = "분쇄도는 그대로, 온도를 ${dn()}로 낮추거나 물을 조금 줄여 보세요."
         acid == "bitter" && tm == -1 -> { dir = 0; tip = "빨리 빠졌는데 쓰다면 물길이 났을 수 있어요. 분쇄도는 그대로, 물줄기를 부드럽게 해 보세요." }
@@ -73,15 +84,15 @@ fun Record.advice(): Advice {
 
 /** 결과 화면의 한 줄 */
 fun Record.nextText(all: List<Record>): String {
-    val a = advice(); val x = num(setting)
+    val a = advice(all); val x = num(setting)
     if (halted || span == null && acid == null && body == null) return ""   // 다 내리지 않은 것으로는 다음 분쇄도를 말하지 않음
     val word = if (a.dir < 0) "곱게" else "굵게"
-    val t = if (a.dir != 0 && x != null) "다음엔 ${setText(Calib(all, grinder.orEmpty()).next(x, a.dir))} (한 단계 $word)" else if (a.dir != 0) "다음엔 한 단계 $word"
-        else if (a.time == 0 && a.tip.isEmpty() && (acid == "bal" || acid == null && body == null && rating == 0)) (if (x != null) "다음에도 ${setText(x)} 그대로" else "지금 분쇄도 그대로") else ""
+    val t = if (a.dir != 0 && x != null) "다음엔 ${Calib(all, grinder.orEmpty()).let { it.text(it.next(x, a.dir)) }} (한 단계 $word)" else if (a.dir != 0) "다음엔 한 단계 $word"
+        else if (a.time == 0 && a.tip.isEmpty() && (acid == "bal" || acid == null && body == null && rating == 0)) (if (x != null) "다음에도 ${Calib(all, grinder.orEmpty()).text(x)} 그대로" else "지금 분쇄도 그대로") else ""
     return listOf(t, a.tip).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 /** 다시 내릴 때 넣어 둘 분쇄도 */
-fun Record.nextSetting(all: List<Record>): String? { val x = num(setting) ?: return setting; return setText(Calib(all, grinder.orEmpty()).next(x, advice().dir)) }
+fun Record.nextSetting(all: List<Record>): String? { val x = num(setting) ?: return setting; return Calib(all, grinder.orEmpty()).let { it.text(it.next(x, advice(all).dir)) } }
 
 /** [set] 추천 숫자(또는 지난번에 적은 말), [um] 추천 굵기 */
 data class GrindRec(val set: String? = null, val um: Int? = null, val why: String = "", val note: Boolean = false)
@@ -93,12 +104,12 @@ fun grindRec(r: Recipe, grinder: String, bean: String, all: List<Record>): Grind
     val mine = hist.filter { same(it.grinder, grinder) }
     val c = Calib(all, grinder)
     if (mine.isNotEmpty()) {
-        val last = mine[0]; val x = num(last.setting); val a = last.advice()
+        val last = mine[0]; val x = num(last.setting); val a = last.advice(all)
         var why: String; val set: String
         if (x == null) { set = last.setting!!; why = "지난번 분쇄도 ${last.setting}로 내렸어요." } else {
-            set = setText(c.next(x, a.dir))
+            set = c.text(c.next(x, a.dir))
             val taste = ACID.find { it.first == last.acid }?.let { " · " + it.second }.orEmpty()
-            why = "지난번 ${setText(x)} · ${clock(last.seconds)}$taste${if (a.time < 0) " (빨리 끝남)" else if (a.time > 0) " (늦게 끝남)" else ""}. " +
+            why = "지난번 ${c.text(x)} · ${clock(last.seconds)}$taste${if (a.time < 0) " (빨리 끝남)" else if (a.time > 0) " (늦게 끝남)" else ""}. " +
                 (if (a.dir != 0) "한 단계 ${if (a.dir < 0) "곱게" else "굵게"} 가요." else "분쇄도는 그대로 가요.") + (if (a.tip.isEmpty()) "" else " " + a.tip.removePrefix("분쇄도는 그대로, "))
         }
         val best = mine.maxBy { it.rank }
@@ -113,7 +124,7 @@ fun grindRec(r: Recipe, grinder: String, bean: String, all: List<Record>): Grind
         else -> BASE_UM to "레시피에 권장값이 없어 ${BASE_UM}µm로 잡았어요."
     }
     val s = c.set(um.toDouble())
-    return GrindRec(s?.let(::setText), if (s != null) c.um(setText(s)) ?: um else um, why + if (s == null) " 이 그라인더 숫자로 바꾸려면 입자 분석으로 측정한 기록이 두 개 필요해요." else "")
+    return GrindRec(s?.let(c::text), if (s != null) c.um(setText(s)) ?: um else um, why + if (s == null) " 이 그라인더 숫자로 바꾸려면 입자 분석으로 측정한 기록이 두 개 필요해요." else "")
 }
 /** 다른 그라인더로 더 좋았던 기록 */
 fun betterGrinder(r: Recipe, grinder: String, bean: String, all: List<Record>): Record? {

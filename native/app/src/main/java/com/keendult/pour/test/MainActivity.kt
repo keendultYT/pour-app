@@ -296,7 +296,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 라벨 QR을 넣으려고 공유하러 갔다 오면 라벨 창으로 돌아옴
     var qrFor by remember { mutableStateOf<Pair<Sheet.RecordLabel, Int>?>(null) }
     LaunchedEffect(qrFor, cm.step == null) { val q = qrFor; if (q != null && cm.step == null) { if (cm.onList == q.second) sh.sheet = q.first.copy(qr = true); qrFor = null } }
-    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, growth = pr::growth, goal = br::ending)
+    val acts = RecordActs(records, br::edit, ::again, { est.est(est.of(it), it.id) }, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, bed = br.bed, say = vm.scale::say, growth = pr::growth, goal = br::ending)
     fun bean(r: Record) = pickBean(sh, r.beanId) { b, no -> vm.setBean(r.id, b, no) }
     fun water(r: Record) = pickWater(sh, r.waterId, r.beanId) { vm.setWater(r.id, it) }
     val buzzer = LocalHapticFeedback.current
@@ -436,7 +436,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         vm.result?.let { id -> records.find { it.id == id } }?.let { r ->
             androidx.activity.compose.BackHandler { vm.closeResult(); vm.scale.say(SAVED) }
             Box(Modifier.fillMaxSize().background(c.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, growth = pr::growth), fresh = true)
+                RecordDetail(r, false, { vm.closeResult(); vm.pick(null); vm.scale.say(SAVED) }, { vm.closeResult(); vm.delete(it) }, ::bean, ::water, acts = RecordActs(records, br::edit, { vm.closeResult() }, acts.est, br.flavors, share = ::share, label = ::label, compare = ::compare, advise = adv::open, adviser = adv.who, helper = ai.pals, bed = br.bed, say = vm.scale::say, growth = pr::growth), fresh = true)
             }
         }
         CommunityScreens(cm, records, sh.shelf.beans.collectAsStateWithLifecycle().value, rc.book.all, br.flavors)
@@ -487,6 +487,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         val hap = LocalHapticFeedback.current
         com.keendult.pour.test.ui.DexPanel(dx, cf, tab == 2 && sh.part == 3, records, shelfBeans, dexActs)
         com.keendult.pour.test.ui.CafePanels(cf, vm.scale::say)
+        com.keendult.pour.test.ui.StartPanel(br)
+        com.keendult.pour.test.ui.BedPanel(br.bed)
         ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
         com.keendult.pour.test.ui.TodayPanel(td, records, shelfNow, nextUp, br.wish, { br.wish(it) }, ::toBook, ::newBean)

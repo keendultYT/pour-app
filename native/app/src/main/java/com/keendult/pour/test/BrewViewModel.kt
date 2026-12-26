@@ -24,7 +24,10 @@ import com.keendult.pour.test.data.GrindRec
 import com.keendult.pour.test.data.Recipe
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.TdsModel
+import com.keendult.pour.test.data.Mills
+import com.keendult.pour.test.data.bed
 import com.keendult.pour.test.data.betterGrinder
+import com.keendult.pour.test.data.startRec
 import com.keendult.pour.test.data.grindRec
 import com.keendult.pour.test.data.grinders
 import com.keendult.pour.test.data.nextSetting
@@ -176,7 +179,20 @@ class BrewViewModel(app: Application) : AndroidViewModel(app) {
     fun rinseOff(on: Boolean) { noRinse = on; prefs.edit { putBoolean("noRinse", on) } }
     private fun fill() { if (setup.auto && setup.bean != null) setup = setup.copy(setting = advice()?.set.orEmpty()) }
     /** 고른 원두로 내린 기록을 보고. 원두를 안 골랐으면 없음 */
-    fun advice(g: String = setup.grinder): GrindRec? = recipe?.let { r -> setup.bean?.let { grindRec(r, g, it, records) } }
+    fun advice(g: String = setup.grinder): GrindRec? = recipe?.let { r -> val a = setup.bean?.let { grindRec(r, g, it, records) }; Mills.find(g)?.let { startRec(it, r, setup.bean, a, records) } ?: a }
+    val bed = BedDesk(pour, viewModelScope)
+    init { viewModelScope.launch { pour.records.load(); bed.sweep(pour.records.list.value.mapNotNullTo(HashSet()) { it.bed?.second }) } }
+    /** 시작 분쇄도 창. 빈 글 = 그라인더 고르기, 이름 = 그 그라인더의 다이얼 */
+    var mill by mutableStateOf<String?>(null); private set
+    /** 다이얼 창에서 처음 짚어 줄 숫자 */
+    var dial by mutableStateOf<Double?>(null); private set
+    /** 목록에 없는 그라인더라 직접 적기로 넘어감 */
+    var write by mutableStateOf(false)
+    fun startAt(name: String? = setup.grinder.ifEmpty { prefs.getString("grinder", null) ?: grinders(records).firstOrNull() }) {
+        val m = Mills.find(name); if (m == null) { dial = null; mill = ""; return }
+        dial = (com.keendult.pour.test.data.num(setup.setting.takeIf { Mills.find(setup.grinder) === m }) ?: com.keendult.pour.test.data.num(advice(m.name)?.set))?.takeIf { it in m.low..m.high }; mill = m.name
+    }
+    fun startOff() { mill = null }
     fun better(): Record? = recipe?.let { r -> setup.bean?.let { betterGrinder(r, setup.grinder, it, records) } }
     fun um() = setup.setting.ifEmpty { null }?.let { Calib(records, setup.grinder).um(it) }
 

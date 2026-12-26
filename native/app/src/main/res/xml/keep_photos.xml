@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 카드와 베드 사진은 폰에만: 폰의 클라우드 자동 백업에서 뺌. 새 폰으로 직접 옮길 때는 따라감 -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="file" path="beds" /><exclude domain="file" path="cards" /></cloud-backup>
+</data-extraction-rules>

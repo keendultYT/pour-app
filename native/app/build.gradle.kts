@@ -25,9 +25,11 @@ android {
         buildConfigField("boolean", "BETA", (!play).toString())   // 커뮤니티·의견·주문 읽기가 가는 곳: 플레이 앱은 공식, 나머지는 베타
         minSdk = 29
         targetSdk = 36
-        versionCode = 70
-        versionName = "0.70"
+        versionCode = 71
+        versionName = "0.71"
     }
+    // 시작 분쇄도의 다른 사이트 자료: 쓰라는 허락을 받기 전이라 저장소에는 없고, 폴더를 알려 줄 때만 시험 앱에 들어감. 플레이에 올리는 앱에는 넣지 않음
+    if (!play) System.getenv("POUR_SITES")?.let { sourceSets.getByName("main").assets.srcDir(it) }
     buildFeatures { compose = true; buildConfig = true }
     signingConfigs {
         if (keyProps.getProperty("storeFile") != null) create("release") {

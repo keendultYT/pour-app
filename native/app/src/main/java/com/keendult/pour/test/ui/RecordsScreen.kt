@@ -113,6 +113,7 @@ class RecordActs(
     /** 이번 추출로 바뀐 실력 (결과 화면에서만) */ val growth: ((Record) -> Growth?)? = null,
     /** 이번에 정했던 목표 (결과 화면에서만) */ val goal: ((Record) -> GoalEnd?)? = null,
     /** 내 AI에게 추출 조언 받기 (AI 이름) */ val advise: ((Record) -> Unit)? = null, val adviser: String = "", /** 연결된 PC의 AI */ val helper: String = "",
+    /** 베드 사진 남기기 */ val bed: com.keendult.pour.test.BedDesk? = null, val say: (String) -> Unit = {},
 )
 
 /** 기록 하나. [fresh] = 방금 끝낸 추출의 결과 화면 */
@@ -179,6 +180,7 @@ fun RecordDetail(
                     val t = r.nextText(acts.all)
                     Text(t.ifEmpty { "고르면 다음에 어떻게 바꿀지 알려 드려요" }, Modifier.padding(top = 10.dp), color = if (t.isEmpty()) pour.sub else pour.txt, style = MaterialTheme.typography.bodyMedium)
                 }
+                if (set != null && !r.halted) acts.bed?.let { BedSection(it, r, acts.all, acts.say) }
                 if (set != null && acts.advise != null && r.askable) { val c = remember(r) { r.counsel }
                     PickRow(if (c == null) "AI 조언 받기" else "AI 조언 보기", if (c != null) "${c.who} · ${c.head}" else if (acts.adviser.isEmpty()) (if (acts.helper.isEmpty()) "내 AI를 연결해 물어봐요" else "PC의 ${acts.helper}에 물어봐요") else "${acts.adviser}에 물어봐요", c == null, { acts.advise!!(r) })
                 }
