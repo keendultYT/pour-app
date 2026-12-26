@@ -279,7 +279,7 @@ private fun TdsCurve(s: ShotUi, modifier: Modifier) {
 
 @Composable
 private fun TdsCard(s: ShotUi, /** 없으면 선 스위치를 안 둠 */ onLine: ((Int) -> Unit)?, modifier: Modifier) = BoxWithConstraints(modifier) {
-    val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val graph = maxHeight >= 104.dp * z; val keys = onLine != null && maxHeight >= 190.dp * z; val g = s.weight ?: 0.0
+    val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val graph = maxHeight >= 92.dp * z; val keys = onLine != null && maxHeight >= 190.dp * z; val g = s.weight ?: 0.0
     Column(Modifier.fillMaxSize().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = if (graph) 10.dp else 6.dp), Arrangement.spacedBy(6.dp)) {
         val now = s.running && g >= 1; val e = s.est.getOrNull((if (now) Math.round(g).toInt() else Math.round(s.set.out).toInt()) - 1)
         com.keendult.pour.test.Capped { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
