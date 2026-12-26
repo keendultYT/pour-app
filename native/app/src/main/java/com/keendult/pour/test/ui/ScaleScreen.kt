@@ -416,7 +416,7 @@ fun Score(v: Int) = Row(verticalAlignment = Alignment.Bottom) {
 
 @Composable
 fun EndNote(t: Double, lo: Double, hi: Double, modifier: Modifier = Modifier) {
-    val w = "${clock(lo)}~${clock(hi)}"
+    val w = if (lo == hi) clock(lo) else "${clock(lo)}~${clock(hi)}"
     val (s, ok) = if (t < lo - 10) "목표($w)보다 빨리 끝났어요 · 싱거울 수 있어요" to false else if (t > hi + 10) "목표($w)보다 늦었어요 · 떫을 수 있어요" to false else "목표 시간($w) 안에 끝났어요" to true
     Text(s, modifier.padding(top = 4.dp), color = if (ok) pour.green else pour.red, style = MaterialTheme.typography.bodyMedium)
 }

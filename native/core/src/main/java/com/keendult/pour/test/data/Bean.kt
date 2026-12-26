@@ -50,7 +50,7 @@ data class Bean(
     val packs: List<Pack> = emptyList(), val more: String = "",
     /** 산 가격(원)과 그때의 양(g). 양을 나중에 고쳐도 1g 값이 그대로이게 따로 둠 */
     val price: Int? = null, val priceG: Double = 0.0,
-    /** 고점: 로스팅 며칠째에 가장 맛있었는지 */ val top: Int? = null,
+    /** 고점: 로스팅 며칠째에 가장 맛있었는지 */ val top: Int? = null, /** 로스터리 권장 레시피 */ val card: RoastCard? = null,
 ) {
     /** 1g에 몇 원 */
     val perG get() = price?.let { it / (if (priceG > 0) priceG else total) }?.takeIf { it.isFinite() && it > 0 }
@@ -137,7 +137,7 @@ data class Bean(
 fun List<Bean>.byReady() = sortedWith(compareBy<Bean> { rank(it) }.thenBy { if (rank(it) == 1) it.rest - it.age() else -it.age() })
 private fun rank(b: Bean) = when (b.status()) { St.READY -> if (b.roast == null) 3 else 0; St.RESTING -> 1; St.OLD -> 2; else -> 4 }
 
-private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs", "price", "priceG", "top")
+private val OWN = setOf("id", "name", "roaster", "rnotes", "origin", "region", "variety", "process", "level", "roast", "total", "left", "frozenAt", "frozenDays", "photo", "created", "rest", "peak", "packs", "price", "priceG", "top", "card")
 private fun JSONObject.str(k: String) = if (isNull(k)) "" else optString(k)
 private fun JSONObject.lng(k: String) = if (isNull(k)) null else optDouble(k).takeIf { !it.isNaN() }?.toLong()
 private fun JSONObject.dbl(k: String) = if (isNull(k)) 0.0 else optDouble(k).let { if (it.isNaN()) 0.0 else it }
@@ -154,7 +154,7 @@ fun beanFrom(o: JSONObject): Bean {
             p.optJSONObject(i)?.let { x -> Pack(x.optInt("no"), x.dbl("g"), x.dbl("t"), x.optString("k", "f"), x.lng("at") ?: 0, x.optInt("age"), x.dbl("cut"), x.lng("used")?.takeIf { it > 0 }, if (x.isNull("off")) null else x.dbl("off"), x.lng("iced")?.takeIf { it > 0 }) }
         },
         if (more.length() == 0) "" else more.toString(),
-        o.lng("price")?.toInt()?.takeIf { it > 0 }, o.dbl("priceG"), o.lng("top")?.toInt()?.takeIf { it > 0 },
+        o.lng("price")?.toInt()?.takeIf { it > 0 }, o.dbl("priceG"), o.lng("top")?.toInt()?.takeIf { it > 0 }, RoastCard.from(o.optJSONObject("card")),
     )
 }
 
@@ -164,7 +164,7 @@ fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObjec
     level?.let { put("level", it) }; roast?.let { put("roast", it) }
     put("total", total); put("left", left); put("frozenAt", frozenAt ?: JSONObject.NULL); put("frozenDays", frozenDays)
     put("photo", photo ?: JSONObject.NULL); if (created > 0) put("created", created)
-    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }; price?.let { put("price", it); put("priceG", priceG) }; top?.let { put("top", it) }
+    restSet?.let { put("rest", it) }; peakSet?.let { put("peak", it) }; price?.let { put("price", it); put("priceG", priceG) }; top?.let { put("top", it) }; card?.let { put("card", it.json()) }
     if (packs.isNotEmpty()) put("packs", JSONArray().apply {
         packs.forEach { x ->
             put(JSONObject().put("no", x.no).put("g", x.g).put("t", x.t).put("k", x.k).put("at", x.at).put("age", x.age).put("cut", x.cut).apply { x.used?.let { put("used", it) }; x.off?.let { put("off", it) }; x.iced?.let { put("iced", it) } })
@@ -172,12 +172,13 @@ fun Bean.toJson(): JSONObject = (if (more.isEmpty()) JSONObject() else JSONObjec
     })
 }
 
-/** 같은 원두를 전에 샀을 때 적어 둔 고점(로스팅 며칠째). 이름이 같고, 로스터리는 같거나 한쪽이 비어 있을 때 */
-fun lastTop(beans: List<Bean>, name: String, roaster: String, except: String? = null): Int? {
+/** 이름이 같고, 로스터리는 같거나 한쪽이 비어 있으면 같은 원두 */
+fun Bean.sameAs(n: String, r: String): Boolean {
     fun k(s: String) = s.filterNot { it.isWhitespace() }.lowercase()
-    val n = k(name); val r = k(roaster); if (n.isEmpty()) return null
-    return beans.filter { it.id != except && it.top != null && k(it.name) == n && k(it.roaster).let { x -> x == r || x.isEmpty() || r.isEmpty() } }.maxByOrNull { it.created }?.top
+    return k(n).isNotEmpty() && k(name) == k(n) && (k(roaster) == k(r) || roaster.isBlank() || r.isBlank())
 }
+/** 같은 원두를 전에 샀을 때 적어 둔 고점(로스팅 며칠째). 이름이 같고, 로스터리는 같거나 한쪽이 비어 있을 때 */
+fun lastTop(beans: List<Bean>, name: String, roaster: String, except: String? = null): Int? = beans.filter { it.id != except && it.top != null && it.sameAs(name, roaster) }.maxByOrNull { it.created }?.top
 
 /** 원두마다 지난번에 넣은 g */
 fun doses(records: List<Record>): Map<String, Double> = records.filter { r -> r.beanId != null && (r.dose ?: 0.0) in 5.0..60.0 }.sortedBy { it.date }.associate { it.beanId!! to it.dose!! }

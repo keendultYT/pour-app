@@ -209,13 +209,14 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
 private enum class Edit { LEFT, PRICE, REST, PEAK, TOP, DELETE }
 
 @Composable
-fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Boolean, onBack: () -> Unit, onRecord: (String) -> Unit) {
+fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Boolean, onBack: () -> Unit, /** 로스터리 권장 레시피로 내리기 */ onRoast: (Bean) -> Unit = {}, onRecord: (String) -> Unit) {
     if (b == null) { Empty("지운 원두예요"); return }
     var edit by rememberSaveable(b.id) { mutableStateOf<Edit?>(null) }
     val st = b.status(); val age = b.age(); val doses by vm.doses.collectAsStateWithLifecycle(); val dose = doses[b.id]; val one = dose ?: CUP_G.toDouble()
     fun save(f: (Bean) -> Bean) = vm.shelf.edit(b.id, f)
     Column(Modifier.fillMaxSize().background(pour.bg).scrolls().padding(start = EDGE, end = EDGE, bottom = 16.dp), Arrangement.spacedBy(12.dp)) {
         StageHead(b.label, listOf(b.roaster, b.roast?.let { "${md(it)} 로스팅" }.orEmpty(), b.levelName).filter { it.isNotEmpty() }.joinToString(" · "), onBack.takeIf { showBack }, true, 2) { Thumb(b, 48.dp) }
+        if (b.card != null) RoastSection(vm, b, onRoast)
         val state = when (st) {
             St.DONE -> "다 마심"; St.FROZEN -> if (b.left <= 0) "얼린 소분만 있어요" else (if (b.roast == null) "냉동 중" else "냉동 중 · ${age}일째에서 멈춤")
             St.RESTING -> "디개싱 중 · ${b.rest - age}일 뒤"; St.READY -> if (b.roast == null) "로스팅 날짜가 없어요" else "마시기 좋음 · ${age}일째"; St.OLD -> "향이 줄어드는 중 · ${age}일째"
@@ -265,6 +266,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
                 } }
             }
         }
+        if (b.card == null) RoastSection(vm, b, onRoast)
         val kinds = com.keendult.pour.test.data.PLACES.map { (k, n) -> Triple(k, n, b.live(k).size) }.filter { it.third > 0 }
         Section("소분한 것", kinds.joinToString(" · ") { "${it.second} ${it.third}" }) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -355,6 +357,7 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("품종", d.variety, { d.variety = it }, Modifier.weight(1f)); Field("가공", d.process, { d.process = it }, Modifier.weight(1f)) }
         Field("로스터리 권장 디개싱", d.rest, { d.rest = it }, hint = "비우면 ${restOf(d.level)}일", unit = "일", number = true)
     } }
+    Label("로스터리 권장 레시피 (안 넣어도 돼요)"); RoastSlot(vm.cards, vm.cardOf(d), d.card == null, { d.cardOff = true; d.card = it }, vm::say)
     val miss = d.missing
     if (miss != null) Note(miss)
     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {

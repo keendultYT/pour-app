@@ -173,7 +173,7 @@ fun CafePanels(cf: CafeViewModel, say: (String) -> Unit) {
     FullPanel(cf.at != null, cf::back) { Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         val d = kept[1] as? CafeDraft
         Box(Modifier.padding(horizontal = EDGE)) { StageHead(if (d?.old != null) "도장 고치기" else if (kept[0] == CafeViewModel.At.READ) "영수증 읽는 중" else "도장 찍기", "", cf::back, true) {} }
-        when (kept[0]) { CafeViewModel.At.READ -> Reading(cf); CafeViewModel.At.CHAIN -> Chain(cf, d); else -> if (d != null) Form(cf, d) }
+        when (kept[0]) { CafeViewModel.At.READ -> cf.shot?.let { ReadingPhoto(it, "영수증 사진", cf::back) }; CafeViewModel.At.CHAIN -> Chain(cf, d); else -> if (d != null) Form(cf, d) }
     } }
 }
 @Composable
@@ -183,15 +183,19 @@ private fun Way(icon: androidx.compose.ui.graphics.vector.ImageVector, t: String
     } }
     if (line) HorizontalDivider(color = pour.line)
 }
+/** 글자를 읽는 동안: 사진 위로 줄이 오르내리고, 숫자를 찾으면 그 자리를 하나씩 짚음 */
 @Composable
-private fun ColumnScope.Reading(cf: CafeViewModel) {
-    val b = cf.shot ?: return; val y by rememberInfiniteTransition(label = "scan").animateFloat(0f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "scan")
+internal fun ColumnScope.ReadingPhoto(b: android.graphics.Bitmap, name: String, onStop: () -> Unit, hits: List<Glimpse> = emptyList()) {
+    val n by androidx.compose.animation.core.animateFloatAsState(hits.size.toFloat(), tween(140 * hits.size.coerceIn(1, 12), easing = LinearEasing), label = "hits"); val hot = pour.btn
+    val y by rememberInfiniteTransition(label = "scan").animateFloat(0f, 1f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "scan")
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp), Alignment.Center) { val k = b.width.toFloat() / b.height; val w = minOf(maxWidth, maxHeight * k)
-        Box(Modifier.size(w, w / k).clip(RoundedCornerShape(14.dp))) { Image(remember(b) { b.asImageBitmap() }, "영수증 사진", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds); Box(Modifier.offset(y = w / k * y).fillMaxWidth().height(3.dp).background(pour.btn)) } }
-    Bottom { LineButton("그만두기", cf::back, Modifier.weight(1f)) }
+        Box(Modifier.size(w, w / k).clip(RoundedCornerShape(14.dp))) { Image(remember(b) { b.asImageBitmap() }, name, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            if (hits.isNotEmpty()) Canvas(Modifier.fillMaxSize()) { val s = size.width / b.width; hits.forEachIndexed { i, g -> val a = (n - i).coerceIn(0f, 1f); if (a > 0) { val m = g.h * .2f; val at = Offset((g.x - m) * s, (g.y - m) * s); val z = androidx.compose.ui.geometry.Size((g.w + m * 2) * s, (g.h + m * 2) * s); val r = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()); drawRoundRect(hot, at, z, r, alpha = .28f * a); drawRoundRect(hot, at, z, r, Stroke(2.dp.toPx()), alpha = a) } } }
+            else Box(Modifier.offset(y = w / k * y).fillMaxWidth().height(3.dp).background(pour.btn)) } }
+    Bottom { LineButton("그만두기", onStop, Modifier.weight(1f)) }
 }
 /** 아래 단추. 책처럼 꺾으면 접힌 줄에 걸치지 않게 오른쪽 면에만 */
-@Composable private fun ColumnScope.Bottom(content: @Composable RowScope.() -> Unit) {
+@Composable internal fun ColumnScope.Bottom(content: @Composable RowScope.() -> Unit) {
     HorizontalDivider(color = pour.line)
     if (LocalHinge.current?.book == true) TwoPage(Modifier.height(72.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)), {}) { Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(10.dp), content = content) }
     else Row(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = EDGE, vertical = 10.dp), Arrangement.spacedBy(10.dp), content = content)

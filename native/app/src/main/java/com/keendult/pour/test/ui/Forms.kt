@@ -92,13 +92,13 @@ fun <T> ChipRow(items: List<Pair<T, String>>, on: T, onPick: (T) -> Unit, modifi
 
 @Composable
 fun Field(
-    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", unit: String = "", number: Boolean = false, max: Int = 80,
+    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", unit: String = "", number: Boolean = false, max: Int = 80, /** 채워 달라고 주황 테두리 */ hot: Boolean = false,
 ) = Column(modifier) {
     if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     // 자판이 다 올라오면 글자만이 아니라 칸 전체가 보이게 밀어 줌
     val show = remember { BringIntoViewRequester() }; var size by remember { mutableStateOf(IntSize.Zero) }; var on by remember { mutableStateOf(false) }; val den = LocalDensity.current; val keys = WindowInsets.ime.getBottom(den)
     LaunchedEffect(on, keys) { if (on && keys > 0) { delay(80); val m = with(den) { 12.dp.toPx() }; show.bringIntoView(Rect(0f, -m, size.width.toFloat(), size.height + m)) } }
-    Row(Modifier.bringIntoViewRequester(show).onSizeChanged { size = it }.onFocusChanged { on = it.hasFocus }.fillMaxWidth().entry().padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.bringIntoViewRequester(show).onSizeChanged { size = it }.onFocusChanged { on = it.hasFocus }.fillMaxWidth().entry().then(if (hot) Modifier.border(1.5.dp, pour.acc, RoundedCornerShape(12.dp)) else Modifier).padding(horizontal = 14.dp).heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
             if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(

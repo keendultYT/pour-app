@@ -48,7 +48,7 @@ data class Recipe(
     val grindUm: Pair<Double, Double>? by lazy { if (raw.isEmpty()) null else JSONObject(raw).optJSONObject("grindUm")?.let { it.optDouble("min") to it.optDouble("max") }?.takeIf { it.first > 0 && it.second > 0 } }
     /** 이만큼 내려오면 컵을 빼라는 레시피의 커피액 (부터, 까지) */
     val cupTarget: Pair<Double, Double>? by lazy { if (!cut || raw.isEmpty()) null else JSONObject(raw).optJSONObject("cupTarget")?.let { o -> o.optDouble("min", 0.0).takeIf { it > 0 }?.let { it to o.optDouble("max", it) } } }
-    val end get() = if (endMin != null && endMax != null) "${clock(endMin)}~${clock(endMax)}" else ""
+    val end get() = if (endMin != null && endMax != null) if (endMin == endMax) clock(endMin) else "${clock(endMin)}~${clock(endMax)}" else ""
     val tempText get() = if ("미기재" in temp) "" else temp
     val dripperText get() = if ("미기재" in dripper) "" else dripper
 

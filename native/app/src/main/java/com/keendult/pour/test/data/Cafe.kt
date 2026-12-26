@@ -57,15 +57,16 @@ fun placeOf(s: String): Pair<String, String>? = REGION_NAMES.mapNotNull { k -> R
 
 // ---------- 영수증 ----------
 /** 사진에서 읽은 글자 한 줄과 자리 */
-data class Glimpse(val text: String, val x: Float, val y: Float, val h: Float)
+data class Glimpse(val text: String, val x: Float, val y: Float, val h: Float, val w: Float = 0f)
 /** 영수증에서 찾은 것. 못 찾은 것은 빈 채로 */
 data class Slip(val name: String = "", val region: String = "", val place: String = "", val t: Long? = null, val menu: List<String> = emptyList(), val beans: List<String> = emptyList())
 
 /** 이름과 가격이 따로 읽혀도 같은 높이면 한 줄로 */
-fun rowsOf(l: List<Glimpse>): List<String> {
+fun rowsOf(l: List<Glimpse>): List<String> = linesOf(l).map { r -> r.joinToString("  ") { it.text.trim() } }.filter { it.isNotBlank() }
+fun linesOf(l: List<Glimpse>): List<List<Glimpse>> {
     val rows = ArrayList<MutableList<Glimpse>>()
     for (s in l.sortedBy { it.y + it.h / 2 }) { val r = rows.lastOrNull(); val a = r?.first(); if (a != null && kotlin.math.abs((a.y + a.h / 2) - (s.y + s.h / 2)) < minOf(a.h, s.h) * .55f) r.add(s) else rows.add(mutableListOf(s)) }
-    return rows.map { r -> r.sortedBy { it.x }.joinToString("  ") { it.text.trim() } }.filter { it.isNotBlank() }
+    return rows.map { r -> r.sortedBy { it.x } }
 }
 private val DAY = Regex("(20\\d{2})\\s*[-./년]\\s*(\\d{1,2})\\s*[-./월]\\s*(\\d{1,2})(?:\\D{1,12}?(\\d{1,2})\\s*:\\s*(\\d{2}))?"); private val SHORT = Regex("(?<!\\d)(\\d{2})[-./](\\d{2})[-./](\\d{2})(?!\\d)(?:\\D{1,12}?(\\d{1,2})\\s*:\\s*(\\d{2}))?")
 /** 영수증의 날짜. 내일 뒤나 없는 날은 안 씀 */

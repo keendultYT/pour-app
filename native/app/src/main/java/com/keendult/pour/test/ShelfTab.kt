@@ -61,7 +61,7 @@ sealed interface ShelfKey : NavKey
 /** 원두/도감: 안에서 원두 · 소분 · 물 · 도감. 넓으면 목록과 상세가 나란히 */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: List<Record>, dex: DexActs, onRecord: (String) -> Unit) {
+fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: List<Record>, dex: DexActs, onRoast: (com.keendult.pour.test.data.Bean) -> Unit = {}, onRecord: (String) -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ready by vm.shelf.ready.collectAsStateWithLifecycle()
@@ -85,7 +85,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
     val seat = dx.at ?: if (dx.part == 2) "@" + cf.cafes.firstOrNull()?.id.orEmpty() else if (dx.part == 1) com.keendult.pour.test.data.PROCESS_BOOK.let { l -> l.find { it in dx.dex.ways } ?: l[0] } else dx.dex.next(beans).firstOrNull()?.second ?: com.keendult.pour.test.data.AREAS.flatMap { it.second }.let { l -> l.find { it in dx.dex.lands } ?: l[0] }
     val at = if (top == null || top is ShelfList) first() else top
     val detail = @Composable { k: NavKey, back: Boolean -> when (k) {
-        is BeanKey -> BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, back, ::back, onRecord)
+        is BeanKey -> BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, back, ::back, onRoast, onRecord)
         is PackKey -> PackDetail(vm, beans.find { it.id == k.bean }, k, records, back, ::back)
         is WaterKey -> WaterDetail(vm, waters.find { it.id == k.id }, waters, records, back, ::back)
         else -> {}
@@ -146,6 +146,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
     }
     val od = vm.order
     com.keendult.pour.test.ui.FullPanel(od.at != null, od::back) { com.keendult.pour.test.ui.OrderScreen(od) }
+    com.keendult.pour.test.ui.RoastPanels(vm.cards)
     val a = od.ask; if (a != null) kept[3] = a
     BottomPanel(a != null, { od.ask = null }, outside = a !is OrderAsk.Fix) { (kept[3] as? OrderAsk)?.let { com.keendult.pour.test.ui.OrderAskPanel(od, it, beans, vm::say) } }
     val p = vm.picker; if (p != null) kept[1] = p

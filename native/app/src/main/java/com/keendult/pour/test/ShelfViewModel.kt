@@ -79,6 +79,8 @@ class BeanDraft(val old: Bean?) {
     var frozen by mutableStateOf(old?.frozenAt != null)
     var rest by mutableStateOf(old?.restSet?.toString().orEmpty())
     var photo by mutableStateOf(old?.photo)
+    /** 로스터리 권장 레시피. [cardOff] = 지난번 것을 이어 쓰지 않음 */
+    var card by mutableStateOf(old?.card); var cardOff by mutableStateOf(false)
     val grams get() = total.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it < 20000 }
     /** 날짜나 정도 없이 등록한 원두(구매내역·AI 제안)는 비운 채로도 고칠 수 있음 */
     val lax = old != null && (old.roast == null || old.level == null)
@@ -97,7 +99,7 @@ class BeanDraft(val old: Bean?) {
         val g = r1(grams!!); val b = old ?: Bean("b" + now.toString(36), created = now, total = g, left = g)
         return b.copy(
             name = name.trim().ifEmpty { "${md(now)} 봉투" }, roaster = roaster.trim(), notes = tidyNotes(notes), origin = origin.trim(), region = region.trim(),
-            variety = variety.trim(), process = process.trim(), level = level, roast = roast, photo = photo, price = won, priceG = if (won == b.price && g == b.total) b.priceG else if (won == null) 0.0 else g, restSet = rest.toIntOrNull()?.takeIf { it in 1..90 },
+            variety = variety.trim(), process = process.trim(), level = level, roast = roast, photo = photo, card = card, price = won, priceG = if (won == b.price && g == b.total) b.priceG else if (won == null) 0.0 else g, restSet = rest.toIntOrNull()?.takeIf { it in 1..90 },
             total = g, left = if (g != b.total) max(0.0, r1(b.left + g - b.total)) else b.left,
         ).freeze(frozen, today0(now))
     }
@@ -159,6 +161,8 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     val shelf = pour.shelf
     private val prefs = app.getSharedPreferences("ui", Context.MODE_PRIVATE)
     private val printer by lazy { LabelPrinter(app) }
+    /** 로스터리 권장 레시피 넣기 */
+    val cards = CardDesk(pour, viewModelScope)
 
     /** 원두마다 지난번에 넣은 g */
     val doses = pour.records.list.map(::doses).stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
@@ -179,7 +183,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     private var engine: Portioner? = null
 
     init {
-        viewModelScope.launch { shelf.load() }
+        viewModelScope.launch { shelf.load(); shelf.ready.first { it }; cards.sweep(shelf.beans.value.mapNotNullTo(HashSet()) { it.card?.pic }) }
         // 원두나 기록이 바뀌면 홈 화면 위젯도 고침 (처음 읽은 값은 건너뜀)
         viewModelScope.launch {
             shelf.ready.first { it }; pour.records.load()
@@ -189,6 +193,8 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
 
     fun say(s: String) = pour.scale.say(s)
     /** 구매내역 캡처로 등록 */
+    /** 등록 창에 보일 권장 레시피: 넣은 것, 없으면 같은 원두에 전에 넣은 것 */
+    fun cardOf(d: BeanDraft) = d.card ?: if (d.old != null || d.cardOff) null else com.keendult.pour.test.data.lastCard(shelf.beans.value, d.name, d.roaster)
     val order = OrderDesk(pour, viewModelScope, { x -> sheet.also { sheet = x } }) { filter = null; query = ""; showPart(0) }
     fun showPart(i: Int) { part = i; prefs.edit { putInt("shelfPart", i) } }
     fun sortBy(added: Boolean) { byAdded = added; prefs.edit { putBoolean("byAdded", added) } }
@@ -198,7 +204,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- 원두 ----------
     fun form(id: String? = null, title: String = "") { sheet = Sheet.BeanForm(BeanDraft(shelf.bean(id)).apply { if (title.isNotEmpty()) fill(title) }) }
     fun saveBean(d: BeanDraft) {
-        val b = d.build() ?: return
+        d.card = cardOf(d); val b = d.build() ?: return
         shelf.put(b); sheet = null; say(if (d.old == null) "원두를 등록했어요" else "원두를 고쳤어요")
         if (d.old == null) { filter = null; query = "" }
     }

@@ -267,7 +267,9 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     fun cook(r: com.keendult.pour.test.data.Recipe, from: Record? = null) { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else { rc.sheet = null; br.start(r, from, rc.book.band(r)) } }
     fun again(r: Record) {
         val b = rc.book.all.find { it.name == r.name } ?: rc.book.ratio.recipe().takeIf { r.name.startsWith("비율 레시피") }
-        if (b == null) vm.scale.say("이 레시피를 목록에서 찾지 못했어요") else { val d = r.dose; cook(if (d != null && kotlin.math.abs(d - (r.baseDose ?: d)) >= 1 && kotlin.math.abs(r.poured / d - b.pourWater / b.dose) < .5) (if (b.ratio) rc.book.ratio.recipe(d) else b.of(d)) else b, r) }
+        val own = sh.shelf.bean(r.beanId)?.let { x -> x.card?.recipe(x) }?.takeIf { it.name == r.name }
+        if (b == null && own != null) cook(r.dose?.takeIf { kotlin.math.abs(it - own.dose) >= 1 && kotlin.math.abs(r.poured / it - own.pourWater / own.dose) < .5 }?.let(own::of) ?: own, r)
+        else if (b == null) vm.scale.say("이 레시피를 목록에서 찾지 못했어요") else { val d = r.dose; cook(if (d != null && kotlin.math.abs(d - (r.baseDose ?: d)) >= 1 && kotlin.math.abs(r.poured / d - b.pourWater / b.dose) < .5) (if (b.ratio) rc.book.ratio.recipe(d) else b.of(d)) else b, r) }
     }
     // 홈 화면 위젯에서 누른 곳으로. 하던 것이 있으면 그대로 두고 알림
     LaunchedEffect(go.value, rc.ready) {
@@ -308,6 +310,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     LaunchedEffect(cm.onList) { if (cm.onList > 0) { if (br.open) br.close(); vm.closeResult(); tab = 1; bookPart = 2 } }
     val hot = cm.week?.takeIf { it.to > System.currentTimeMillis() }?.recipe?.let { n -> rc.book.all.find { it.name == n } }
     fun fromBook(r: com.keendult.pour.test.data.Recipe) { val off = scale.link == Link.OFF; cook(r); if (off && br.open) openScale() }
+    /** 그 원두의 로스터리 권장 레시피로 내리기. 원두도 넣어 둠 */
+    fun roast(b: com.keendult.pour.test.data.Bean) { val r = b.card?.recipe(b) ?: return; val no = if (br.open && br.setup.bean == b.id) br.setup.pack else 0; if (vm.ui.idle) br.later = b.id; fromBook(r); if (no > 0) br.pickBean(b.id, no) }
     LaunchedEffect(cv.buzz) { if (cv.buzz > 0) buzzer.performHapticFeedback(HapticFeedbackType.LongPress) }
     val cupActs = CuppingActs(::openScale, { if (!vm.ui.idle) vm.scale.say("저울 화면의 추출을 먼저 끝내 주세요") else if (scale.demo || cv.saved.isNotEmpty()) cv.start() else sh.learn(Guide.CUP, cv::start) }, { sh.showGuide(Guide.CUP) }) { i -> cv.now?.samples?.getOrNull(i)?.let { x -> sh.picker = Picker(false, "${com.keendult.pour.test.data.CUP_L[i]} 원두 고르기", x.beanId, none = "고르지 않기") { id, _ -> cv.bean(i, id) } } }
 
@@ -408,8 +412,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 androidx.activity.compose.BackHandler { bookPart = 0 }
                 BookBar(1, bookOnes, { bookPart = it })
                 RecordsTab(records, { bk.open = true }, record, { record = null }, ::bean, ::water, acts, "b") { vm.delete(it) }
-            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookPart = it }, hot?.let { it.name to cm.week!!.left(System.currentTimeMillis()) }, { rc.reading = it }, td) { fromBook(it) }
-            2 -> ShelfTab(sh, dx, cf, records, dexActs) { openRecord(it) }
+            } else RecipeTab(rc, records, scale.link == Link.ON, bookOnes, { bookPart = it }, hot?.let { it.name to cm.week!!.left(System.currentTimeMillis()) }, { rc.reading = it }, td, sh.shelf.bean(br.later)?.let { b -> b.card?.recipe(b)?.let { it to { roast(b) } } }) { fromBook(it) }
+            2 -> ShelfTab(sh, dx, cf, records, dexActs, ::roast) { openRecord(it) }
             3 -> GrindTab(gv, records, grindActs) { g, um -> MillOthers(cm, g, um) }
             else -> CuppingTab(cv, scale, cupActs)
             }
@@ -421,7 +425,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             BrewScreen(br, rc.book, scale, beans, waters, records, BrewPicks(
                 { pickBean(sh, br.setup.bean?.let { i -> if (br.setup.pack > 0) "$i#${br.setup.pack}" else i }, br::pickBean) }, { sh.picker = Picker(false, "섞을 원두 고르기", br.setup.mix, none = "섞지 않기") { i, _ -> br.pickMix(i.takeIf { it != br.setup.bean }) } },
                 { pickWater(sh, br.setup.water, br.setup.bean) { br.pickWater(it) } }, ::openScale,
-                { v -> br.recipe?.let { r -> rc.coffee(r, v); br.band = v?.let { it to it } ?: r.cupTarget } },
+                { v -> br.recipe?.let { r -> rc.coffee(r, v); br.band = v?.let { it to it } ?: r.cupTarget } }, ::roast,
             ), hinge, { vm.scale.say(SAVED) }) { r -> RecordDetail(r, false, { br.close(); vm.scale.say(SAVED) }, { br.close(); vm.delete(it) }, ::bean, ::water, acts = acts, fresh = true) }
         }
         if (cv.open) CuppingScreen(cv, scale, cupActs)

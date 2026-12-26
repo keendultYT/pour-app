@@ -82,7 +82,7 @@ fun cardsOf(r: Recipe): List<Card> = buildList {
     r.bypass?.let { add(Card("가수", "물 더하기", "${it.text} · 서버에 바로", "드리퍼를 뺀 서버에 뜨거운 물을 바로 부어요. 화면 숫자는 더한 물의 양이에요. 다 붓고 잠깐 멈추면 끝나요.")) }
 }
 
-class BrewPicks(val bean: () -> Unit = {}, val mix: (Double) -> Unit = {}, val water: () -> Unit = {}, val scale: () -> Unit = {}, /** 듀얼 목표 커피액 (null = 레시피 값) */ val coffee: (Double?) -> Unit = {})
+class BrewPicks(val bean: () -> Unit = {}, val mix: (Double) -> Unit = {}, val water: () -> Unit = {}, val scale: () -> Unit = {}, /** 듀얼 목표 커피액 (null = 레시피 값) */ val coffee: (Double?) -> Unit = {}, /** 그 원두의 로스터리 권장 레시피로 */ val roast: (Bean) -> Unit = {})
 
 /** 레시피북에서 내리기 전체 화면 */
 @Composable
@@ -289,13 +289,14 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
                 Text(k.x?.let { "${packName(it)} ${it.no}번 · ${it.g.n()}g · 끝나면 이 소분이 빠져요" } ?: ("${b.days()} · ${b.left.n()}g 남음" + if (b.status() == St.RESTING) " · 디개싱 중이라 물이 조금 늦게 빠질 수 있어요" else ""), color = pour.sub, style = small)
                 val mine = listOf("r", "f").map { com.keendult.pour.test.data.placeName(it) to b.live(it).size }.filter { it.second > 0 }
                 if (k.x == null && mine.isNotEmpty()) LineButton("소분에서 고르기 · " + mine.joinToString(" · ") { "${it.first} ${it.second}개" }, picks.bean, Modifier.fillMaxWidth().padding(top = 8.dp))
+                if (r.id != "roast:${b.id}" && b.card?.recipe(b) != null) LineButton("로스터리 권장 레시피로 바꾸기", { picks.roast(b) }, Modifier.fillMaxWidth().padding(top = 8.dp))
                 if (k.short > 0) PickRow(k.mix?.let { "섞을 원두 · ${it.label}" } ?: "섞을 원두 고르기", if (k.mix == null) "${k.short.n()}g 모자라요 · 안 섞으면 있는 만큼만 빠져요" else "모자란 ${k.short.n()}g을 여기서 빼요", k.mix == null, { picks.mix(k.short) }, Modifier.padding(top = 8.dp))
             }
         }
         Part("분쇄도", if (s.setting.isEmpty()) "적기" else "바꾸기", { grind = true }, { top("grind", it) }) {
             if (k.grind.isNotEmpty()) Text(k.grind, style = bold)
             Text(when { k.rec != null -> (if (k.rec.note) "상당히 굵게. " else if (k.rec.set != null) "추천 ${k.rec.set}. " else "추천 ${k.rec.um}µm. ") + k.rec.why; r.grindNote.isNotEmpty() -> "상당히 굵게. ${r.grindNote}"; else -> "원두를 고르면 추천해 드려요. 처음이면 D50 1000~1300µm 사이로 갈아요." }, color = pour.t2, style = small)
-            Trio(listOfNotNull(k.um?.let { "입자(D50)" to "약 ${it}µm" }, last?.setting?.let { "지난번" to it }, when (last?.acid) { "sour" -> "시었어요"; "bal" -> "좋았어요"; "bitter" -> "썼어요"; else -> null }?.let { "지난번 맛" to it }))
+            Three(listOfNotNull(k.um?.let { "입자(D50)" to "약 ${it}µm" }, last?.setting?.let { "지난번" to it }, when (last?.acid) { "sour" -> "시었어요"; "bal" -> "좋았어요"; "bitter" -> "썼어요"; else -> null }?.let { "지난번 맛" to it }))
         }
         Part("물", if (k.w == null) "고르기" else "바꾸기", picks.water, { top("water", it) }) {
             k.w?.let { Text(it.name, style = bold) }
@@ -306,7 +307,7 @@ private fun Details(vm: BrewViewModel, r: Recipe, p: PrepUi, k: Look, records: L
         }
         Part("예상", "", {}, { top("cup", it) }) {
             val e = k.est; val cup = vm.forecast(p.dose)?.let { it.water - it.dose * com.keendult.pour.test.data.absorbOf(records) + it.bypass }
-            Trio(listOfNotNull(e?.let { "농도" to "${it.tds.f2()}%" }, e?.let { "수율" to "${it.ey.g()}%" }, cup?.takeIf { it > 0 }?.let { "커피 양" to "약 ${Math.round(it)}g" }))
+            Three(listOfNotNull(e?.let { "농도" to "${it.tds.f2()}%" }, e?.let { "수율" to "${it.ey.g()}%" }, cup?.takeIf { it > 0 }?.let { "커피 양" to "약 ${Math.round(it)}g" }))
             Text(if (e == null) "분쇄도, 물, 물 온도를 넣으면 농도를 미리 보여 줘요." else "농도 ${e.lo.f2()}~${e.hi.f2()}% 사이 · " + (if (e.times > 0) "내 측정 ${e.times}번으로 보정" else "짐작") + if (k.um == null) " · 분쇄도는 입자 분석 기록이 있어야 반영" else "", Modifier.padding(top = 4.dp), color = pour.sub, style = small)
         }
         if (duo || vm.band != null) PickRow(vm.band?.let { (a, z) -> "목표 커피액 ${a.n()}${if (z > a) "~${z.n()}" else ""}g" } ?: "목표 커피액 정하기", "컵 저울에 닿으면 진동으로 알려 줘요", vm.band == null, { typing = 3 }, Modifier.padding(vertical = 6.dp))
@@ -333,7 +334,7 @@ private fun Part(name: String, act: String, f: () -> Unit, top: (Int) -> Unit, c
 
 /** 작은 이름 위, 값 아래로 나란히 */
 @Composable
-private fun Trio(l: List<Pair<String, String>>) = if (l.isEmpty()) Unit else Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
+internal fun Three(l: List<Pair<String, String>>) = if (l.isEmpty()) Unit else Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp)) {
     l.forEach { (a, v) -> Column(Modifier.weight(1f)) { Text(a, color = pour.sub, style = MaterialTheme.typography.bodySmall); Text(v, color = pour.txt, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)) } }
 }
 
