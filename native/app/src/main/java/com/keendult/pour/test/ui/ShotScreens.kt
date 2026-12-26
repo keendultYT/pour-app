@@ -245,7 +245,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.shotLines(s: ShotU
 internal fun ShotLines(hide: Int, onLine: (Int) -> Unit, modifier: Modifier = Modifier) = com.keendult.pour.test.Capped { Row(modifier, Arrangement.spacedBy(8.dp)) {
     for ((n, col, bit) in listOf(Triple("압력", pour.acc, HIDE_P), Triple("커피", pour.water, HIDE_W), Triple("유량", pour.flow, HIDE_F))) {
         val on = hide and bit == 0
-        PressBox({ onLine(bit) }, Modifier.weight(1f).heightIn(min = 40.dp).semantics { contentDescription = "원 안 $n 선 ${if (on) "끄기" else "켜기"}" }, shape = RoundedCornerShape(12.dp), color = if (on) pour.card else pour.well, border = BorderStroke(1.dp, if (on) col else pour.line)) {
+        PressBox({ onLine(bit) }, Modifier.weight(1f).heightIn(min = 40.dp).semantics { contentDescription = "$n 선 ${if (on) "끄기" else "켜기"}" }, shape = RoundedCornerShape(12.dp), color = if (on) pour.card else pour.well, border = BorderStroke(1.dp, if (on) col else pour.line)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.Center, Alignment.CenterVertically) { Box(Modifier.size(12.dp, 3.dp).background(if (on) col else pour.line, RoundedCornerShape(2.dp))); Text(n, Modifier.padding(start = 6.dp), color = if (on) pour.txt else pour.sub, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) }
         }
     }
@@ -278,8 +278,8 @@ private fun TdsCurve(s: ShotUi, modifier: Modifier) {
 }
 
 @Composable
-private fun TdsCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier) = BoxWithConstraints(modifier) {
-    val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val graph = maxHeight >= 104.dp * z; val keys = maxHeight >= 190.dp * z; val g = s.weight ?: 0.0
+private fun TdsCard(s: ShotUi, /** 없으면 선 스위치를 안 둠 */ onLine: ((Int) -> Unit)?, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val graph = maxHeight >= 104.dp * z; val keys = onLine != null && maxHeight >= 190.dp * z; val g = s.weight ?: 0.0
     Column(Modifier.fillMaxSize().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = if (graph) 10.dp else 6.dp), Arrangement.spacedBy(6.dp)) {
         val now = s.running && g >= 1; val e = s.est.getOrNull((if (now) Math.round(g).toInt() else Math.round(s.set.out).toInt()) - 1)
         com.keendult.pour.test.Capped { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
@@ -287,13 +287,44 @@ private fun TdsCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier) = BoxW
             Text(if (now) "지금 그만 내리면 예상 TDS" else if (s.running) "커피가 나오면 보여요" else "${s.set.out.n()}g까지 내리면 예상 TDS", Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), maxLines = 1, overflow = TextOverflow.Ellipsis)
         } }
         if (graph) TdsCurve(s, Modifier.fillMaxWidth().weight(1f))
-        if (keys) ShotLines(s.hide, onLine, Modifier.fillMaxWidth())
+        if (keys) ShotLines(s.hide, onLine!!, Modifier.fillMaxWidth())
+    }
+}
+
+/** 넓은 화면이라 자세한 그래프가 따로 나와 있으면 참: 그때는 원 안에 선을 안 그림 */
+internal val LocalShotRoom = androidx.compose.runtime.staticCompositionLocalOf { mutableStateOf(false) }
+
+/** 곡선 자리. 태블릿이나 펼친 폴드처럼 넓으면 이번 샷 그래프와 예상 TDS를 둘 다, 아니면 [OneCard] 하나 (사용자: 큰 화면에서는 두 개 다 띄우고 원 안에는 안 둬도 됨) */
+@Composable
+internal fun ShotCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier = Modifier) = BoxWithConstraints(modifier) {
+    val z = LocalDensity.current.fontScale.coerceAtLeast(1f); val side = LocalSide.current; val room = LocalShotRoom.current
+    val tall = side && maxWidth >= 280.dp && maxHeight >= 350.dp * z; val flat = side && !tall && maxWidth >= 500.dp * z && maxHeight >= 160.dp * z
+    // 세로로 세운 태블릿은 아래 칸이 넓고 높음: 나란히 두면 홀쭉해져서 위아래로 쌓음
+    val row = flat || tall && maxWidth >= 640.dp * z && maxWidth > maxHeight * 1.6f
+    androidx.compose.runtime.SideEffect { room.value = tall || flat }
+    val cup = s.weight != null || s.points.any { it.w != null }; val tds = cup || !s.running
+    val a = @Composable { m: Modifier -> CurveBig(s, cup || !s.running, onLine, m) }; val b = @Composable { m: Modifier -> TdsCard(s, null, m) }
+    if (row) Row(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) { a(Modifier.weight(1f).fillMaxHeight()); if (tds) b(Modifier.weight(1f).fillMaxHeight()) }
+    else if (tall) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(12.dp)) { a(Modifier.fillMaxWidth().weight(1.25f)); if (tds) b(Modifier.fillMaxWidth().weight(1f)) }
+    else OneCard(s, onLine, Modifier.fillMaxSize())
+}
+
+@Composable
+private fun CurveBig(s: ShotUi, cup: Boolean, onLine: (Int) -> Unit, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val name = maxHeight >= 220.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Column(Modifier.fillMaxSize().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
+        if (name) com.keendult.pour.test.Capped { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            Text("이번 샷", Modifier.alignByBaseline(), color = pour.txt, style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
+            if (s.past != null) Text("점선은 지난 샷", Modifier.alignByBaseline(), color = pour.t2, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } }
+        ShotCurve(s.points, s.set.out, Modifier.fillMaxWidth().weight(1f), s.past?.points.orEmpty(), cup, hide = s.hide)
+        ShotLines(s.hide, onLine, Modifier.fillMaxWidth())
     }
 }
 
 /** 원 아래 칸: 저울이 있으면 실시간 예상 TDS, 저울 없이 내리면 압력 그래프 */
 @Composable
-internal fun ShotCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier = Modifier) = if (s.weight != null || !s.running || s.points.any { it.w != null }) TdsCard(s, onLine, modifier) else BoxWithConstraints(modifier) {
+private fun OneCard(s: ShotUi, onLine: (Int) -> Unit, modifier: Modifier = Modifier) = if (s.weight != null || !s.running || s.points.any { it.w != null }) TdsCard(s, onLine, modifier) else BoxWithConstraints(modifier) {
     val names = maxHeight >= 92.dp * LocalDensity.current.fontScale; val cup = false
     Column(Modifier.fillMaxSize().background(pour.card, RoundedCornerShape(16.dp)).border(1.dp, pour.line, RoundedCornerShape(16.dp)).padding(if (names) 12.dp else 8.dp), Arrangement.spacedBy(6.dp)) {
         ShotCurve(s.points, s.set.out, Modifier.fillMaxWidth().weight(1f), s.past?.points.orEmpty(), cup)
@@ -327,7 +358,7 @@ internal fun ShotPanels(vm: ScaleViewModel) {
         Label("목표 커피(g)"); Stepper(x.out.n(), "목표 커피", { set(x.copy(out = (x.out - 1).coerceAtLeast(10.0))) }, { set(x.copy(out = (x.out + 1).coerceAtMost(100.0))) })
         Note("비율 1:${x.ratio.g()}", Modifier.padding(top = 4.dp))
         if (s?.weight != null) ShotTdsBox(x.dose, x.out, x.machine, null, vm.shots, null, Modifier.padding(top = 10.dp))
-        Label("원 안에 보일 선"); ShotLines(vm.shotHide, vm::shotLine, Modifier.fillMaxWidth())
+        Label("그래프에 보일 선"); ShotLines(vm.shotHide, vm::shotLine, Modifier.fillMaxWidth())
         val gs by vm.gauge.state.collectAsStateWithLifecycle()
         if (gs.link == Link.ON) Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).background(pour.green, CircleShape))

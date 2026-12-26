@@ -47,7 +47,7 @@ class Backup(private val file: File, private val records: Records, private val s
     // 잠근 채로 화면 스레드의 차례를 기다리지 않게, 잠그고 푸는 일은 늘 뒤에서 함 (화면 쪽이 잠금을 기다리면 서로 멈춤)
     suspend fun load() { if (rest == null) withContext(Dispatchers.Default) { lock.withLock { loadLocked() } } }
     /** 보관한 레시피·순서·숨김·즐겨찾기 읽기 */
-    suspend fun <T> book(f: (JSONObject) -> T): T { load(); return lock.withLock { f(loadLocked()) } }
+    suspend fun <T> book(f: (JSONObject) -> T): T = withContext(Dispatchers.Default) { lock.withLock { f(loadLocked()) } }
     /** 레시피북 고치기. 고친 때를 적어 두어 그 전에 저장한 백업이 덮지 못하게 함 */
     suspend fun change(now: Long, f: (JSONObject) -> Unit) = edit { f(it); it.put(BOOK_AT, now) }
     /** 레시피북이 아닌 것(커핑 기록) 고치기 */
@@ -68,7 +68,7 @@ class Backup(private val file: File, private val records: Records, private val s
     } }
 
     /** 합치기. 같은 것은 더 나중에 저장한 쪽이 남음. 이 앱에만 있는 것은 지우지 않음. 새로 들어온 기록 수를 돌려줌 */
-    suspend fun apply(n: Incoming, keepMine: Boolean = true): Int = lock.withLock {
+    suspend fun apply(n: Incoming, keepMine: Boolean = true): Int = withContext(Dispatchers.Default) { lock.withLock {
         val old = loadLocked()
         val newer = n.saved >= old.optLong("saved")
         val bookNewer = n.saved >= maxOf(old.optLong("saved"), old.optLong(BOOK_AT))
@@ -90,9 +90,9 @@ class Backup(private val file: File, private val records: Records, private val s
         withContext(Dispatchers.IO) { write(out) }
         rest = out; _kept.value = countsOf(out, 0); _rev.value++
         records.merge(n.records, newer)
-    }
+    } }
 
-    suspend fun export(now: Long): String = lock.withLock {
+    suspend fun export(now: Long): String = withContext(Dispatchers.Default) { lock.withLock {
         val base = loadLocked()
         records.load(); shelf.load()
         withContext(Dispatchers.Default) {
@@ -101,7 +101,7 @@ class Backup(private val file: File, private val records: Records, private val s
             shelf.into(o)
             o.put("history", JSONArray().apply { records.list.value.forEach { put(it.toJson()) } }).toString()
         }
-    }
+    } }
 
     private suspend fun loadLocked(): JSONObject = rest ?: withContext(Dispatchers.IO) {
         if (!file.exists()) JSONObject() else try { JSONObject(file.readText()) } catch (_: Exception) {

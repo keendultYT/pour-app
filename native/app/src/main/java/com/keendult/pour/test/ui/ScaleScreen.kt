@@ -118,7 +118,8 @@ internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act
     val big = LocalDensity.current.fontScale >= 1.4f
     val side = LocalSide.current
     val low = !side && androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 820 } // 가로로 편 폴드와 낮은 태블릿: 버튼 이름을 빼고 할 일 글 자리를 남김
-    StageFrame(
+    val room = remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalShotRoom provides room) { StageFrame(
         { ScaleTop(ui, scale, act) }, { ScaleTabs(ui, scale, act) }, { Dial(ui, time, it) }, { Column(horizontalAlignment = Alignment.CenterHorizontally) { Below(ui, scale, act) } },
         { t -> Controls(ui, act, labels = (t || !low) && (!big || !t && LocalWindowInfo.current.containerSize.height / LocalDensity.current.density > 780)); AutoRow(ui, act) },
         { m, _ -> curve(m) },
@@ -172,7 +173,7 @@ internal fun ScaleScreen(ui: ScaleUi, scale: ScaleState, time: () -> Double, act
                 }
             }
         }
-    }
+    } }
 }
 
 private fun <T> soft(ms: Int = 420) = tween<T>(ms)

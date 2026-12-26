@@ -86,7 +86,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
     val hit = ui.hit; val seen = remember { intArrayOf(hit?.id ?: 0) }; val wave = remember { Animatable(1f) }
     LaunchedEffect(hit?.id) { if (hit != null && hit.id != seen[0]) { seen[0] = hit.id; if (!hit.over) { wave.snapTo(0f); wave.animateTo(1f, tween(900, easing = LinearEasing)) } } else seen[0] = hit?.id ?: 0 }
     val combo = (hit?.streak ?: 0) >= 3; val flight = LocalFlight.current
-    val shot = ui.shot; val keptShot = remember { arrayOfNulls<com.keendult.pour.test.ShotUi>(1) }; if (shot != null) keptShot[0] = shot
+    val room = LocalShotRoom.current; val shot = ui.shot; val keptShot = remember { arrayOfNulls<com.keendult.pour.test.ShotUi>(1) }; if (shot != null) keptShot[0] = shot
     val ring by animateFloatAsState((shot?.let { (it.bar / 12).coerceIn(0.0, 1.0) } ?: guide?.ring ?: 0.0).toFloat(), spring(stiffness = 300f), label = "ring")
     BoxWithConstraints(
         modifier.aspectRatio(1f).onGloballyPositioned { if (ui.recipe != null) { flight.dial = it.boundsInWindow(); flight.at = SystemClock.uptimeMillis() } }.clearAndSetSemantics {
@@ -118,7 +118,7 @@ fun Dial(ui: ScaleUi, time: () -> Double, modifier: Modifier = Modifier) {
                 drawCircle(if (guide?.over == true) c.red else c.acc, 6.5f * k, o + Offset((137 * k * cos(a)).toFloat(), (137 * k * sin(a)).toFloat()))
             }
             drawCircle(c.disc, 122 * k)
-            shot?.let { shotLines(it, c, k) }
+            if (!room.value) shot?.let { shotLines(it, c, k) }
             drawCircle(c.dialLine, 122 * k, style = Stroke(k))
         }
         val dual = ui.dual
