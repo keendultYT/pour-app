@@ -135,5 +135,8 @@ class EspressoTest {
     }
     @Test fun redo() { begin(); vm.tryShot(); until("run") { vm.ui.running }; pass(3.0); vm.reset(); pass(.5); assertFalse(vm.ui.running); assertNull(vm.ui.shot!!.done); pass(12.0); assertFalse("체험은 시작을 누를 때까지 쉼", vm.ui.running); vm.startStop(); pass(2.0); assertTrue(vm.ui.running); vm.gaugeOff(); pass(.5); assertNull(vm.ui.shot) }
     @Test fun panel() { begin(); of<ScaleViewModel>(); vm.scale.startDemo(); pass(1.0); tap("체험 저울"); assertTrue(shown("에스프레소 압력센서")); snap("panel"); tap("압력센서 없이 체험하기"); pass(.5); assertNotNull(vm.ui.shot); tap("체험 저울"); snap("panel_on"); assertTrue(shown("에스프레소 화면으로 보기")); vm.gaugeOff() }
+    @Test fun notInBook() {   // 레시피북에서 내리는 중에 연 저울 창에는 없음 (태블릿에서 찾음)
+        begin(); of<BrewViewModel>().start(of<RecipeViewModel>().book.all.first()); pass(1.5); assertTrue(of<BrewViewModel>().open); tap("저울 연결"); assertTrue(shown("저울 없이 체험하기")); assertFalse(shown("압력센서")); snap("book")
+    }
     @Test fun compares() { val a = Shot("a", 1, "플레어", 18.0, 36.0, 30.0, 8.0, 36.0, 8.0, emptyList()); assertEquals("지난 샷보다 최고 압력이 0.7bar 높아요", versus(8.7, 30.0, a)); assertEquals("지난 샷과 압력이 비슷하고 4초 짧아요", versus(8.1, 26.0, a)); assertEquals("지난 샷과 거의 같아요", versus(8.0, 30.4, a)) }
 }

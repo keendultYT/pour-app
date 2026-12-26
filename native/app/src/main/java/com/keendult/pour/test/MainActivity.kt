@@ -459,7 +459,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, { if (press.demo) vm.gaugeOff(); vm.scale.disconnect() }, vm.scale::forget, vm.scale::startDemo,
             forCup, CupActs({ sh.learn(Guide.DUAL, ::addCup) }, { picking = false; vm.checking = true }, cup::disconnect) { picking = false; cup.stopPicking(); sh.showGuide(Guide.DUAL, ::addCup) }, vm.bookFirst, vm::startWithBook,
             { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
-            com.keendult.pour.test.ui.GaugeActs(press, !vm.dripOnly, vm::espressoOn, vm::gaugeOff, vm::tryShot),
+            // 에스프레소는 저울 화면의 일: 레시피북 추출 · 소분 · 커핑 중에 연 창에는 안 보임
+            if (tab == 0 && !br.open && !cv.open && !gv.full && !pr.open && !app.portioning) com.keendult.pour.test.ui.GaugeActs(press, !vm.dripOnly, vm::espressoOn, vm::gaugeOff, vm::tryShot) else null,
         )
         com.keendult.pour.test.ui.ShotPanels(vm)
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
