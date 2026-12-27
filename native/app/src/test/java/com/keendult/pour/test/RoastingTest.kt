@@ -44,12 +44,12 @@ class RoastingTest {
         val a = rule.activity.assets; assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         val html = a.open("roasting/index.html").bufferedReader().readText()
         val files = Regex("<script src=\"([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(14, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(15, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(html))
         // 핸드드립은 따로 뜨는 화면
         val drip = a.open("roasting/drip.html").bufferedReader().readText()
         val more = Regex("<script src=\"([^\"]+)\"").findAll(drip).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("drip.js", "assets/art-drip.js"), more); more.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(listOf("drip.js", "assets/title.js", "assets/art-drip.js"), more); more.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(drip))
     }
 
