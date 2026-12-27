@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.keendult.pour.test.*
 import com.keendult.pour.test.data.*
+import com.keendult.pour.test.roasting.RoastingLabActivity
 import com.keendult.pour.test.scale.*
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -45,6 +46,11 @@ fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState,
         Head("맛으로")
         val n = remember(records) { records.count { it.flavors.isNotEmpty() } }
         GameLine("노트 맞히기", last?.let { "${ago(it.date)} 내린 ${it.bean ?: it.name}" } ?: "한 잔 내린 뒤에 할 수 있어요", if (n == 0) "처음" else "$n", if (n == 0) "" else "잔") { if (last == null) vm.show("none", it) else vm.tasting(last) }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        if (remember { RoastingLabActivity.ready(ctx) }) {
+            Head("볶기")
+            GameLine("로스팅 게임", "생두를 볶아 손님에게 파는 작은 매장", "", "") { ctx.startActivity(RoastingLabActivity.intent(ctx, Looks.dark)) }
+        }
     }
 }
 private fun ago(ms: Long): String { val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.KOREAN); val now = System.currentTimeMillis()

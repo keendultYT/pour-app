@@ -32,6 +32,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 로스팅 게임. configChanges가 없으면 돌리거나 접을 때 볶던 배치가 사라짐 -->
+        <activity android:name=".roasting.RoastingLabActivity" android:exported="false" android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale" />
         <service android:name=".BrewService" android:exported="false" android:foregroundServiceType="connectedDevice" />
         <!-- 1위 알림 예약은 켠 사람에게만 필요해, 앱을 열 때 미리 준비하지 않음 (PourApp.workManagerConfiguration) -->
         <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">
