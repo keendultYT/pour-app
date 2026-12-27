@@ -44,7 +44,7 @@ class RoastingTest {
         val a = rule.activity.assets; assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         val html = a.open("roasting/index.html").bufferedReader().readText()
         val files = Regex("<script src=\"([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(11, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(12, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(html))
     }
 }
