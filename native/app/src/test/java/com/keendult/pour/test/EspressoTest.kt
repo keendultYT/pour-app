@@ -184,7 +184,7 @@ class EspressoTest {
     @Config(qualifiers = "w1442dp-h901dp-land-tvdpi") @Test fun enterNoFlash() {
         begin(); fun click(s: String) = rule.onAllNodes(hasText(s) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         val bad = ArrayList<String>()
-        for ((n, from) in listOf("a" to null, "b" to "기록", "c" to "연습")) {
+        for ((n, from) in listOf("a" to null, "b" to "기록", "c" to "게임")) {
             if (from != null) { tap(from); pass(1.0) }; click("에쏘"); Snapshot.sendApplyNotifications()
             for (i in 1..5) { rule.mainClock.advanceTimeByFrame(); snap("enter_$n$i"); if (!shown("이번 샷")) bad += "$n$i 에쏘 없음"; if (shown("35초 안내 보기")) bad += "$n$i 저울 카드"; rule.mainClock.advanceTimeBy(80) }
             pass(1.0); snap("enter_${n}9"); click("저울"); Snapshot.sendApplyNotifications(); rule.mainClock.advanceTimeByFrame(); snap("leave_$n"); if (shown("이번 샷")) bad += "$n 나갈 때 에쏘 카드"; pass(1.0)

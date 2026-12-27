@@ -22,7 +22,7 @@ import com.keendult.pour.test.scale.*
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** 저울 메뉴의 연습 */
+/** 저울 메뉴의 게임 칸 */
 @Composable
 fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState, count: Int, onPart: (Int) -> Unit, onScale: () -> Unit) = Column(Modifier.fillMaxSize().background(pour.bg)) {
     ScaleBar(2, count, onPart) { ScaleChip(scale, onScale, Modifier.widthIn(max = 190.dp)) }
@@ -49,7 +49,7 @@ fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState,
         val ctx = androidx.compose.ui.platform.LocalContext.current
         if (remember { RoastingLabActivity.ready(ctx) }) {
             Head("볶기")
-            GameLine("로스팅 게임", "생두를 볶아 손님에게 파는 작은 매장", "", "") { ctx.startActivity(RoastingLabActivity.intent(ctx, Looks.dark)) }
+            GameLine("고독한 로스터", "생두를 볶아 손님에게 파는 작은 매장", "", "") { ctx.startActivity(RoastingLabActivity.intent(ctx, Looks.dark)) }
         }
     }
 }

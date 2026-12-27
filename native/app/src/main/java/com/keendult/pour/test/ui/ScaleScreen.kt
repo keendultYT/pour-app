@@ -214,14 +214,14 @@ private fun SlotBody(ui: ScaleUi, past: Record?, card: Face?, onLine: (Int) -> U
     }
 }
 
-/** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 연습 · 에쏘' 갈래. 재는 중에는 갈래를 숨김 */
+/** 저울 탭 제목 줄: 이름과 '저울 · 기록 · 게임 · 에쏘' 갈래. 재는 중에는 갈래를 숨김 */
 @Composable
 fun ScaleBar(at: Int, count: Int, onPick: ((Int) -> Unit)?, start: Dp = EDGE, chip: (@Composable () -> Unit)? = null) = TopBar(
     APP, onPick?.let { { ScaleTabs(at, count, it) } }, start,
 ) { Box(Modifier.weight(1f), Alignment.CenterEnd) { chip?.invoke() } }
 
 @Composable
-private fun ScaleTabs(at: Int, count: Int, onPick: (Int) -> Unit) = MenuTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "연습", 3 to "에쏘"), at, onPick)
+private fun ScaleTabs(at: Int, count: Int, onPick: (Int) -> Unit) = MenuTabs(listOf(0 to "저울", 1 to if (count > 0) "기록 $count" else "기록", 2 to "게임", 3 to "에쏘"), at, onPick)
 @Composable
 private fun ScaleTabs(ui: ScaleUi, scale: ScaleState, act: ScaleActions) = Box(Modifier.fillMaxWidth().height(STAGE_LINE)) { if (LocalSide.current) Box(if (twoColumns()) Modifier.width(columnWidth()).fillMaxHeight() else Modifier.fillMaxSize(), Alignment.Center) { RecipeLine(ui, scale, act) } else LocalFill.current.let { f -> Crossfade(f.on, animationSpec = soft(f.ms), label = "line") { on -> Box(Modifier.fillMaxSize(), Alignment.Center) { if (on) RecipeLine(ui, scale, act) else if (!ui.running) ScaleTabs(act.at, act.count, act.part) } } } }
 

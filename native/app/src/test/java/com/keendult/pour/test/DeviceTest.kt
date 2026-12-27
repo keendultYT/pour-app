@@ -154,7 +154,7 @@ abstract class DeviceWalk {
         menu("레시피북"); check("m_book"); sub("기록"); check("m_book2"); sub("커뮤니티"); check("m_book3"); sub("레시피")
         menu("원두/도감"); for (n in 0..3) { sh.showPart(n); check("m_bean$n") }; sh.showPart(0)
         menu("입자 분석"); check("m_grind"); sub("기록"); check("m_grind2"); sub("그라인더"); check("m_grind3"); sub("측정"); menu("커핑"); check("m_cup"); sub("기록"); check("m_cup2"); sub("준비"); pass(.5)
-        menu("저울"); if (!land) { check("m_scale"); sub("기록"); check("m_scale2"); sub("연습"); check("m_scale3"); sub("에쏘"); check("m_scale4"); sub("저울"); pass(1.0) }
+        menu("저울"); if (!land) { check("m_scale"); sub("기록"); check("m_scale2"); sub("게임"); check("m_scale3"); sub("에쏘"); check("m_scale4"); sub("저울"); pass(1.0) }
     }
 
     /** 저울 탭에서 내리기: 푸어를 기다릴 때부터 메뉴가 내려가고 곡선이 통째로 보임. [fills] = 메뉴가 아래에 있는 세로 화면 */
@@ -221,7 +221,7 @@ abstract class DeviceWalk {
         shut { bd.keep(); until("bed kept") { bd.at == null } }; pass(4.0); page("record_bed"); bd.show(rec1()); until("bed saved") { bd.at == BedDesk.At.SHOW }; bd.drop(); pass(1.0)
         panel("record_label", { sh.sheet = Sheet.RecordLabel("r1", "하리오 V60", com.keendult.pour.test.data.Mm.LONG) }, { sh.sheet = null })
         over { tap("비교") }; page("compare_pick"); rule.onAllNodes(hasText("코만단테", substring = true) and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick); pass(1.5); page("compare"); shut { rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() } }
-        menu("저울"); rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(1.0); rule.onAllNodes(hasText("연습") and hasClickAction()).onFirst().let { if (it.isDisplayed()) it.performSemanticsAction(SemanticsActions.OnClick) }; pass(1.0); page("practice")
+        menu("저울"); rule.activity.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; pass(1.0); rule.onAllNodes(hasText("게임") and hasClickAction()).onFirst().let { if (it.isDisplayed()) it.performSemanticsAction(SemanticsActions.OnClick) }; pass(1.0); page("practice")
         over { app.scale.startDemo(); pr.start(Game.BLIND) }; pass(4.0); page("practice_play"); shut { pr.close(); app.scale.disconnect() }; panel("practice_note", { pr.tasting(app.records.list.value[0]) }, { pr.close() })
 
         menu("레시피북"); page("recipes"); panel("recipe_pick", { rc.sheet = RecipeSheet.Pick }, { rc.sheet = null }); panel("recipe_form", { rc.sheet = RecipeSheet.Form(lance, true) }, { rc.sheet = null }); panel("recipe_ratio", { rc.sheet = RecipeSheet.Ratio }, { rc.sheet = null }); panel("recipe_drippers", { rc.sheet = RecipeSheet.Drippers }, { rc.sheet = null })

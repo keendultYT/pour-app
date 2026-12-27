@@ -17,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
-/** 로스팅 게임: 연습 탭의 메뉴와 앱에 든 게임 파일 */
+/** 로스팅 게임: 게임 탭의 메뉴와 앱에 든 게임 파일 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], application = QuietApp::class, qualifiers = "w412dp-h892dp-xhdpi")
@@ -28,10 +28,10 @@ class RoastingTest {
     @Test fun menuOpensTheGame() {
         assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         rule.mainClock.autoAdvance = false; pass(1.0)
-        rule.onAllNodes(hasText("연습") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(1.0)
+        rule.onAllNodes(hasText("게임") and hasClickAction()).onFirst().performSemanticsAction(SemanticsActions.OnClick); pass(1.0)
         for (dark in listOf(false, true)) {
             Looks.light(rule.activity, if (dark) "dark" else "light"); pass(.5)
-            val row = rule.onNode(hasText("로스팅 게임") and hasClickAction()); row.performScrollTo(); pass(.5); row.assertIsDisplayed()
+            val row = rule.onNode(hasText("고독한 로스터") and hasClickAction()); row.performScrollTo(); pass(.5); row.assertIsDisplayed()
             rule.onRoot().captureRoboImage("build/shots/roast_menu_${if (dark) "dark" else "light"}.png")
             row.performClick(); pass(.5)
             val i = shadowOf(rule.activity).nextStartedActivity
@@ -44,7 +44,7 @@ class RoastingTest {
         val a = rule.activity.assets; assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         val html = a.open("roasting/index.html").bufferedReader().readText()
         val files = Regex("<script src=\"([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(10, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(11, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(html))
     }
 }

@@ -25,7 +25,7 @@ import org.json.JSONObject
 import java.io.IOException
 
 /**
- * 로스팅 게임. 앱 안에 든 웹페이지(assets/roasting)를 인터넷 없이 엶. 매장에서 뒤로 가면 스스로 닫힘.
+ * 로스팅 게임 "고독한 로스터". 앱 안에 든 웹페이지(assets/roasting)를 인터넷 없이 엶. 매장에서 뒤로 가면 스스로 닫힘.
  * 게임 파일은 이 저장소에 없고 빌드할 때 POUR_ROAST 폴더에서 들어옴. 게임과 주고받는 약속은 게임 쪽 HANDOFF.md
  */
 class RoastingLabActivity : ComponentActivity() {

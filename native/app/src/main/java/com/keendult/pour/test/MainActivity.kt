@@ -173,7 +173,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     var settings by rememberSaveable { mutableStateOf(false) }
     var wrist by rememberSaveable { mutableStateOf(false) }   // 워치 연결 화면
     var tab by rememberSaveable { mutableIntStateOf(if (vm.bookFirst) 1 else 0) }
-    var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 연습 · 에쏘
+    var part by rememberSaveable { mutableIntStateOf(0) }              // 저울 · 기록 · 게임 · 에쏘
     var essoLast by rememberSaveable { mutableStateOf(false) }         // 에쏘에서 기록으로 넘어가면 에스프레소 기록부터
     // 누른 그 자리에서 에쏘 준비까지 끝냄: 한 박자 늦으면 저울 화면의 카드가 잠깐 떴다 사라짐
     fun toPart(p: Int) { if (p == 1) essoLast = part == 3; part = p; vm.esso(tab == 0 && p == 3) }
@@ -220,7 +220,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         adv.page != null || adv.asking -> "AI 조언"
         br.open -> if (br.active) "레시피 추출 · 붓기" else if (br.result != null) "레시피 추출 · 결과" else "레시피 추출 · 준비"
         cv.open -> "커핑 중"; pr.open -> "연습 중"; sh.portion != null -> "소분 저울"; cm.step != null -> "커뮤니티 창"; rc.reading != null -> "책 보기"; gv.full -> "입자 분석 결과"
-        tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 연습", "저울 · 에쏘")[part.coerceIn(0, 3)]
+        tab == 0 -> listOf("저울", "저울 · 기록", "저울 · 게임", "저울 · 에쏘")[part.coerceIn(0, 3)]
         tab == 1 -> listOf("레시피북", "레시피북 · 기록", "레시피북 · 커뮤니티")[bookPart.coerceIn(0, 2)]
         else -> listOf("원두/도감", "입자 분석", "커핑")[(tab - 2).coerceIn(0, 2)]
     }

@@ -147,7 +147,7 @@ class CommunityAppTest {
     }
 
     @Test fun practice() {
-        begin(); tap("연습"); see("씨앗", "눈 감고 50g", "저울을 연결하면"); snap("pr_first"); app.scale.startDemo(); pass(1.0); brewed(); see("서버를 올리면"); snap("pr_home")
+        begin(); tap("게임"); see("씨앗", "눈 감고 50g", "저울을 연결하면"); snap("pr_first"); app.scale.startDemo(); pass(1.0); brewed(); see("서버를 올리면"); snap("pr_home")
         tap("눈 감고 50g"); see("빈 컵을 올려 주세요"); snap("pr_cup"); until("run") { pr.play!!.step == Practice.Step.RUN }; pass(2.0); see("뒤에 숨어요"); snap("pr_blind"); until("hide") { pr.play!!.hidden }; pass(.3); see("50g에서 멈춰요"); snap("pr_hidden"); until("end") { pr.play!!.step == Practice.Step.END }; pass(1.0); see("체험 저울로", "g에서 멈췄어요"); snap("pr_end_demo"); assertTrue(pr.scores.values.all { it.isEmpty() }); tap("그만하기"); assertFalse(app.brewing)
         tap("물줄기 지키기"); until("flow") { (pr.play?.time ?: 0.0) > 5 }; see("지킨 시간"); snap("pr_flow"); pr.close(); pass(1.0)
         tap("유량 연습"); see("단계 변속", "펄스", "여섯 번"); gone("지난 기록 보기"); snap("pr_pick"); tap("단계 변속"); see("빈 서버를 올려 주세요", "400g쯤"); until("line") { (pr.play?.time ?: 0.0) > 30.5 }; see("목표 8g/s", "10g/s로 올려요", "남은 시간"); snap("pr_line"); until("tend") { pr.play!!.step == Practice.Step.END }; pass(1.0); see("차이였어요", "비워 주세요"); snap("pr_line_end"); pr.close(); pass(1.0)
@@ -167,7 +167,7 @@ class CommunityAppTest {
 
     private fun look(size: String, n: String, font: Float = 1f) {
         begin(size, font); val r = brewed(); menu("레시피북"); snap("${n}_book"); tap("커뮤니티"); snap("${n}_rank"); cm.open(cm.week!!.ranks[0]); pass(1.0); snap("${n}_one"); cm.close(); cm.register(r); pass(1.0); snap("${n}_name"); cm.named(); pass(1.0); snap("${n}_up"); cm.close(); pass(.5)
-        menu("저울"); tap("연습"); app.scale.startDemo(); pass(1.0); snap("${n}_pr"); pr.start(Game.BLIND); pass(5.0); snap("${n}_play"); pr.start(Game.STEP); pass(16.0); snap("${n}_line"); pr.close(); pr.tasting(r); pass(1.0); snap("${n}_taste"); pr.close()
+        menu("저울"); tap("게임"); app.scale.startDemo(); pass(1.0); snap("${n}_pr"); pr.start(Game.BLIND); pass(5.0); snap("${n}_play"); pr.start(Game.STEP); pass(16.0); snap("${n}_line"); pr.close(); pr.tasting(r); pass(1.0); snap("${n}_taste"); pr.close()
     }
     @Test fun small() = look("w360dp-h740dp-port-notnight", "360")
     @Test fun bigText() = look("w360dp-h740dp-port-night", "big", 1.3f)
