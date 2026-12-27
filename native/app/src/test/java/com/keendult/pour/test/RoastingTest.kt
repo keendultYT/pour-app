@@ -44,7 +44,18 @@ class RoastingTest {
         val a = rule.activity.assets; assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         val html = a.open("roasting/index.html").bufferedReader().readText()
         val files = Regex("<script src=\"([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(13, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(14, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(html))
+        // 핸드드립은 따로 뜨는 화면
+        val drip = a.open("roasting/drip.html").bufferedReader().readText()
+        val more = Regex("<script src=\"([^\"]+)\"").findAll(drip).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("drip.js", "assets/art-drip.js"), more); more.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(drip))
+    }
+
+    @Test fun myBeansGoToTheGame() {
+        val l = listOf(com.keendult.pour.test.data.Bean("a", "케냐 \"AA\"", notes = "자몽, 흑설탕", process = "워시드", level = "약중", left = 45.0), com.keendult.pour.test.data.Bean("b", "다 마신 원두"), com.keendult.pour.test.data.Bean(com.keendult.pour.test.data.SAMPLE, "연습용", left = 10.0), com.keendult.pour.test.data.Bean("c", "이름만", left = 5.0))
+        val o = org.json.JSONArray(com.keendult.pour.test.roasting.gameBeans(l))
+        assertEquals(2, o.length()); assertEquals("케냐 \"AA\"", o.getJSONObject(0).getString("name")); assertEquals("약중", o.getJSONObject(0).getString("level")); assertEquals("", o.getJSONObject(1).getString("level"))
     }
 }

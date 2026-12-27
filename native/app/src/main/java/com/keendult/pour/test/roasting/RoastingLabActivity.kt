@@ -21,6 +21,10 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.keendult.pour.test.PourApp
+import com.keendult.pour.test.data.Bean
+import com.keendult.pour.test.data.SAMPLE
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
@@ -111,6 +115,10 @@ class RoastingLabActivity : ComponentActivity() {
             createFile.launch(name)
         }
 
+        /** 핸드드립 손님에게 고를 '내 원두': 앱에 등록하고 아직 남은 원두의 이름, 향미, 가공, 볶은 정도만. 게임은 읽기만 함 */
+        @JavascriptInterface
+        fun beans(): String = gameBeans((application as? PourApp)?.shelf?.beans?.value.orEmpty())
+
         /** 게임 안에서 바꾼 밝기는 게임에만 남김 */
         @JavascriptInterface
         fun themeChanged(theme: String) = Unit
@@ -164,3 +172,8 @@ class RoastingLabActivity : ComponentActivity() {
         fun ready(context: Context) = "index.html" in context.assets.list(DIR).orEmpty()
     }
 }
+
+/** 게임에 보낼 원두. 연습용 원두와 다 마신 원두는 뺌 */
+internal fun gameBeans(all: List<Bean>): String = JSONArray().apply {
+    all.filter { it.left > 0 && it.id != SAMPLE && it.name.isNotBlank() }.take(8).forEach { put(JSONObject().put("name", it.name).put("notes", it.notes).put("process", it.process).put("level", it.level ?: "")) }
+}.toString()
