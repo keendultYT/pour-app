@@ -21,12 +21,13 @@ import java.io.File
 import kotlin.math.atan2
 import kotlin.math.hypot
 
-/** 그린 베드: 가운데에서 [floor]까지 가루, [rim]까지 물든 종이. [shade] = 오른쪽 절반 그림자, [lean] = 한쪽으로 몰림 */
-internal fun drawBed(w: Int, h: Int, floor: Double = .62, rim: Double = .84, shade: Boolean = false, lean: Double = .0, seed: Int = 7): Bitmap {
+/** 그린 베드: 가운데에서 [floor]까지 가루, [rim]까지 물든 종이. [shade] = 오른쪽 절반 그림자, [lean] = 한쪽으로 몰림, [flecks] = 가루 사이의 밝은 조각 */
+internal fun drawBed(w: Int, h: Int, floor: Double = .62, rim: Double = .84, shade: Boolean = false, lean: Double = .0, seed: Int = 7, flecks: Boolean = false): Bitmap {
     val r = java.util.Random(seed.toLong()); val p = IntArray(w * h); val R = minOf(w, h) * .5
     for (y in 0 until h) for (x in 0 until w) { val dx = x - w / 2.0; val dy = y - h / 2.0; val d = hypot(dx, dy) / R
         val f = floor * (1 + lean * kotlin.math.cos(atan2(dy, dx))); val n = r.nextInt(18) - 9
         var c = if (d < f) intArrayOf(62, 42, 30) else if (d < rim) intArrayOf(186, 150, 108) else if (d < 1) intArrayOf(232, 214, 184) else intArrayOf(210, 212, 214)
+        if (flecks && d < f && (x / 14 * 7919 + y / 14 * 104729) % 9 == 0) c = intArrayOf(150, 110, 70)
         if (shade && x > w / 2) c = c.map { it * 45 / 100 }.toIntArray()
         fun q(i: Int) = (c[i] + n).coerceIn(0, 255)
         p[y * w + x] = 0xFF shl 24 or (q(0) shl 16) or (q(1) shl 8) or q(2) }
@@ -53,7 +54,7 @@ class BedTest {
         // 절반이 그림자여도 자리는 그대로
         val s = lookBed(drawBed(480, 480, shade = true)); assertEquals(.62, s.floor.average(), .05)
         // 한쪽으로 몰렸으면 고르다고 하지 않음. 아무것도 없는 사진에서는 경계를 말하지 않음
-        assertNull(lookBed(drawBed(480, 480, lean = .3)).guess); val n = lookBed(Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF888888.toInt()) }); assertFalse(n.clear); assertNull(n.guess)
+        assertEquals(Bed.TILT, lookBed(drawBed(480, 480, lean = .3)).guess); assertEquals(.62, lookBed(drawBed(480, 480, flecks = true)).also { assertEquals(Bed.EVEN, it.guess) }.floor.average(), .03); val n = lookBed(Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF888888.toInt()) }); assertFalse(n.clear); assertNull(n.guess)
     }
     @Test fun keeps() {
         val r = Record("x1", 1_790_000_000_000, "보통 레시피", 150.0, 240.0, 15.0, "", emptyList()).with { put("memo", "남김") }; val old = Record("x0", 1_789_900_000_000, "보통 레시피", 150.0, 240.0, 15.0, "", emptyList()).withBed(Bed.WALL, "")
