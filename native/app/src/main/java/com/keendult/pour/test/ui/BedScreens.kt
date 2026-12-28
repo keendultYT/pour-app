@@ -50,6 +50,10 @@ import kotlin.math.sin
 private val FLOOR = Color(0xFF6CC4FF)
 private val EDGES = Color(0xFFFFB454)
 
+/** 모양과 조언이 원뿔 드리퍼 기준임을 작게 알림. 바닥이 평평한 드리퍼는 벽과 바닥이 다르게 남음 */
+@Composable
+private fun Cone() = Text(whole("V60처럼 원뿔 모양 드리퍼에 맞춘 기능이에요. 바닥이 평평한 드리퍼는 맞지 않을 수 있어요."), color = pour.sub, style = MaterialTheme.typography.bodySmall)
+
 /** 결과와 기록 화면의 칸 */
 @Composable
 internal fun BedSection(desk: BedDesk, r: Record, all: List<Record>, say: (String) -> Unit) {
@@ -59,6 +63,7 @@ internal fun BedSection(desk: BedDesk, r: Record, all: List<Record>, say: (Strin
     AnimatedContent(r.bed?.first, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bed") { k ->
         if (k == null) Section("베드는 어떤 모양이에요?") { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(whole("물이 다 빠진 뒤 찍어 두면, 다음에 어떻게 부으면 좋을지 알려 줘요."), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
+            Cone()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LineButton("베드 찍기", { try { cam.launch(desk.shotUri()) } catch (_: Exception) { say("카메라 앱을 열지 못했어요") } }, Modifier.weight(1.4f), pour.acc)
                 LineButton("앨범", { pick.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { say(NO_ALBUM) } }, Modifier.weight(1f))
@@ -155,6 +160,7 @@ private fun ColumnScope.Shown(desk: BedDesk, b: Bitmap) {
         } else {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Text(k.title, color = pour.txt, style = MaterialTheme.typography.titleLarge); Text(whole(k.text), color = pour.t2, style = MaterialTheme.typography.bodyMedium) }; Side(k, Modifier.width(92.dp)) }
             Todo(k)
+            Cone()
             if (!desk.saved) Text("사진으로 짐작한 거라 틀릴 수 있어요. 사진은 이 폰에만 남아요.", color = pour.sub, style = MaterialTheme.typography.bodySmall)
         }
     }
