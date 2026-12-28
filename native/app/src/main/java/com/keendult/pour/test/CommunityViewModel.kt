@@ -132,7 +132,7 @@ class CommunityViewModel(app: Application) : AndroidViewModel(app) {
         week?.entries?.find { it.id == s.id && it.beta == s.beta }?.let { open(it); return }
         busy = true
         viewModelScope.launch {
-            try { val o = pour.net.call("/entry?id=${s.id}&w=${s.week}", null, s.beta); open(Entry(o.getJSONObject("entry"), o.optString("week"), s.beta)) }
+            try { val o = pour.net.call("/entry?id=${s.id}&w=${s.week}", null, s.beta); open(Entry(o.optJSONObject("entry") ?: throw NetError("기록을 불러오지 못했어요. 조금 뒤에 다시 해 주세요", "server"), o.optString("week"), s.beta)) }
             catch (e: NetError) { if (e.code == "gone") { forget(s.id); say("커뮤니티에서 내려간 기록이에요. 다시 등록할 수 있어요") } else say(e.message!!) }
             busy = false
         }

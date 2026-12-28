@@ -141,7 +141,7 @@ class PhoneLink(private val ctx: Context) {
     private fun send(d: BluetoothDevice, v: ByteArray): Boolean {
         val c = ctrl ?: return false; val s = server ?: return false
         if (d.address !in listening) return false
-        return if (Build.VERSION.SDK_INT >= 33) s.notifyCharacteristicChanged(d, c, false, v) == 0 else @Suppress("DEPRECATION") run { c.value = v; s.notifyCharacteristicChanged(d, c, false) }
+        return if (Build.VERSION.SDK_INT >= 33) s.notifyCharacteristicChanged(d, c, false, v) == android.bluetooth.BluetoothStatusCodes.SUCCESS else @Suppress("DEPRECATION") run { c.value = v; s.notifyCharacteristicChanged(d, c, false) }
     }
 
     private val cb = object : BluetoothGattServerCallback() {

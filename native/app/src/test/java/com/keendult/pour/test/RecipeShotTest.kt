@@ -1,5 +1,6 @@
 package com.keendult.pour.test
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -125,7 +126,7 @@ class RecipeShotTest {
         val book = Book(lib); val recs = app.records.list.value
         val m = v.model(book)
         shot(name, q, font, dark) {
-            com.keendult.pour.test.ui.BrewScreen(v, book, app.scale.state.value, bs, emptyList(), recs, com.keendult.pour.test.ui.BrewPicks(), h) { RecordDetail(it, false, {}, {}, acts = com.keendult.pour.test.ui.RecordActs(recs, { _, _ -> }, {}, { x -> m.est(m.of(x), x.id) }, app.flavors), fresh = true) }
+            com.keendult.pour.test.ui.BrewScreen(v, book, app.scale.state.collectAsState().value, bs, emptyList(), recs, com.keendult.pour.test.ui.BrewPicks(), h) { RecordDetail(it, false, {}, {}, acts = com.keendult.pour.test.ui.RecordActs(recs, { _, _ -> }, {}, { x -> m.est(m.of(x), x.id) }, app.flavors), fresh = true) }
         }
         v.close(); app.scale.disconnect()
     }
@@ -139,7 +140,7 @@ class RecipeShotTest {
         val v = BrewViewModel(app); app.scale.startDemo(); v.start(lance); if (!none) { v.pickBean("b1", 0); v.grind("코만단테 C40", "24") }
         for (i in 0..9000) { if (beans(v)) break; ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS) }
         RuntimeEnvironment.setQualifiers("$q-xhdpi"); RuntimeEnvironment.setFontScale(font); rule.mainClock.autoAdvance = false
-        rule.setContent { PourTheme(dark) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
+        rule.setContent { PourTheme(dark) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.collectAsState().value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
         rule.mainClock.advanceTimeBy(500); val t = if (none) "적기" else "코만단테 C40 24"
         rule.onNodeWithText(t, useUnmergedTree = true).performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(6f, 0f)) }   // 큰 글자에서는 줄 가운데에 아래로 화살표가 떠 있음
         rule.mainClock.advanceTimeBy(140); rule.onRoot().captureRoboImage("build/shots/${name}_a.png"); rule.mainClock.advanceTimeBy(1500); rule.onRoot().captureRoboImage("build/shots/${name}_b.png")
@@ -153,7 +154,7 @@ class RecipeShotTest {
         until("ask") { v.askDose != null }; org.junit.Assert.assertEquals(18.0, v.askDose!!, .1); org.junit.Assert.assertTrue(v.prepUi!!.grounds != null)
         ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.SECONDS); org.junit.Assert.assertEquals(null, v.ui)   // 정하기 전에는 붓기로 안 넘어감
         if (yes) { RuntimeEnvironment.setQualifiers("$P-xhdpi"); rule.mainClock.autoAdvance = false
-            rule.setContent { PourTheme(false) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
+            rule.setContent { PourTheme(false) { Box(Modifier.fillMaxSize().background(pour.bg)) { com.keendult.pour.test.ui.BrewScreen(v, Book(lib), app.scale.state.collectAsState().value, shelfBeans, emptyList(), emptyList(), com.keendult.pour.test.ui.BrewPicks()) } } }
             rule.mainClock.advanceTimeBy(800); com.github.takahirom.roborazzi.captureScreenRoboImage("build/shots/n_ask.png"); rule.onNodeWithText("비율에 맞춰 270g").performClick() } else v.ratio(false)
         until("pour") { v.ui != null }; val t = v.ui!!.recipe!!; org.junit.Assert.assertEquals(18.0, t.dose, .1); v.close(); app.scale.disconnect(); return t.total
     }

@@ -61,7 +61,7 @@ internal fun BedSection(desk: BedDesk, r: Record, all: List<Record>, say: (Strin
             Text(whole("물이 다 빠진 뒤 찍어 두면, 다음에 어떻게 부으면 좋을지 알려 줘요."), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LineButton("베드 찍기", { try { cam.launch(desk.shotUri()) } catch (_: Exception) { say("카메라 앱을 열지 못했어요") } }, Modifier.weight(1.4f), pour.acc)
-                LineButton("앨범", { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f))
+                LineButton("앨범", { pick.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { say(NO_ALBUM) } }, Modifier.weight(1f))
             }
         } } else Section(k.title) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(whole(k.text), color = pour.t2, style = MaterialTheme.typography.bodyMedium)

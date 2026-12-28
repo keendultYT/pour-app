@@ -42,6 +42,8 @@ data class ScaleState(
     val battery: Int? = null,
     val demo: Boolean = false,
     val searching: Boolean = false,
+    /** 폰의 위치가 꺼져 있어 찾아도 안 보임 (안드로이드 11까지) */
+    val placeOff: Boolean = false,
     val found: List<Found> = emptyList(),
     val message: String? = null,
     /** 컵 저울 (화면에 넘길 때만 채움) */
@@ -210,6 +212,17 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
         startScan(60_000)
     }
 
+    /** 찾는 동안 위치를 켜면 바로 새로 찾음 */
+    private var place: Job? = null
+    private fun waitPlace() {
+        if (place != null) return
+        place = scope.launch {
+            while ((searching() || picking) && ctx.placeOff()) delay(1000)
+            place = null
+            if ((searching() || picking) && !ctx.placeOff()) { stopScan(); startScan(60_000) }
+        }
+    }
+
     private fun startScan(ms: Long) {
         val s = adapter?.bluetoothLeScanner ?: return
         again?.cancel(); again = null
@@ -218,8 +231,9 @@ class ScaleLink(private val ctx: Context, /** 서버 밑에 하나 더 두는 �
             try { s.startScan(null, set, scanCb) } catch (_: Exception) { say("블루투스를 켜 주세요"); return }
         }
         scanStop?.cancel()
-        _state.update { it.copy(searching = true) }
+        val off = ctx.placeOff(); _state.update { it.copy(searching = true, placeOff = off) }
         scanStop = scope.launch { delay(ms); scanStop = null; val more = active && !picking; stopScan(); if (more) { calm = true; autoConnect() } }
+        if (off) waitPlace()   // 찾기를 시작한 뒤에 불러야 바로 끝나지 않음
     }
 
     fun stopScan() {

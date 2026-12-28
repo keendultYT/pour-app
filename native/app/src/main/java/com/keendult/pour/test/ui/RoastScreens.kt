@@ -1,5 +1,6 @@
 package com.keendult.pour.test.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -49,7 +50,7 @@ private fun ways(desk: CardDesk, card: RoastCard?, onCard: (RoastCard?) -> Unit,
     if (typing) LinkDialog(card?.url.orEmpty(), { u -> val c = (now ?: RoastCard()).copy(url = u); put(c.takeIf { !it.empty }) }) { typing = false }
     return Ways(
         { desk.wake(); try { cam.launch(desk.shotUri()) } catch (_: Exception) { say("카메라 앱을 열지 못했어요") } },
-        { desk.wake(); pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { typing = true }, { desk.hand(now) { c -> put(c) } },
+        { desk.wake(); pick.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { say(NO_ALBUM) } }, { typing = true }, { desk.hand(now) { c -> put(c) } },
     )
 }
 
@@ -104,7 +105,7 @@ internal fun RoastSection(vm: ShelfViewModel, b: Bean, onRoast: (Bean) -> Unit) 
     val c = b.card; val desk = vm.cards; val put: (RoastCard?) -> Unit = { x -> vm.shelf.edit(b.id) { it.copy(card = x) } }; val w = ways(desk, c, put, vm::say); var drop by rememberSaveable(b.id) { mutableStateOf(false) }
     Section("로스터리 권장 레시피", if (c?.pours?.isNotEmpty() == true) "${c.pours.size}번 붓기" else "") { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (c == null) {
-            val old = lastCard(vm.shelf.beans.value, b.name, b.roaster, b.id)
+            val all by vm.shelf.beans.collectAsStateWithLifecycle(); val old = lastCard(all, b.name, b.roaster, b.id)
             Text(if (old != null) "같은 원두에 넣어 둔 레시피가 있어요." else "카드나 상품 페이지의 레시피를 넣어 두면, 이 원두를 내릴 때 바로 꺼내 써요.", color = pour.sub, style = MaterialTheme.typography.bodySmall)
             if (old != null) LineButton("지난번 레시피 넣기", { put(old) }, Modifier.fillMaxWidth()); WayRow(w); return@Column
         }

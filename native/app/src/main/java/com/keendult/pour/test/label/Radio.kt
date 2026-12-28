@@ -13,6 +13,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import com.keendult.pour.test.scale.placeOff
 import android.os.Build
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -44,6 +45,7 @@ class BleRadio(private val ctx: Context) : Radio {
     override val on get() = adapter?.isEnabled == true
 
     override fun look(found: (Near) -> Unit, fail: (String) -> Unit) {
+        if (ctx.placeOff()) { fail("이 폰은 위치가 켜져 있어야 프린터가 보여요. 폰 설정에서 위치를 켜 주세요"); return }
         stop(); val s = adapter?.bluetoothLeScanner ?: return fail("블루투스를 켜 주세요")
         val cb = object : ScanCallback() {
             override fun onScanResult(type: Int, r: ScanResult) {

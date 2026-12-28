@@ -118,6 +118,9 @@ import com.keendult.pour.test.ui.ScaleActions
 import com.keendult.pour.test.ui.ScalePanel
 import com.keendult.pour.test.ui.ScaleScreen
 import com.keendult.pour.test.ui.word
+import com.keendult.pour.test.ui.NO_ALBUM
+import com.keendult.pour.test.ui.NO_FILES
+import com.keendult.pour.test.ui.open
 import com.keendult.pour.test.ui.pour
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -247,6 +250,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     }
     /** 드물게 켜기 창이 없는 기기가 있음 */
     fun askBlue() = try { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) } catch (_: android.content.ActivityNotFoundException) { vm.scale.say("폰 설정에서 블루투스를 켜 주세요") }
+    /** 안드로이드 11까지: 폰의 위치를 켜는 화면 */
+    fun openPlace() = try { ctx.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (_: android.content.ActivityNotFoundException) { vm.scale.say("폰 설정에서 위치를 켜 주세요") }
     fun search() { if (vm.scale.bluetoothOn) (if (forCup) cup else vm.scale).startPicking() else askBlue() }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         may = allowed(); refused = !may
@@ -375,8 +380,8 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     val sheetSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { it?.let(gv::writeSheet) }
     val grindActs = GrindActs(
         { try { grindShot.launch(gv.shotUri()) } catch (_: Exception) { vm.scale.say("카메라 앱을 열지 못했어요 · 앨범에서 사진을 골라 주세요") } },
-        { grindPick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        { sheetSave.launch(GrindViewModel.SHEET_PDF) },
+        { grindPick.open(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { vm.scale.say(NO_ALBUM) } },
+        { sheetSave.open(GrindViewModel.SHEET_PDF) { vm.scale.say(NO_FILES) } },
         { try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, gv.shareSheet()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "시트 보내기")); gv.close() } catch (_: Exception) { vm.scale.say("보낼 앱을 열지 못했어요 · 파일로 저장해 주세요") } },
         { sh.picker = Picker(false, "원두 고르기", gv.meta.beanId, none = "원두 적지 않기") { id, _ -> gv.meta = gv.meta.copy(beanId = id, bean = id?.let { sh.shelf.bean(it)?.name }.orEmpty()) } },
         { gv.leave(); openRecord(it.id) },
@@ -463,7 +468,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
             picking, if (forCup) mug else scale, if (forCup) emptyMap() else vm.scale.known(), { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect() },
             { a, n -> picking = false; (if (forCup) cup else vm.scale).connect(a, n) }, { if (press.demo) vm.gaugeOff(); vm.scale.disconnect() }, vm.scale::forget, vm.scale::startDemo,
             forCup, CupActs({ sh.learn(Guide.DUAL, ::addCup) }, { picking = false; vm.checking = true }, cup::disconnect) { picking = false; cup.stopPicking(); sh.showGuide(Guide.DUAL, ::addCup) }, vm.bookFirst, vm::startWithBook,
-            { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) },
+            { picking = false; vm.scale.stopPicking(); cup.stopPicking(); if (allowed()) vm.scale.autoConnect(); fb.open(FeedbackViewModel.SCALE) }, ::openPlace,
         )
         com.keendult.pour.test.ui.ShotPanels(vm)
         BottomPanel(vm.checking, { vm.checking = false }) { CupCheck({ vm.scale.raw to cup.raw }, vm::swap) { vm.checking = false } }
@@ -476,7 +481,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
                 { if (allowed()) vm.scale.wake(); first = First.SCALE }, { val on = scale.link == Link.ON; greeted(); if (!on) vm.startWithBook(true); tab = 1; bookPart = 0 }, { bk.open = true }, { first = First.HELLO },
                 { prefs.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) },
                 { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))) },
-                { askBlue() }, { greeted(); tab = 0; part = 0 },
+                { askBlue() }, { greeted(); tab = 0; part = 0 }, ::openPlace,
             )
             when (first) { First.HELLO -> HelloScreen(hi); First.SCALE -> FirstScale(scale, vm.ui, vm::time, may, refused, blue, hi); else -> Box(Modifier.fillMaxSize().background(c.bg)) }
         }
@@ -484,7 +489,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(bk::read) }
         val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(bk::write) }
         val beans by sh.shelf.beans.collectAsStateWithLifecycle(); val waters by sh.shelf.waters.collectAsStateWithLifecycle()
-        BackupPanel(bk.open, bk.busy, records.size, kept.copy(beans = beans.size, waters = waters.size), bk.incoming, bk.keepMine, { bk.keepMine = it }, { pick.launch(arrayOf("*/*")) }, bk::apply, { save.launch(bk.fileName()) }, bk::close)
+        BackupPanel(bk.open, bk.busy, records.size, kept.copy(beans = beans.size, waters = waters.size), bk.incoming, bk.keepMine, { bk.keepMine = it }, { pick.open(arrayOf("*/*")) { vm.scale.say(NO_FILES) } }, bk::apply, { save.open(bk.fileName()) { vm.scale.say(NO_FILES) } }, bk::close)
         val free = vm.ui.finished?.takeIf { it.recipe == null }
         // 따라 내렸으면 그 기록의 레시피를 미리 붙여 둠
         LaunchedEffect(free) { free?.ghost?.let { g -> if (vm.useRecipe == null) vm.useRecipe = rc.book.all.find { it.id == g.rid } ?: rc.book.all.find { it.name == g.name } } }
@@ -506,7 +511,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         com.keendult.pour.test.ui.TodayPanel(td, records, shelfNow, nextUp, br.wish, { br.wish(it) }, ::toBook, ::newBean)
         // 안내 끝의 '저울을 켜 주세요': 그 화면을 보는 동안 권한이나 블루투스를 켜면 바로 찾음
         LaunchedEffect(td.power) { while (td.power) { val a = may && blue; may = allowed(); blue = vm.scale.bluetoothOn; if (may && blue && !a) vm.scale.wake(); kotlinx.coroutines.delay(400) } }
-        com.keendult.pour.test.ui.FirstGuides(td, scale, tab == 0, com.keendult.pour.test.ui.PowerActs(may, refused, blue, { prefs.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) }, { askBlue() }, { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))) }), ::toBook)
+        com.keendult.pour.test.ui.FirstGuides(td, scale, tab == 0, com.keendult.pour.test.ui.PowerActs(may, refused, blue, { prefs.edit().putBoolean("asked", true).apply(); ask.launch(BLE_PERMS) }, { askBlue() }, { ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", ctx.packageName, null))) }, ::openPlace), ::toBook)
         if (tab == 0 && part == 0 && !settings) com.keendult.pour.test.ui.GearNote(td)
         com.keendult.pour.test.ui.AdviceScreens(adv, ai.state, { adv.close(); ai.page = LinkPage.Box }, { ai.link.turn(true) }, records, beans, rc.book.all, rc::save, rc::newId) { fb.tell("기록", it) }
         com.keendult.pour.test.ui.FeedbackPanel(fb)

@@ -101,7 +101,7 @@ class FontScrollTest {
         rule.mainClock.advanceTimeBy(1000); rule.onRoot().captureRoboImage("build/shots/h_result_land_end.png")
     }
     @Test fun recordPortrait() { val r = done(); open("result_d", "w412dp-h892dp-port") { RecordDetail(r, true, {}, {}, acts = RecordActs(listOf(r), change = { _, _ -> }), fresh = true) }; assertTrue(hint()) }
-    @Test fun guide() { open("guide", "w360dp-h740dp-port") { RecipeDetail(RecipeViewModel(app), lance, emptyList(), true, {}, onBrew = {}) } }
+    @Test fun guide() { val rv = RecipeViewModel(app); open("guide", "w360dp-h740dp-port") { RecipeDetail(rv, lance, emptyList(), true, {}, onBrew = {}) } }
     @Test fun shortPageHasNone() { open("", "w412dp-h892dp-port") { Column(Modifier.fillMaxSize().scrolls()) { Text("짧은 글") } }; assertFalse(hint()) }
     @Test fun listOnlyAtTop() {
         val d = done(); val l = (0..30).map { d.copy(id = "h$it") }; open("list_d", "w412dp-h700dp-port") { RecordsTab(l, {}) {} }; assertTrue(hint())

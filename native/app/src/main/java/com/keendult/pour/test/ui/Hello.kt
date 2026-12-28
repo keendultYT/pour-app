@@ -69,7 +69,7 @@ enum class First { WAIT, HELLO, SCALE, OFF }
 
 class HelloActs(
     val scale: () -> Unit = {}, val book: () -> Unit = {}, val restore: () -> Unit = {}, val back: () -> Unit = {},
-    /** 권한 묻기 */ val ask: () -> Unit = {}, /** 폰의 앱 설정 */ val phone: () -> Unit = {}, /** 블루투스 켜기 */ val blue: () -> Unit = {}, /** 저울 화면으로 */ val done: () -> Unit = {},
+    /** 권한 묻기 */ val ask: () -> Unit = {}, /** 폰의 앱 설정 */ val phone: () -> Unit = {}, /** 블루투스 켜기 */ val blue: () -> Unit = {}, /** 저울 화면으로 */ val done: () -> Unit = {}, /** 폰의 위치 켜기 */ val place: () -> Unit = {},
 )
 
 @Composable
@@ -105,13 +105,14 @@ fun FirstScale(s: ScaleState, ui: ScaleUi, time: () -> Double, /** 권한 */ ok:
     BackHandler(onBack = act.back)
     var list by remember { mutableStateOf(false) }
     val linked = s.link == Link.ON; val near = Build.VERSION.SDK_INT >= 31; val perm = if (near) "근처 기기" else "위치"
-    val finding = ok && on && !linked
-    val word = when { !ok && no -> "권한이\n꺼져 있어요"; !ok -> "저울을\n켜 주세요"; !on -> "블루투스가\n꺼져 있어요"; s.link == Link.CONNECTING -> "저울에\n연결하고 있어요"; else -> "저울을\n찾고 있어요" }
+    val dark = ok && on && !linked && s.link == Link.OFF && s.placeOff; val finding = ok && on && !linked && !dark
+    val word = when { !ok && no -> "권한이\n꺼져 있어요"; !ok -> "저울을\n켜 주세요"; !on -> "블루투스가\n꺼져 있어요"; dark -> "위치가\n꺼져 있어요"; s.link == Link.CONNECTING -> "저울에\n연결하고 있어요"; else -> "저울을\n찾고 있어요" }
     val (big, small) = when {
         linked -> "${s.label}에 연결됐어요" to "다음부터는 저울만 켜면 저절로 붙어요"
         !ok && no -> "$perm 권한을 켜 주세요" to if (near) "저울을 찾을 때만 써요. 위치는 보지 않아요." else "저울을 찾을 때만 써요. 어디 있는지는 저장하지 않아요."
         !ok -> "켜면 저절로 붙어요" to "저울을 찾으려면 $perm 권한이 필요해요"
         !on -> "폰의 블루투스를 켜 주세요" to "저울은 블루투스로 무게를 보내요"
+        dark -> "폰의 위치를 켜 주세요" to "이 폰은 위치가 켜져 있어야 저울이 보여요. 어디 있는지는 저장하지 않아요."
         else -> "저울을 켜 주세요" to "켜져 있으면 몇 초 안에 붙어요"
     }
     val head = @Composable { StageHead("저울 연결", "", act.back, back = true) }
@@ -125,6 +126,7 @@ fun FirstScale(s: ScaleState, ui: ScaleUi, time: () -> Double, /** 권한 */ ok:
             linked -> { MainButton("첫 레시피 내려 보기", act.book, w); LineButton("저울만 볼게요", act.done, w) }
             !ok -> { MainButton(if (no) "폰 설정 열기" else "저울 찾기", if (no) act.phone else act.ask, w); Plain(if (no) "저울 없이 시작하기" else "나중에 연결하기", if (no) act.book else act.done) }
             !on -> { MainButton("블루투스 켜기", act.blue, w); Plain("나중에 연결하기", act.done) }
+            dark -> { MainButton("위치 켜기", act.place, w); Plain("나중에 연결하기", act.done) }
             else -> { Plain("지원 저울 보기") { list = true }; Plain("나중에 연결하기", act.done) }
         }
     } }

@@ -101,7 +101,7 @@ fun LinkScreens(vm: LinkViewModel, /** 앱에서 바로 답하는 AI */ mine: My
 @Composable
 internal fun Pages(modifier: Modifier, left: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit) {
     if (twoUp()) TwoPage(modifier, { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), content = left) }) { Column(Modifier.fillMaxSize().scrolls().padding(bottom = 16.dp), Arrangement.spacedBy(12.dp), content = right) }
-    else BoxWithConstraints(modifier.fillMaxWidth(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 640.dp).fillMaxSize().scrolls().padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) { left(); right() } }
+    else Box(modifier.fillMaxWidth(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 640.dp).fillMaxSize().scrolls().padding(horizontal = EDGE).padding(bottom = 16.dp), Arrangement.spacedBy(12.dp)) { left(); right() } }
 }
 
 /** 할 일 하나: 제목과 설명, 지금 상태, 단추 */

@@ -69,6 +69,7 @@ class WatchLink(
     fun look() {
         if (_state.value.on != On.OFF) return; quiet()
         if (!air.ready) { _state.update { it.copy(trouble = "블루투스를 켜 주세요", looking = false) }; return }
+        if (air.placeOff) { _state.update { it.copy(trouble = "이 폰은 위치가 켜져 있어야 워치가 보여요. 폰 설정에서 위치를 켜 주세요", looking = false) }; return }
         _state.update { it.copy(looking = true, found = emptyList(), trouble = "") }
         scanning = air.scan(true) { d -> if (_state.value.looking) _state.update { s -> s.copy(found = s.found.filter { it.address != d.address } + d) } }
         if (!scanning) { _state.update { it.copy(looking = false, trouble = "지금은 찾을 수 없어요. 블루투스를 껐다 켜 주세요") }; return }

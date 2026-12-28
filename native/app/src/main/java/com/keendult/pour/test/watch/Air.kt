@@ -16,7 +16,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
+import android.bluetooth.BluetoothStatusCodes
 import android.os.Looper
+import com.keendult.pour.test.scale.placeOff
 import android.os.ParcelUuid
 
 data class Seen(val address: String, val name: String, val rssi: Int = 0)
@@ -25,6 +27,8 @@ data class Seen(val address: String, val name: String, val rssi: Int = 0)
 interface Air {
     /** 블루투스가 켜져 있고 권한도 있음 */
     val ready: Boolean
+    /** 폰의 위치가 꺼져 있어 찾아도 안 보임 (안드로이드 11까지) */
+    val placeOff get() = false
     /** 안 되면 false */
     fun scan(fast: Boolean, found: (Seen) -> Unit): Boolean
     fun hush()
@@ -47,6 +51,7 @@ class BleAir(private val ctx: Context) : Air {
 
     override val ready get() = com.keendult.pour.test.BLE_PERMS.all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } && adapter?.isEnabled == true
 
+    override val placeOff get() = ctx.placeOff()
     override fun scan(fast: Boolean, found: (Seen) -> Unit): Boolean {
         hush(); val s = adapter?.bluetoothLeScanner ?: return false
         val c = object : ScanCallback() {
@@ -75,7 +80,7 @@ class BleAir(private val ctx: Context) : Air {
                 val s = g.getService(Wire.SERVICE); out = s?.getCharacteristic(Wire.STATE); val c = s?.getCharacteristic(Wire.CTRL); val x = c?.getDescriptor(Wire.CCCD)
                 if (out == null || c == null || x == null || !g.setCharacteristicNotification(c, true)) { leave(); down(); return@on }
                 val v = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(x, v) == 0 else @Suppress("DEPRECATION") run { x.value = v; g.writeDescriptor(x) }
+                val ok = if (Build.VERSION.SDK_INT >= 33) g.writeDescriptor(x, v) == BluetoothStatusCodes.SUCCESS else @Suppress("DEPRECATION") run { x.value = v; g.writeDescriptor(x) }
                 if (!ok) { leave(); down() }
             }
             override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) = on(g) { if (status == BluetoothGatt.GATT_SUCCESS) up(room) else { leave(); down() } }
@@ -89,7 +94,7 @@ class BleAir(private val ctx: Context) : Air {
     override fun write(b: ByteArray, sure: Boolean, done: (Boolean) -> Unit) {
         val g = gatt; val c = out; if (g == null || c == null) return done(false)
         this.done = done; val type = if (sure) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-        val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, b, type) == 0 else @Suppress("DEPRECATION") run { c.writeType = type; c.value = b; g.writeCharacteristic(c) }
+        val ok = if (Build.VERSION.SDK_INT >= 33) g.writeCharacteristic(c, b, type) == BluetoothStatusCodes.SUCCESS else @Suppress("DEPRECATION") run { c.writeType = type; c.value = b; g.writeCharacteristic(c) }
         if (!ok) { this.done = null; done(false) }
     }
     override fun leave() { val g = gatt ?: return; gatt = null; out = null; done = null; try { g.disconnect(); g.close() } catch (_: Exception) {} }

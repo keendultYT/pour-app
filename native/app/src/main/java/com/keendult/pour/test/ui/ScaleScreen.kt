@@ -293,7 +293,7 @@ fun Hint(ui: ScaleUi, s: ScaleState, modifier: Modifier = Modifier) {
     val near = off != null && kotlin.math.abs(off) <= 3
     val t = when {
         s.link == Link.CONNECTING -> "저울에 연결하고 있어요"
-        s.link == Link.OFF -> if (s.searching) "저울을 켜면 저절로 연결돼요" else " "   // 연결 버튼이 이미 눈에 띄어서 말은 뺌. 줄 높이는 남겨 버튼이 안 움직임
+        s.link == Link.OFF -> if (s.searching && s.placeOff) "폰의 위치를 켜야 저울이 보여요" else if (s.searching) "저울을 켜면 저절로 연결돼요" else " "   // 연결 버튼이 이미 눈에 띄어서 말은 뺌. 줄 높이는 남겨 버튼이 안 움직임
         ui.guide != null -> ui.guide.hint
         ui.signalLost -> "저울 신호가 잠깐 끊겼어요"
         ui.idle -> (if (ui.autoStart) "물을 부으면 저절로 시작해요" else "도징과 린싱이 끝나면 시작을 눌러요") + (if (ui.ghost != null) " · 흐린 선을 따라 부어요" else "")
@@ -503,7 +503,7 @@ class CupActs(val add: () -> Unit = {}, val check: () -> Unit = {}, val off: () 
 fun ScalePanel(
     open: Boolean, s: ScaleState, known: Map<String, String>, onDismiss: () -> Unit,
     onPick: (String, String) -> Unit, onDisconnect: () -> Unit, onForget: (String) -> Unit, onDemo: () -> Unit,
-    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {}, /** 저울이 안 붙을 때 의견 보내기 */ onTell: (() -> Unit)? = null,
+    forCup: Boolean = false, cup: CupActs = CupActs(), book: Boolean = false, onBook: (Boolean) -> Unit = {}, /** 저울이 안 붙을 때 의견 보내기 */ onTell: (() -> Unit)? = null, /** 폰의 위치 켜기 */ onPlace: () -> Unit = {},
 ) = BottomPanel(open, onDismiss, help = if (forCup) cup.help else null) {
     Row(Modifier.fillMaxWidth().padding(end = if (forCup) 88.dp else 40.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Text(if (forCup) "컵 저울 고르기" else if (s.link == Link.ON) "연결된 저울" else "저울 고르기", style = MaterialTheme.typography.titleMedium)
@@ -522,6 +522,7 @@ fun ScalePanel(
         return@BottomPanel
     }
     Text(if (forCup) "서버 밑에 둘 저울을 켜고 골라요. 지금 연결된 저울은 맨 아래에 그대로 두세요." else "저울을 켜면 여기에 나타나요. 이 창을 닫으면 켜진 저울에 저절로 연결돼요.", Modifier.padding(top = 6.dp, bottom = 10.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+    if (s.placeOff && s.link == Link.OFF) { Text(whole("폰의 위치가 꺼져 있어요. 이 폰은 위치가 켜져 있어야 저울이 보여요. 어디 있는지는 저장하지 않아요."), color = pour.txt, style = MaterialTheme.typography.bodyMedium); LineButton("위치 켜기", onPlace, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp), pour.acc) }
     val near = s.found.sortedWith(compareByDescending<com.keendult.pour.test.scale.Found> { it.known }.thenBy { it.name })
     near.forEach { f -> ScaleRow(com.keendult.pour.test.scale.scaleShown(f.name), if (f.known) "연결했던 저울" else "새 저울", true) { onPick(f.address, f.name) } }
     known.filterKeys { a -> near.none { it.address == a } }.forEach { (a, n) ->

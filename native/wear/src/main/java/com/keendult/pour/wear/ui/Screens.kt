@@ -103,10 +103,10 @@ private fun Find(list: Boolean, vm: WatchModel) {
         val a by rememberInfiniteTransition(label = "find").animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "find")
         val name = s.label
         Dial("저울 찾는 중", on = { Pill("직접 고르기", 68, 184, 164, 50, false) { vm.open(At.Find(true)) } }) {
-            ring(a, true); disc(); text(150f, 104f, 28f, Txt, if (name.isEmpty()) "저울 찾는 중" else name); text(150f, 146f, 21f, Sub, if (name.isEmpty()) "저울을 켜 주세요" else "연결하는 중")
+            ring(a, true); disc(); text(150f, 104f, 28f, Txt, if (s.placeOff && name.isEmpty()) "위치를 켜 주세요" else if (name.isEmpty()) "저울 찾는 중" else name); text(150f, 146f, 21f, Sub, if (s.placeOff && name.isEmpty()) "워치 설정에 있어요" else if (name.isEmpty()) "저울을 켜 주세요" else "연결하는 중")
         }
     } else Rows {
-        item { Head(if (s.found.isEmpty()) "저울 찾는 중" else "저울 고르기") }
+        item { Head(if (s.placeOff) "위치를 켜 주세요" else if (s.found.isEmpty()) "저울 찾는 중" else "저울 고르기") }
         s.found.sortedByDescending { it.rssi }.forEach { f -> item { Row1(com.keendult.pour.test.scale.scaleShown(f.name), if (f.known) "전에 쓴 저울" else "", main = f.known) { vm.scale.connect(f.address, f.name) } } }
         item { Row1("체험 저울", "저울 없이 해 보기") { vm.scale.stopPicking(); vm.scale.startDemo() } }
     }

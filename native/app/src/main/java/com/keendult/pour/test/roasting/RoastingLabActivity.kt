@@ -1,5 +1,8 @@
 package com.keendult.pour.test.roasting
 
+import android.widget.Toast
+import com.keendult.pour.test.ui.NO_FILES
+import com.keendult.pour.test.ui.open
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -104,6 +107,7 @@ class RoastingLabActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun noFiles() = Toast.makeText(this, NO_FILES, Toast.LENGTH_LONG).show()
     private fun js(code: String) = web.evaluateJavascript(code, null)
 
     /** 게임이 앱에 부탁하는 것. 화면 스레드가 아닌 곳에서 불림 */
@@ -112,7 +116,7 @@ class RoastingLabActivity : ComponentActivity() {
         fun saveFile(name: String, mime: String, text: String) = runOnUiThread {
             pendingName = name
             pendingText = text
-            createFile.launch(name)
+            createFile.open(name) { pendingText = null; noFiles(); js("RoastLab.saved(${JSONObject.quote(name)}, false)") }
         }
 
         /** 핸드드립 손님에게 고를 '내 원두': 앱에 등록하고 아직 남은 원두의 이름, 향미, 가공, 볶은 정도만. 게임은 읽기만 함 */
@@ -155,7 +159,7 @@ class RoastingLabActivity : ComponentActivity() {
             pendingPick?.onReceiveValue(null)
             pendingPick = callback
             val photo = params.acceptTypes.any { it.startsWith("image/") }
-            pickFiles.launch(arrayOf(if (photo) "image/*" else "*/*")) // .klog와 .kpro는 정해진 종류가 없음
+            pickFiles.open(arrayOf(if (photo) "image/*" else "*/*")) { pendingPick = null; callback.onReceiveValue(null); noFiles() } // .klog와 .kpro는 정해진 종류가 없음
             return true
         }
     }

@@ -163,8 +163,8 @@ fun CafePanels(cf: CafeViewModel, say: (String) -> Unit) {
         PanelTitle("도장 찍기")
         Column(Modifier.padding(top = 8.dp)) {
             Way(Ico.receipt, "영수증 찍기", "가게와 날짜, 마신 것을 읽어요") { try { cam.launch(cf.shotUri()) } catch (_: Exception) { say("카메라 앱을 열지 못했어요") } }
-            Way(Ico.receipt, "앨범에서 영수증 고르기", "찍어 둔 영수증이나 결제 화면 캡처") { slip.launch(one) }
-            Way(Ico.cup, "커피 사진 고르기", "사진을 찍은 날짜를 써요") { cup.launch(one) }
+            Way(Ico.receipt, "앨범에서 영수증 고르기", "찍어 둔 영수증이나 결제 화면 캡처") { slip.open(one) { say(NO_ALBUM) } }
+            Way(Ico.cup, "커피 사진 고르기", "사진을 찍은 날짜를 써요") { cup.open(one) { say(NO_ALBUM) } }
             Way(Ico.pen, "직접 적기", "가게 이름만 있으면 돼요", false) { cf.hand() }
         }
         Note("영수증은 폰 안에서만 읽어요. 영수증 사진과 카드 번호는 남기지 않아요.")

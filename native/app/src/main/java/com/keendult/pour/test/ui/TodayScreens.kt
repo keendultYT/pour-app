@@ -181,7 +181,7 @@ private fun Answer(s: String, state: Int?, f: () -> Unit) {
 }
 
 /** 저울을 켜게 하는 데 필요한 폰 쪽 일 */
-class PowerActs(val allowed: Boolean, val refused: Boolean, val blue: Boolean, val ask: () -> Unit, val turnOn: () -> Unit, val phone: () -> Unit)
+class PowerActs(val allowed: Boolean, val refused: Boolean, val blue: Boolean, val ask: () -> Unit, val turnOn: () -> Unit, val phone: () -> Unit, /** 폰의 위치 켜기 */ val place: () -> Unit = {})
 
 /** 처음 쓰는 사람의 안내 창. [book] = 레시피북으로 옮기기 */
 @Composable
@@ -225,15 +225,15 @@ private fun Quiet(s: String, f: () -> Unit) = Box(Modifier.clip(RoundedCornerSha
 /** 이제 저울을 켜 주세요: 붙으면 잠깐 보여 주고 저절로 넘어감 */
 @Composable
 private fun Power(s: ScaleState, acts: PowerActs, none: () -> Unit, back: () -> Unit, go: () -> Unit) {
-    val on = s.link == Link.ON; val now by rememberUpdatedState(go); LaunchedEffect(on) { if (on) { delay(1500); now() } }
-    val (title, text) = when { on -> "연결됐어요" to "이제 레시피를 골라 내려요."; !acts.allowed -> "저울을 찾게 해 주세요" to "저울을 찾을 때만 써요. 허용하고 저울을 켜면 저절로 연결돼요."; !acts.blue -> "폰의 블루투스를 켜 주세요" to "저울은 블루투스로 무게를 보내요."; else -> "이제 저울을 켜 주세요" to "켜면 저절로 연결돼요. 폰에서 찾거나 고르지 않아도 돼요." }
+    val on = s.link == Link.ON; val dark = s.link == Link.OFF && s.placeOff; val now by rememberUpdatedState(go); LaunchedEffect(on) { if (on) { delay(1500); now() } }
+    val (title, text) = when { on -> "연결됐어요" to "이제 레시피를 골라 내려요."; !acts.allowed -> "저울을 찾게 해 주세요" to "저울을 찾을 때만 써요. 허용하고 저울을 켜면 저절로 연결돼요."; !acts.blue -> "폰의 블루투스를 켜 주세요" to "저울은 블루투스로 무게를 보내요."; dark -> "폰의 위치를 켜 주세요" to "이 폰은 위치가 켜져 있어야 저울이 보여요. 어디 있는지는 저장하지 않아요."; else -> "이제 저울을 켜 주세요" to "켜면 저절로 연결돼요. 폰에서 찾거나 고르지 않아도 돼요." }
     PanelTitle("한 단계씩 따라 내리기"); Spacer(Modifier.height(18.dp))
     val k = animateFloatAsState(if (on) 1f else 0f, tween(600), label = "on"); val p = remember { mutableFloatStateOf(.6f) }; val c = pour; val tm = rememberTextMeasurer(16); val label = MaterialTheme.typography.titleSmall
     LaunchedEffect(on) { if (on || coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect; p.floatValue = 0f; var last = 0L; while (true) withFrameMillis { if (last != 0L) p.floatValue = (p.floatValue + (it - last).coerceAtMost(60) / 2600f) % 1f; last = it } }
     val most = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * .5f * 380 / 292).toDp() }.coerceIn(200.dp, 640.dp); val desk = androidx.compose.ui.graphics.lerp(c.bg, c.txt, .08f)
     Canvas(Modifier.widthIn(max = most).fillMaxWidth().aspectRatio(380f / 292).clip(RoundedCornerShape(16.dp)).background(desk).semantics { contentDescription = "안내 그림, 저울 켜기" }) { val z = size.width / 380; withTransform({ scale(z, z, Offset.Zero) }) { clipRect(0f, 0f, 380f, 292f) { Rig(Art(this, tm, label, c)).power(p.floatValue, k.value) } } }
     Column(Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) { Text(title, style = MaterialTheme.typography.titleLarge); Text(whole(text), Modifier.padding(top = 3.dp, bottom = 8.dp).semantics { contentDescription = text }, color = c.t2, style = MaterialTheme.typography.bodyMedium, minLines = 2) }
-    if (!on && !acts.allowed) MainButton(if (acts.refused) "폰 설정 열기" else "허용하기", if (acts.refused) acts.phone else acts.ask, Modifier.fillMaxWidth().padding(bottom = 8.dp)) else if (!on && !acts.blue) MainButton("블루투스 켜기", acts.turnOn, Modifier.fillMaxWidth().padding(bottom = 8.dp))
+    if (!on && !acts.allowed) MainButton(if (acts.refused) "폰 설정 열기" else "허용하기", if (acts.refused) acts.phone else acts.ask, Modifier.fillMaxWidth().padding(bottom = 8.dp)) else if (!on && !acts.blue) MainButton("블루투스 켜기", acts.turnOn, Modifier.fillMaxWidth().padding(bottom = 8.dp)) else if (dark) MainButton("위치 켜기", acts.place, Modifier.fillMaxWidth().padding(bottom = 8.dp))
     LineButton("블루투스 저울이 없어요", none, Modifier.fillMaxWidth(), enabled = !on)
     Row(Modifier.fillMaxWidth(), Arrangement.Center) { Quiet("안내 다시 보기", back) }
 }

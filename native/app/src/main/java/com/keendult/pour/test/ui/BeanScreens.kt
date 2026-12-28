@@ -187,7 +187,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
     HintList(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item("acts") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MainButton("원두 등록", { vm.form() }, Modifier.weight(1f)); LineButton("캡처로 등록", { caps.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f))
+                MainButton("원두 등록", { vm.form() }, Modifier.weight(1f)); LineButton("캡처로 등록", { caps.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { vm.say(NO_ALBUM) } }, Modifier.weight(1f))
             }
         }
         item("query") { Field("", vm.query, { vm.query = it }, Modifier.fillMaxWidth(), hint = "이름, 로스터리 찾기") }
@@ -233,7 +233,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
             }
         }
         if (b.roast != null || b.top != null) {
-            val before = lastTop(vm.shelf.beans.value, b.name, b.roaster, b.id)
+            val all by vm.shelf.beans.collectAsStateWithLifecycle(); val before = lastTop(all, b.name, b.roaster, b.id)
             Section("고점", b.top?.let { "로스팅 ${it}일째" }.orEmpty()) {
                 Text(if (b.top != null) "같은 원두를 다시 등록하면 알려 줘요." else if (before != null) "지난번 고점은 로스팅 ${before}일째였어요." else "가장 맛있었던 날을 적어 두면, 같은 원두를 다시 살 때 알려 줘요.", color = pour.sub, style = MaterialTheme.typography.bodySmall)
                 LineButton(if (b.top != null) "고치기" else "고점 적기", { edit = Edit.TOP }, Modifier.fillMaxWidth().padding(top = 10.dp))
@@ -322,12 +322,12 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
     PanelTitle(if (d.old == null) "원두 등록" else "원두 수정")
     if (d.old == null) {
         val caps = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(com.keendult.pour.test.OrderDesk.MOST)) { vm.order.open(it) }
-        WayIn(Ico.receipt, "구매내역 캡처로 등록", "네이버 결제내역 캡처면 돼요. 여러 장도 한 번에", { caps.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.padding(top = 12.dp)); Label("직접 등록")
+        WayIn(Ico.receipt, "구매내역 캡처로 등록", "네이버 결제내역 캡처면 돼요. 여러 장도 한 번에", { caps.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { vm.say(NO_ALBUM) } }, Modifier.padding(top = 12.dp)); Label("직접 등록")
     }
     Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (d.photo != null) Thumb(Bean("x", d.name, photo = d.photo), 48.dp)
         LineButton("봉투 찍기", { try { shot.launch(vm.shotUri()) } catch (_: Exception) { vm.say("카메라 앱을 열지 못했어요") } }, Modifier.weight(1f))
-        LineButton("앨범", { album.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, Modifier.weight(1f))
+        LineButton("앨범", { album.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { vm.say(NO_ALBUM) } }, Modifier.weight(1f))
         if (d.photo != null) LineButton("빼기", { d.photo = null })
     }
     if (d.old == null) {
@@ -335,7 +335,8 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
         val got = listOf("로스터리" to d.roaster, "원산지" to d.origin, "지역" to d.region, "품종" to d.variety, "가공" to d.process).filter { it.second.isNotEmpty() }
         if (d.title.isNotBlank() && got.isNotEmpty()) Text(got.joinToString(" · ") { "${it.first} ${it.second}" }, Modifier.padding(top = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     }
-    if (d.old == null) lastTop(vm.shelf.beans.value, d.name, d.roaster)?.let { Note("전에 산 같은 원두는 로스팅 ${it}일째가 고점이었어요.") }
+    val all by vm.shelf.beans.collectAsStateWithLifecycle()
+    if (d.old == null) lastTop(all, d.name, d.roaster)?.let { Note("전에 산 같은 원두는 로스팅 ${it}일째가 고점이었어요.") }
     Label("로스팅 날짜")
     val r = d.roast
     PickRow(if (r == null) "날짜 고르기" else fullDay(r), if (r == null) "" else ((today0() - r) / 86_400_000L).let { if (it <= 0) "오늘" else "${it}일 전" }, r == null, { date = true })
@@ -350,7 +351,7 @@ fun BeanFormPanel(vm: ShelfViewModel, d: BeanDraft) {
     Unfold(more, head = { if (!more) LineButton("이름 · 로스터리 · 노트 적기", { more = true }, Modifier.fillMaxWidth().padding(top = 16.dp)) }) { Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
         Field("이름", d.name, { d.name = it }, hint = "비워 두면 날짜로 지어요", max = 120)
         Field("로스터리", d.roaster, { d.roaster = it })
-        val seen = vm.shelf.beans.value.map { it.roaster }.filter { it.isNotEmpty() && it != d.roaster && it.contains(d.roaster.trim(), true) }.distinct().take(5)
+        val seen = all.map { it.roaster }.filter { it.isNotEmpty() && it != d.roaster && it.contains(d.roaster.trim(), true) }.distinct().take(5)
         if (seen.isNotEmpty()) Chips(seen.map { it to it }, null, { d.roaster = it })
         Field("로스터리 노트", d.notes, { d.notes = it }, hint = "예: 자스민, 복숭아, 홍차")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Field("원산지", d.origin, { d.origin = it }, Modifier.weight(1f)); Field("지역", d.region, { d.region = it }, Modifier.weight(1f)) }
