@@ -50,6 +50,7 @@ fun PracticeTab(vm: PracticeViewModel, records: List<Record>, scale: ScaleState,
         if (remember { RoastingLabActivity.ready(ctx) }) {
             Head("볶기")
             GameLine("고독한 로스터", "생두를 볶아 손님에게 파는 작은 매장", "", "") { ctx.startActivity(RoastingLabActivity.intent(ctx, Looks.dark)) }
+            GameLine("실제 로스팅", "Buu 4.0을 연결해 내 생두를 볶아요", "", "") { ctx.startActivity(RoastingLabActivity.real(ctx)) }
         }
     }
 }

@@ -84,6 +84,8 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     var flowing = false
     val flavors by lazy { com.keendult.pour.test.data.Flavors(this) }
     val shelf by lazy { Shelf(this) }
+    /** 실제 로스터 */
+    val roast by lazy { com.keendult.pour.test.roasting.RoastDesk(this) }
     val records by lazy { Records(this) }
     val backup by lazy { Backup(this, records, shelf) }
 }

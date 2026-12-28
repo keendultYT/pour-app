@@ -92,6 +92,12 @@ class CuppingViewModel(app: Application) : AndroidViewModel(app) {
     fun add() = set { it.add(blank().copy(grinder = it.samples.last().grinder)) }
     fun drop(i: Int) { sheet = null; set { it.drop(i) } }
     fun bean(i: Int, id: String?) = set { it.edit(i) { x -> x.copy(beanId = id, name = pour.shelf.bean(id)?.label?.take(40) ?: if (x.beanId != null) "" else x.name) } }
+    /** 직접 볶은 원두들을 나란히. 하던 커핑이 있으면 그대로 두고 false */
+    fun line(ids: List<String>): Boolean {
+        val c = now ?: return false; if (c.step != Cupping.SETUP) return false
+        val l = ids.mapNotNull { pour.shelf.bean(it) }.take(CUP_L.length); if (l.isEmpty()) return false
+        history = false; view = null; val g = c.samples.first(); val n = fresh(); set { n.copy(samples = l.map { b -> Sample(b.label.take(40), b.id, g.grinder, g.setting) }).spread(autoGap(l.size, n.cups)) }; return true
+    }
     fun name(i: Int, s: String) = set { it.edit(i) { x -> if (s.take(40) == x.name) x else x.copy(name = s.take(40), beanId = null) } }
     fun grind(i: Int, g: String, s: String) { set { it.edit(i) { x -> x.copy(grinder = g.trim(), setting = s.trim()) } }; if (g.isNotBlank()) prefs.edit { putString("grinder", g.trim()) } }
 

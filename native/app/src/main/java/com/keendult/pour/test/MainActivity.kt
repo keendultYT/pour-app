@@ -122,6 +122,7 @@ import com.keendult.pour.test.ui.NO_ALBUM
 import com.keendult.pour.test.ui.NO_FILES
 import com.keendult.pour.test.ui.open
 import com.keendult.pour.test.ui.pour
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
@@ -134,6 +135,7 @@ data class Go(val at: String, val id: String = "") {
     fun into(i: Intent): Intent = i.putExtra("go", at).putExtra("goId", id)
     companion object {
         const val SCALE = "scale"; const val BEANS = "beans"; const val RECIPES = "recipes"; const val BREW = "brew"
+        /** 직접 볶은 원두를 나란히 커핑 */ const val CUP = "cup"
         fun of(i: Intent) = i.getStringExtra("go")?.let { Go(it, i.getStringExtra("goId").orEmpty()) }
     }
 }
@@ -296,6 +298,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         when (g.at) {
             Go.BEANS -> { tab = 2; sh.showPart(0); sh.shelf.bean(g.id)?.let { sh.goTo = BeanKey(it.id) } }
             Go.RECIPES -> { tab = 1; bookPart = 0 }
+            Go.CUP -> { tab = 4; androidx.compose.runtime.snapshotFlow { cv.now }.first { it != null }; if (!cv.line(g.id.split(','))) vm.scale.say("하던 커핑을 끝내고 다시 눌러 주세요") }
             Go.BREW -> { tab = 1; bookPart = 0; vm.records.list.value.find { it.id == g.id }?.let(::again) }
             else -> { tab = 0; part = 0 }
         }
