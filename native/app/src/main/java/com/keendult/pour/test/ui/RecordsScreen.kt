@@ -53,6 +53,7 @@ import com.keendult.pour.test.data.BODY
 import com.keendult.pour.test.data.Calib
 import com.keendult.pour.test.data.Flavors
 import com.keendult.pour.test.data.Tds
+import com.keendult.pour.test.data.spot
 import com.keendult.pour.test.data.grinders
 import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.nextText
@@ -212,7 +213,7 @@ fun RecordDetail(
                         }
                     }
                 }
-                if (set != null) acts.est(r)?.let { TdsBox(r, it) { edit = "tds" } }
+                if (set != null) acts.est(r)?.let { e -> val past = remember(r, acts.all) { acts.all.filter { it.id != r.id && it.name == r.name && it.date <= r.date && it.tds != null && !it.halted }.sortedByDescending { it.date }.take(3).mapNotNull { h -> acts.est(h)?.takeIf { it.measured != null }?.let(h::spot) } }; TdsBox(r, e, past) { edit = "tds" } }
                 if (set == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LineButton(if (r.bean == null) "원두 고르기" else "원두 바꾸기", { onBean(r) }, Modifier.weight(1f)); LineButton(if (r.waterName == null) "물 고르기" else "물 바꾸기", { onWater(r) }, Modifier.weight(1f))
                 }
@@ -254,18 +255,6 @@ fun RecordDetail(
 @Composable
 private fun BrokenCard(r: Record) = Section(if (r.halted) "${clock(r.seconds)}까지만 저장했어요" else r.gaps.let { l -> "${clock(l[0].from)}부터 ${Math.round(l[0].to - l[0].from)}초는 재지 못했어요" + if (l.size > 1) " · 모두 ${l.size}번" else "" }) {
     Text(whole((if (r.halted) "내리던 중에 앱이 꺼졌어요." else "그동안 앱이 꺼져 있었어요.") + if (r.steps.isNotEmpty()) " 점수와 커뮤니티 등록은 빠지고, 원두와 맛은 똑같이 적을 수 있어요." else " 원두와 맛은 똑같이 적을 수 있어요."), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-}
-
-@Composable
-private fun TdsBox(r: Record, e: Tds, onEdit: () -> Unit) = Section(if (r.tds != null) "측정 TDS" else "예상 TDS", "수율 ${(e.measured ?: e.ey).g()}%") {
-    Text("${(r.tds ?: e.tds).f2()}%", color = pour.txt, style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = TNUM))
-    val d = (r.tds ?: 0.0) - e.plain
-    Note(
-        if (r.tds != null) "앱 예상 ${e.plain.f2()}% · 차이 ${if (d >= 0) "+" else ""}${d.f2()}${if (abs(d) < .03) " (거의 같음)" else if (d > 0) " (진하게)" else " (연하게)"}. 이 측정은 다음 예상을 고치는 데 쓰여요."
-        else if (e.times > 0) "내 측정 ${e.times}번으로 보정했어요 (×${e.k.f2()})." else "비율과 조건으로 짐작한 농도예요. 진하기를 비교할 때만 보세요.", Modifier,
-    )
-    if (e.factors.isNotEmpty()) Note(e.factors)
-    LineButton(if (r.tds != null) "측정값 고치기" else "TDS 측정값 적기", onEdit, Modifier.fillMaxWidth().padding(top = 12.dp))
 }
 
 /** 맛 노트: 6개까지 고르고 메모 */
