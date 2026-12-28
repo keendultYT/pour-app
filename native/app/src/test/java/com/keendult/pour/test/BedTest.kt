@@ -56,6 +56,16 @@ class BedTest {
         // 한쪽으로 몰렸으면 고르다고 하지 않음. 아무것도 없는 사진에서는 경계를 말하지 않음
         assertEquals(Bed.TILT, lookBed(drawBed(480, 480, lean = .3)).guess); assertEquals(.62, lookBed(drawBed(480, 480, flecks = true)).also { assertEquals(Bed.EVEN, it.guess) }.floor.average(), .03); val n = lookBed(Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF888888.toInt()) }); assertFalse(n.clear); assertNull(n.guess)
     }
+    @Test fun sameRecipe() {
+        fun r(id: String, n: String, d: Long, b: Bed? = Bed.EVEN) = Record(id, d, n, 150.0, 240.0, 15.0, "", emptyList()).let { if (b == null) it else it.withBed(b, "") }
+        val all = listOf(r("a", "하나", 1), r("b", "둘", 2), r("c", "하나", 3), r("d", "하나", 4, null), r("e", "하나", 5), r("f", "하나", 6), r("g", "하나", 9), r("s", "저울 추출", 1), r("t", "저울 추출", 2))
+        assertEquals(listOf("c", "e", "f"), r("me", "하나", 7).pastBeds(all).map { it.id }); assertEquals(listOf("b"), r("me", "둘", 7).pastBeds(all).map { it.id }); assertTrue(all.last().pastBeds(all).isEmpty())
+        // 화면: 다른 레시피만 있으면 이번 사진만, 같은 레시피가 있으면 함께
+        val T = 1_790_000_000_000; fun put(vararg l: Record) = runBlocking { app.records.load(); l.forEach { app.records.add(it) } }
+        val on = r("me", "하나", T); val list = androidx.compose.runtime.mutableStateOf(listOf(r("b", "둘", T - 9), on)); put(on)
+        rule.activity.runOnUiThread { rule.activity.setContentView(androidx.compose.ui.platform.ComposeView(rule.activity).apply { setContent { com.keendult.pour.test.ui.PourTheme { com.keendult.pour.test.ui.BedSection(of<BrewViewModel>().bed, on, list.value) {} } } }) }; pass(1.0)
+        assertTrue(shown("이번")); assertFalse(shown("같은 레시피로 내린 베드")); list.value += r("a", "하나", T - 90_000_000); pass(1.0); assertTrue(shown("같은 레시피로 내린 베드")); shot("same")
+    }
     @Test fun keeps() {
         val r = Record("x1", 1_790_000_000_000, "보통 레시피", 150.0, 240.0, 15.0, "", emptyList()).with { put("memo", "남김") }; val old = Record("x0", 1_789_900_000_000, "보통 레시피", 150.0, 240.0, 15.0, "", emptyList()).withBed(Bed.WALL, "")
         runBlocking { app.records.load(); app.records.add(old); app.records.add(r) }; pass(1.0); val d = of<BrewViewModel>().bed; fun now() = app.records.list.value.first { it.id == "x1" }

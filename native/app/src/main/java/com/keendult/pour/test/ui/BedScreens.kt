@@ -65,7 +65,8 @@ internal fun BedSection(desk: BedDesk, r: Record, all: List<Record>, say: (Strin
             }
         } } else Section(k.title) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(whole(k.text), color = pour.t2, style = MaterialTheme.typography.bodyMedium)
-            val l = remember(all, r) { all.filter { it.id != r.id && it.bed != null && it.date < r.date }.sortedByDescending { it.date }.take(3).reversed() + r }
+            val l = remember(all, r) { r.pastBeds(all) + r }
+            if (l.size > 1) Text("같은 레시피로 내린 베드", color = pour.sub, style = MaterialTheme.typography.labelMedium)
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { for (x in l) Thumb(desk, x, x.id == r.id); repeat(4 - l.size) { Spacer(Modifier.weight(1f)) } }
             Todo(k); LineButton("다시 보기", { desk.show(r) }, Modifier.fillMaxWidth())
         } }

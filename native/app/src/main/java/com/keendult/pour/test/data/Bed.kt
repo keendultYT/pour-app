@@ -23,6 +23,8 @@ enum class Bed(val key: String, val title: String, val text: String, val todo: S
 }
 /** 기록에 적어 둔 베드 모양과 사진 이름 (사진은 이 폰에만) */
 val Record.bed: Pair<Bed, String>? get() = try { JSONObject(more.ifEmpty { "{}" }).optJSONObject("bed")?.let { o -> Bed.of(o.optString("shape"))?.let { it to o.optString("pic").takeIf { p -> p.matches(Regex("[a-z0-9]{1,24}")) }.orEmpty() } } } catch (_: org.json.JSONException) { null }
+/** 같은 레시피로 내린 이전 베드 (최근 3장, 오래된 것부터). 레시피 없이 저울만 쓴 기록끼리는 견주지 않음 */
+fun Record.pastBeds(all: List<Record>) = if (name == "저울 추출") emptyList() else all.filter { it.id != id && it.name == name && it.bed != null && it.date < date }.sortedByDescending { it.date }.take(3).reversed()
 fun Record.withBed(b: Bed?, pic: String) = with { if (b == null) remove("bed") else put("bed", JSONObject().put("shape", b.key).put("pic", pic)) }
 
 /** 사진에서 본 것. 안내 원 반지름을 1로 본 거리. [clear] = 경계를 믿을 만함, [guess] = 모양이 분명할 때만 */
