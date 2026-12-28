@@ -90,7 +90,7 @@ fun <T> ChipRow(items: List<Pair<T, String>>, on: T, onPick: (T) -> Unit, modifi
 
 @Composable
 fun Field(
-    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", unit: String = "", number: Boolean = false, max: Int = 80, /** 채워 달라고 주황 테두리 */ hot: Boolean = false,
+    label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, hint: String = "", unit: String = "", number: Boolean = false, max: Int = 80, /** 여러 줄 적는 칸의 가장 많은 줄 수 */ lines: Int = 1, /** 채워 달라고 주황 테두리 */ hot: Boolean = false,
 ) = Column(modifier) {
     if (label.isNotEmpty()) Text(label, Modifier.padding(bottom = 6.dp), color = pour.sub, style = MaterialTheme.typography.bodySmall)
     // 자판이 다 올라오면 글자만이 아니라 칸 전체가 보이게 밀어 줌
@@ -100,9 +100,9 @@ fun Field(
         Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
             if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = pour.ghost, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             PenText(
-                value, { v -> val x = if (number) v.filter { it.isDigit() || it == '.' || it == ',' }.take(7) else v.take(max); onChange(x) },
+                value, { v -> val x = if (number) v.filter { it.isDigit() || it == '.' || it == ',' }.take(if (max < 80) max else 7) else v.take(max); onChange(x) },
                 Modifier.fillMaxWidth().then(pen.field).semantics { contentDescription = label.ifEmpty { hint } },
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = pour.txt), singleLine = lines == 1, maxLines = lines,
                 keyboardOptions = if (number) KeyboardOptions(keyboardType = KeyboardType.Decimal) else KeyboardOptions.Default,
             )
         }

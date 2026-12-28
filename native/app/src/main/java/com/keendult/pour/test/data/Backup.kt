@@ -12,8 +12,8 @@ import org.json.JSONObject
 import java.io.File
 
 /** 항목별 개수 (화면에 보여 줄 것) */
-data class Counts(val records: Int = 0, val recipes: Int = 0, val beans: Int = 0, val waters: Int = 0, val cuppings: Int = 0, val grinds: Int = 0, val shots: Int = 0) {
-    val kept get() = listOf("레시피" to recipes, "원두" to beans, "물" to waters, "커핑" to cuppings, "입자 분석" to grinds, "에스프레소" to shots).filter { it.second > 0 }
+data class Counts(val records: Int = 0, val recipes: Int = 0, val beans: Int = 0, val waters: Int = 0, val cuppings: Int = 0, val grinds: Int = 0, val shots: Int = 0, val greens: Int = 0, val roasts: Int = 0) {
+    val kept get() = listOf("레시피" to recipes, "원두" to beans, "생두" to greens, "로스팅 기록" to roasts, "물" to waters, "커핑" to cuppings, "입자 분석" to grinds, "에스프레소" to shots).filter { it.second > 0 }
 }
 
 class BadBackup(message: String) : Exception(message)
@@ -26,15 +26,16 @@ data class Incoming(internal val rest: JSONObject, val records: List<Record>, va
 
 private fun countsOf(o: JSONObject, records: Int): Counts {
     fun n(k: String) = o.optJSONArray(k)?.length() ?: 0
-    return Counts(records, n("recipes"), n("beans"), n("waters"), n("cuppings"), n("grindscope"), n("espresso"))
+    fun g(k: String) = o.optJSONObject("green")?.optJSONArray(k)?.length() ?: 0
+    return Counts(records, n("recipes"), n("beans"), n("waters"), n("cuppings"), n("grindscope"), n("espresso"), g("beans"), g("roasts"))
 }
 
 /**
  * 웹 앱 백업(v3)과 주고받기. 추출 기록은 [Records], 원두·물은 [Shelf]로 가고, 아직 화면이 없는 나머지(커핑·입자 분석·설정)는
  * 받은 모양 그대로 보관했다가 내보낼 때 다시 넣음 → 새 앱을 거쳐도 잃는 게 없음.
  */
-class Backup(private val file: File, private val records: Records, private val shelf: Shelf) {
-    constructor(ctx: Context, records: Records, shelf: Shelf) : this(File(ctx.filesDir, "web.json"), records, shelf)
+class Backup(private val file: File, private val records: Records, private val shelf: Shelf, private val green: Green? = null) {
+    constructor(ctx: Context, records: Records, shelf: Shelf, green: Green) : this(File(ctx.filesDir, "web.json"), records, shelf, green)
 
     private val lock = Mutex()
     @Volatile private var rest: JSONObject? = null
@@ -87,6 +88,8 @@ class Backup(private val file: File, private val records: Records, private val s
             }
         }
         shelf.merge(n.rest, newer, keepMine); out.remove("beans"); out.remove("waters")
+        // 생두와 로스팅도 제자리로. 이 앱에서 고친 것을 두기로 했으면 없는 것만 더함
+        if (green != null) { n.rest.optJSONObject("green")?.let { g -> withContext(Dispatchers.IO) { green.merge(g, newer && !keepMine) } }; out.remove("green") }
         withContext(Dispatchers.IO) { write(out) }
         rest = out; _kept.value = countsOf(out, 0); _rev.value++
         records.merge(n.records, newer)
@@ -98,7 +101,7 @@ class Backup(private val file: File, private val records: Records, private val s
         withContext(Dispatchers.Default) {
             val o = JSONObject().put("app", "pour-guide").put("v", 3).put("saved", now)
             for (k in base.keys()) if (!o.has(k) && k != BOOK_AT) o.put(k, base.get(k))
-            shelf.into(o)
+            shelf.into(o); green?.into(o)
             o.put("history", JSONArray().apply { records.list.value.forEach { put(it.toJson()) } }).toString()
         }
     } }

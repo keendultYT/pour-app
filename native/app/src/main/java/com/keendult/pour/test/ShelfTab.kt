@@ -57,35 +57,51 @@ sealed interface ShelfKey : NavKey
 @Serializable data class BeanKey(val id: String) : ShelfKey
 @Serializable data class PackKey(val bean: String, val k: String, val no: Int = 0) : ShelfKey
 @Serializable data class WaterKey(val id: String) : ShelfKey
+@Serializable data class GreenKey(val id: String) : ShelfKey
+/** 실제 로스팅 기록 */
+@Serializable data class RoastKey(val id: String) : ShelfKey
+/** 원두/도감 안의 갈래. 저장된 번호라 순서를 바꿔도 그대로 둠 */
+private const val GREEN = 4
 
-/** 원두/도감: 안에서 원두 · 소분 · 물 · 도감. 넓으면 목록과 상세가 나란히 */
+/** 원두/도감: 안에서 원두 · 생두 · 소분 · 물 · 도감. 넓으면 목록과 상세가 나란히 */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: List<Record>, dex: DexActs, onRoast: (com.keendult.pour.test.data.Bean) -> Unit = {}, onRecord: (String) -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
+    val green by vm.green.green.book.collectAsStateWithLifecycle(); val greenReady by vm.green.green.ready.collectAsStateWithLifecycle()
     val ready by vm.shelf.ready.collectAsStateWithLifecycle()
     val stack = rememberNavBackStack(ShelfList)
     val directive = paneDirective()
     val two = directive.maxHorizontalPartitions > 1
     fun open(k: NavKey) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(k) }
     fun back() { if (stack.size > 1) stack.removeLastOrNull() }
-    LaunchedEffect(vm.goTo) { vm.goTo?.let { vm.showPart(when (it) { is PackKey -> 1; is WaterKey -> 2; else -> 0 }); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
+    val app = LocalContext.current.applicationContext as PourApp; LaunchedEffect(vm.part == GREEN) { if (vm.part == GREEN) com.keendult.pour.test.roasting.GreenMove.run(app) }
+    LaunchedEffect(vm.goTo) { vm.goTo?.let { vm.showPart(when (it) { is PackKey -> 1; is WaterKey -> 2; is GreenKey, is RoastKey -> GREEN; else -> 0 }); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
     val top = stack.lastOrNull()
     // 갈래가 바뀌면 앞 갈래의 자세히가 옆에 남지 않게
-    LaunchedEffect(vm.part) { val fits = when (stack.lastOrNull()) { is BeanKey -> vm.part == 0; is PackKey -> vm.part == 1; is WaterKey -> vm.part == 2; else -> true }; dx.at = null; if (!fits) while (stack.size > 1) stack.removeLastOrNull() }
+    LaunchedEffect(vm.part) { val fits = when (stack.lastOrNull()) { is BeanKey -> vm.part == 0; is PackKey -> vm.part == 1; is WaterKey -> vm.part == 2; is GreenKey, is RoastKey -> vm.part == GREEN; else -> true }; dx.at = null; if (!fits) while (stack.size > 1) stack.removeLastOrNull() }
     /** 넓은 화면에서 아무것도 안 골랐을 때 열어 두는 목록의 첫 줄 */
     fun first(): NavKey? = if (!two || !ready) null else when (vm.part) {
         0 -> com.keendult.pour.test.ui.beanOrder(vm, beans).firstOrNull()?.let { BeanKey(it.id) }
         1 -> (vm.place?.takeIf { p -> beans.any { it.live(p).isNotEmpty() } }?.let(::listOf) ?: com.keendult.pour.test.data.PLACES.map { it.first }).firstNotNullOfOrNull { k -> beans.find { it.live(k).isNotEmpty() }?.let { PackKey(it.id, k) } }
         2 -> waters.firstOrNull()?.let { WaterKey(it.id) }
+        GREEN -> com.keendult.pour.test.ui.greenOrder(green).firstOrNull()?.let { GreenKey(it.id) }
         else -> null
     }
     /** 도감의 오른쪽 칸: 고른 것, 없으면 다음에 열 산지나 처음 연 산지 */
     val seat = dx.at ?: if (dx.part == 2) "@" + cf.cafes.firstOrNull()?.id.orEmpty() else if (dx.part == 1) com.keendult.pour.test.data.PROCESS_BOOK.let { l -> l.find { it in dx.dex.ways } ?: l[0] } else dx.dex.next(beans).firstOrNull()?.second ?: com.keendult.pour.test.data.AREAS.flatMap { it.second }.let { l -> l.find { it in dx.dex.lands } ?: l[0] }
     val at = if (top == null || top is ShelfList) first() else top
+    /** 보던 것 위에 이어서 엶: 생두 → 기록 → 원두, 뒤로 가면 거꾸로. 지나온 것이면 거기로 돌아감 */
+    fun on(k: NavKey) {
+        if (stack.size == 1 && at != null) stack.add(at)   // 넓은 화면에서 고르지 않고 보던 것
+        val i = stack.indexOf(k); if (i < 0) stack.add(k) else while (stack.size > i + 1) stack.removeLastOrNull()
+    }
     val detail = @Composable { k: NavKey, back: Boolean -> when (k) {
-        is BeanKey -> BeanDetail(vm, beans.find { it.id == k.id }, records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }, back, ::back, onRoast, onRecord)
+        is BeanKey -> { val brews = records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }; val r = green.from(k.id)
+            BeanDetail(vm, beans.find { it.id == k.id }, brews, back, ::back, onRoast, r?.let { { com.keendult.pour.test.ui.FromGreen(green, it, brews.size, { g -> on(GreenKey(g)) }, { x -> on(RoastKey(x)) }) { brews.maxByOrNull { b -> b.date }?.let { b -> onRecord(b.id) } } } }, onRecord) }
+        is GreenKey -> com.keendult.pour.test.ui.GreenDetail(vm.green, green, green.bean(k.id), beans, records, if (back) ::back else null, ::back, { on(RoastKey(it)) }, { on(BeanKey(it)) })
+        is RoastKey -> com.keendult.pour.test.ui.RoastDetail(vm.green, green, green.roast(k.id), beans, if (back) ::back else null, ::back) { on(BeanKey(it)) }
         is PackKey -> PackDetail(vm, beans.find { it.id == k.bean }, k, records, back, ::back)
         is WaterKey -> WaterDetail(vm, waters.find { it.id == k.id }, waters, records, back, ::back)
         else -> {}
@@ -96,19 +112,22 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
         entryProvider = entryProvider {
             entry<ShelfList>(metadata = ListDetailSceneStrategy.listPane(detailPlaceholder = { val f = first(); if (vm.part == 3) androidx.compose.runtime.key(seat) { DexSide(dx, cf, seat, records, beans, dex) } else if (f == null) Empty("고르면 여기에 자세히 나와요") else androidx.compose.runtime.key(f) { detail(f, false) } })) {
                 Column(Modifier.fillMaxSize().background(pour.bg)) {
-                    TopBar("원두/도감", tabs = { com.keendult.pour.test.ui.MenuTabs(listOf(0 to "원두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
+                    TopBar("원두/도감", tabs = { com.keendult.pour.test.ui.MenuTabs(listOf(0 to "원두", GREEN to "생두", 1 to "소분", 2 to "물", 3 to "도감"), vm.part) { while (stack.size > 1) stack.removeLastOrNull(); vm.showPart(it) } }) {
                         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
                         if (vm.part == 1) com.keendult.pour.test.ui.HelpButton("소분 안내 보기") { vm.showGuide(Guide.PORTION) }
                     }
                     if (ready) when (vm.part) {
                         0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
                         1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }
+                        GREEN -> if (greenReady) com.keendult.pour.test.ui.GreenList(vm.green, green, stack.filterIsInstance<GreenKey>().lastOrNull()?.id.let { it ?: (at as? GreenKey)?.id }.takeIf { two }, vm::say) { open(GreenKey(it)) }
                         3 -> DexTab(dx, cf, beans, seat.takeIf { two })
                         else -> WaterList(vm, waters, records, (at as? WaterKey)?.id.takeIf { two }) { open(WaterKey(it)) }
                     }
                 }
             }
-            entry<BeanKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two) }
+            entry<BeanKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two || stack.size > 2) }
+            entry<GreenKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two || stack.size > 2) }
+            entry<RoastKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two || stack.size > 2) }
             entry<PackKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two) }
             entry<WaterKey>(metadata = ListDetailSceneStrategy.detailPane()) { k -> detail(k, !two) }
         },
@@ -144,6 +163,7 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
             null -> {}
         }
     }
+    com.keendult.pour.test.ui.GreenPanels(vm.green, vm::say)
     val od = vm.order
     com.keendult.pour.test.ui.FullPanel(od.at != null, od::back) { com.keendult.pour.test.ui.OrderScreen(od) }
     com.keendult.pour.test.ui.RoastPanels(vm.cards)

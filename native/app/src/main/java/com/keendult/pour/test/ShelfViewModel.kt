@@ -183,6 +183,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     private var engine: Portioner? = null
 
     init {
+        viewModelScope.launch { pour.green.load() }
         viewModelScope.launch { shelf.load(); shelf.ready.first { it }; cards.sweep(shelf.beans.value.mapNotNullTo(HashSet()) { it.card?.pic }) }
         // 원두나 기록이 바뀌면 홈 화면 위젯도 고침 (처음 읽은 값은 건너뜀)
         viewModelScope.launch {
@@ -210,9 +211,13 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun removeBean(id: String) { shelf.removeBean(id); say("원두를 지웠어요 · 추출 기록은 남아 있어요") }
 
-    fun photo(d: BeanDraft, uri: Uri) = viewModelScope.launch {
+    fun photo(d: BeanDraft, uri: Uri) = viewModelScope.launch { shrink(uri)?.let { d.photo = it } }
+    /** 생두와 실제 로스팅 */
+    val green = GreenDesk(pour, viewModelScope, ::shrink)
+    /** 목록에 둘 만큼 작게 */
+    private suspend fun shrink(uri: Uri): String? =
         try {
-            d.photo = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 val b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(pour.contentResolver, uri)) { dec, info, _ ->
                     val k = 320f / max(info.size.width, info.size.height)
                     dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
@@ -221,8 +226,7 @@ class ShelfViewModel(app: Application) : AndroidViewModel(app) {
                 val out = ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 72, out)
                 "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
             }
-        } catch (_: Exception) { say("사진을 읽지 못했어요") }
-    }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { say("사진을 읽지 못했어요"); null }
     fun shotUri(): Uri = FileProvider.getUriForFile(pour, pour.packageName + ".files", File(outDir(), "bean.jpg"))
     private fun outDir() = File(pour.cacheDir, "out").apply { mkdirs() }
 

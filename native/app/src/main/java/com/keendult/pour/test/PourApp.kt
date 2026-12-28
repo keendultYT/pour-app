@@ -87,5 +87,7 @@ open class PourApp : Application(), androidx.work.Configuration.Provider {
     /** 실제 로스터 */
     val roast by lazy { com.keendult.pour.test.roasting.RoastDesk(this) }
     val records by lazy { Records(this) }
-    val backup by lazy { Backup(this, records, shelf) }
+    val backup by lazy { Backup(this, records, shelf, green) }
+    /** 생두와 실제 로스팅 */
+    val green by lazy { com.keendult.pour.test.data.Green(this) }
 }

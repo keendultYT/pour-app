@@ -17,10 +17,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -92,10 +89,15 @@ class RoastingLabActivity : ComponentActivity() {
         }
 
         web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true // 가게와 등록한 생두가 여기 남음
+        web.settings.domStorageEnabled = true // 가게가 여기 남음. 생두와 실제 로스팅은 앱의 Green에
         web.settings.allowFileAccess = false
         web.settings.textZoom = 100 // 크기는 게임이 스스로 맞춤
-        web.webViewClient = GameFiles()
+        web.webViewClient = object : GameFiles(assets) {
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                finish() // 메모리가 모자라면 앱이 아니라 게임만 닫음
+                return true
+            }
+        }
         web.webChromeClient = FilePicker()
         web.addJavascriptInterface(Host(), "RoastHost") // 앱 안의 파일만 열리므로 안전함. 외부 주소를 열게 바꾸면 안 됨
 
@@ -108,7 +110,8 @@ class RoastingLabActivity : ComponentActivity() {
         web.loadUrl(page(intent, theme))
     }
     private var theme0 = "light"
-    private fun page(i: Intent, theme: String): String { theme0 = theme; return if (i.getBooleanExtra(EXTRA_REAL, false)) "$ORIGIN/real.html?app=1&theme=$theme" + (i.getStringExtra(EXTRA_BEAN)?.let { "&bean=" + Uri.encode(it) } ?: "") else "$ORIGIN/index.html?theme=$theme" }
+    private fun page(i: Intent, theme: String): String { theme0 = theme; return if (i.getBooleanExtra(EXTRA_REAL, false)) "$ORIGIN/real.html?app=1&theme=$theme" + part(i, EXTRA_BEAN) + part(i, EXTRA_PLAN) + part(i, EXTRA_NEXT) else "$ORIGIN/index.html?theme=$theme" + part(i, EXTRA_BEAN) }
+    private fun part(i: Intent, k: String) = i.getStringExtra(k)?.let { "&$k=" + Uri.encode(it) }.orEmpty()
 
     /** 알림을 눌러 다시 옴 */
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getBooleanExtra(EXTRA_REAL, false) && !(desk.roasting && web.url.orEmpty().contains("/real.html"))) web.loadUrl(page(intent, theme0)) }
@@ -144,7 +147,7 @@ class RoastingLabActivity : ComponentActivity() {
     private fun js(code: String) = web.evaluateJavascript(code, null)
 
     /** 게임이 앱에 부탁하는 것. 화면 스레드가 아닌 곳에서 불림 */
-    private inner class Host {
+    private inner class Host : Keeping((application as PourApp).green) {
         @JavascriptInterface
         fun saveFile(name: String, mime: String, text: String) = runOnUiThread {
             pendingName = name
@@ -213,32 +216,6 @@ class RoastingLabActivity : ComponentActivity() {
         fun cupped(ids: String): String = runBlocking { val b = (application as PourApp).backup; b.load(); b.book { tasted(it, ids.split(',').toSet()) } }.toString()
     }
 
-    /** 정해 둔 주소로 assets/roasting만 내줌 */
-    private inner class GameFiles : WebViewClient() {
-        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-            val url = request.url.toString().substringBefore('?').substringBefore('#')
-            val path = url.removePrefix("$ORIGIN/")
-            val type = when (path.substringAfterLast('.')) {
-                "html" -> "text/html"
-                "js" -> "text/javascript"
-                else -> "application/octet-stream"
-            }
-            return try {
-                if (path == url || ".." in path) throw IOException("not a game file")
-                WebResourceResponse(type, "utf-8", assets.open("$DIR/$path"))
-            } catch (e: IOException) {
-                WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), "".byteInputStream())
-            }
-        }
-
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = !request.url.toString().startsWith("$ORIGIN/")
-
-        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            finish() // 메모리가 모자라면 앱이 아니라 게임만 닫음
-            return true
-        }
-    }
-
     private inner class FilePicker : WebChromeClient() {
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             pendingPick?.onReceiveValue(null)
@@ -248,17 +225,16 @@ class RoastingLabActivity : ComponentActivity() {
             return true
         }
     }
-
     companion object {
-        private const val EXTRA_DARK = "dark"; private const val EXTRA_REAL = "real"; private const val EXTRA_BEAN = "bean"
-        private const val DIR = "roasting"
-        /** 구글이 앱 안의 파일용으로 비워 둔 주소. 바꾸면 저장된 가게가 모두 사라짐 */
-        private const val ORIGIN = "https://appassets.androidplatform.net/roasting"
+        private const val EXTRA_DARK = "dark"; private const val EXTRA_REAL = "real"; private const val EXTRA_BEAN = "bean"; private const val EXTRA_PLAN = "plan"; private const val EXTRA_NEXT = "next"
 
         fun intent(context: Context, dark: Boolean): Intent = Intent(context, RoastingLabActivity::class.java).putExtra(EXTRA_DARK, dark)
 
         /** 실제 로스터 화면. [bean] = 열어 볼 생두 */
-        fun real(context: Context, bean: String? = null): Intent = Intent(context, RoastingLabActivity::class.java).putExtra(EXTRA_REAL, true).putExtra(EXTRA_BEAN, bean).putExtra(EXTRA_DARK, com.keendult.pour.test.Looks.dark)
+        fun real(context: Context, bean: String? = null, /** 바로 준비할 계획 */ plan: String? = null, /** 이 기록을 보고 다음 계획 고치기 */ next: String? = null): Intent = Intent(context, RoastingLabActivity::class.java).putExtra(EXTRA_REAL, true).putExtra(EXTRA_BEAN, bean).putExtra(EXTRA_PLAN, plan).putExtra(EXTRA_NEXT, next).putExtra(EXTRA_DARK, com.keendult.pour.test.Looks.dark)
+
+        /** 게임에서 이 생두로 연습 */
+        fun practice(context: Context, bean: String): Intent = intent(context, com.keendult.pour.test.Looks.dark).putExtra(EXTRA_BEAN, bean)
 
         /** 게임 파일 없이 빌드한 앱에서는 메뉴를 숨김 */
         fun ready(context: Context) = "index.html" in context.assets.list(DIR).orEmpty()

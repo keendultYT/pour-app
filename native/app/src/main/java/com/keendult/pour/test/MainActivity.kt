@@ -334,7 +334,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     // 처음 쓰는 날의 안내와 오늘의 한 장
     val td: TodayViewModel = androidx.lifecycle.viewmodel.compose.viewModel(); val shelfNow by sh.shelf.beans.collectAsStateWithLifecycle(); val shelfOk by sh.shelf.ready.collectAsStateWithLifecycle()
     LifecycleStartEffect(Unit) { td.look(); onStopOrDispose { } }
-    var recOk by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { vm.records.load(); recOk = true; sh.shelf.load() }
+    var recOk by remember { mutableStateOf(false) }; LaunchedEffect(Unit) { vm.records.load(); recOk = true; sh.shelf.load(); sh.green.green.load(); kotlinx.coroutines.delay(2500); com.keendult.pour.test.roasting.GreenMove.run(sh.getApplication()) }
     val nextUp = remember(records, rc.book) { com.keendult.pour.test.data.nextGoal(records, rc.book.all) }
     fun toBook() { td.open = false; tab = 1; bookPart = 0 }
     fun newBean() { td.open = false; tab = 2; sh.showPart(0); sh.form() }

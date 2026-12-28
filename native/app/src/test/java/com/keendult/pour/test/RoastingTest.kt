@@ -45,7 +45,7 @@ class RoastingTest {
         val a = rule.activity.assets; assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         val html = a.open("roasting/index.html").bufferedReader().readText()
         val files = Regex("<script src=\"([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(15, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(16, files.size); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(html))
         // 핸드드립은 따로 뜨는 화면
         val drip = a.open("roasting/drip.html").bufferedReader().readText()
@@ -57,7 +57,7 @@ class RoastingTest {
     @Test fun realRoastScreenIsInside() {
         val a = rule.activity.assets; assumeTrue("POUR_ROAST 없이 빌드함", RoastingLabActivity.ready(rule.activity))
         val html = a.open("roasting/real.html").bufferedReader().readText(); val files = Regex("<script src=\"([^\"]+)\"").findAll(html).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("config.js", "model.js", "beans.js", "plan.js", "real.js"), files); files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
+        assertEquals(listOf("config.js", "model.js", "beans.js", "plan.js", "kept.js", "real.js"), files); a.open("roasting/move.html").use { assertTrue(it.read() >= 0) }; files.forEach { f -> a.open("roasting/$f").use { assertTrue(f, it.read() >= 0) } }
         assertFalse("바깥 주소", Regex("(src|href)=\"https?://").containsMatchIn(html))
         val i = RoastingLabActivity.real(rule.activity, "b1"); assertEquals("b1", i.getStringExtra("bean"))
     }
