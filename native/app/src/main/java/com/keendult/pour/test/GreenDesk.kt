@@ -9,6 +9,12 @@ import androidx.compose.runtime.setValue
 import com.keendult.pour.test.ailink.AiFail
 import com.keendult.pour.test.data.Glimpse
 import com.keendult.pour.test.data.GreenBean
+import com.keendult.pour.test.data.GreenBook
+import com.keendult.pour.test.data.cupWord
+import com.keendult.pour.test.data.of
+import com.keendult.pour.test.data.roastDay
+import com.keendult.pour.test.roasting.RoastAlert
+import kotlinx.coroutines.flow.collectLatest
 import com.keendult.pour.test.data.ROAST_TASTES
 import com.keendult.pour.test.data.Roast
 import com.keendult.pour.test.data.glimpseLines
@@ -77,6 +83,10 @@ class GreenDesk(private val pour: PourApp, private val scope: CoroutineScope, pr
     var error by mutableStateOf<Pair<String, String>?>(null); private set
     /** 연결해 둔 AI가 있는지 */
     var ai by mutableStateOf(false); private set
+    /** '다음 볶을 날' 창 */
+    var day by mutableStateOf(false)
+    /** 내린 잔을 볼 원두 */
+    var cups by mutableStateOf<String?>(null)
     private var job: Job? = null
     private fun say(s: String) = pour.scale.say(s)
 
@@ -133,6 +143,15 @@ class GreenDesk(private val pour: PourApp, private val scope: CoroutineScope, pr
     fun drop(r: Roast) { CupAlert.cancel(pour, r.id); green.removeRoast(r.id); say("로스팅 기록을 지웠어요") }
     fun base(plan: String) { green.setBase(plan); say("기준 계획으로 정했어요") }
 
+    init {
+        // 남은 원두나 볶은 기록이 바뀌면 알릴 날도 다시 셈
+        scope.launch { kotlinx.coroutines.flow.combine(green.book, pour.shelf.beans, pour.records.list) { k, b, r -> Triple(k, b, r) }.collectLatest { (k, b, r) ->
+            kotlinx.coroutines.delay(1500); if (green.ready.value && pour.shelf.ready.value) replan(k, b, r)
+        } }
+    }
+    private suspend fun replan(k: GreenBook, b: List<com.keendult.pour.test.data.Bean>, r: List<com.keendult.pour.test.data.Record>) { if (!RoastAlert.wanted(pour)) return; val d = withContext(Dispatchers.Default) { roastDay(k, b, r) }; RoastAlert.plan(pour, d, k.lastReal()?.id) }
+    fun alarm(on: Boolean) { RoastAlert.want(pour, on); if (on) scope.launch { replan(green.book.value, pour.shelf.beans.value, pour.records.list.value) } }
+
     fun wake() { scope.launch { ai = withContext(Dispatchers.IO) { pour.myAi.read() } != null } }
     fun review(id: String) {
         if (busy != null) return; busy = id; error = null
@@ -153,7 +172,7 @@ class GreenDesk(private val pour: PourApp, private val scope: CoroutineScope, pr
             "생두: ${g?.name ?: "모름"}, ${g?.process.orEmpty().ifEmpty { "가공 모름" }}", "목표: ${s?.name.orEmpty()}, ${b.plan(r.plan)?.g?.n() ?: "?"}g",
             if (s == null) "계획: 모름" else "계획: 150도 ${mmss(s.y)}, 크랙 ${mmss(s.fc)}, 모두 ${mmss(s.all)}, 크랙 뒤 +${f1(s.rise)}도",
             "실제: 150도 ${if (r.y > 0) mmss(r.y) else "모름"}, 크랙 ${r.crack?.let { "${mmss(it)} ${f1(r.crackBt)}도" + if (r.byHand) " (사람이 표시)" else " (온도로 짐작)" } ?: "없음"}, 배출 ${mmss(r.end)} ${f1(r.endBt)}도, DTR ${r.dtr?.let(::f1) ?: "모름"}%",
-            "볶은 뒤: ${r.out?.let { it.n() + "g" } ?: "모름"}", "맛: ${r.taste?.let(ROAST_TASTES::getOrNull) ?: "아직 맛보지 않음"}${cup?.let { ", 커핑 $it" }.orEmpty()}", "메모: ${r.memo.ifEmpty { "없음" }}",
+            "볶은 뒤: ${r.out?.let { it.n() + "g" } ?: "모름"}", "맛: ${r.taste?.let(ROAST_TASTES::getOrNull) ?: "아직 맛보지 않음"}${cup?.let { ", 커핑 $it" }.orEmpty()}", "내려 마신 잔: ${r.shelf?.let { cupWord(pour.records.list.value.of(it)).line }.orEmpty().ifEmpty { "없음" }}", "메모: ${r.memo.ifEmpty { "없음" }}",
             "기록(초, 원두 온도, ROR, 화력, 팬): " + r.rows.filterIndexed { i, _ -> i % 8 == 0 }.joinToString("; ") { "${it.t} ${f1(it.bt)} ${f1(it.ror)} ${it.heat} ${it.fan}" },
         ).joinToString("\n")
     }

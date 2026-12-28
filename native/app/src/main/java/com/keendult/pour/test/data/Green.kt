@@ -28,7 +28,7 @@ class GreenBean(val o: JSONObject) {
 /** 로스팅 계획. [sum]은 웹이 계산해 적어 둔 것: 모두, 크랙(실제로 짐작한 것과 목표), 150℃까지의 초와 크랙 뒤 ℃ */
 class RoastPlan(val o: JSONObject) {
     class Sum(o: JSONObject) { val name = o.text("n"); val all = o.optInt("all"); val fc = o.optInt("fc"); val c = o.optInt("c"); val y = o.optInt("y"); val rise = o.optDouble("rise", 0.0) }
-    val id = o.text("id"); val bean = o.text("bean"); val no = o.optInt("no"); val lv = o.optInt("lv"); val g = o.optDouble("g", 100.0); val base = o.optBoolean("base")
+    val id = o.text("id"); val bean = o.text("bean"); val no = o.optInt("no"); val lv = o.optInt("lv"); val g = o.optDouble("g", 100.0); val base = o.optBoolean("base"); /** 이 계획을 고쳐서 만듦 */ val from = o.text("from")
     val sum = o.optJSONObject("sum")?.let(::Sum)
     /** 앱의 로스팅 정도 (LEVELS). 웹의 APPLV와 같은 순서 */
     val level get() = listOf("약중", "약중", "중", "중강", "강", "약").getOrNull(lv)
@@ -61,6 +61,9 @@ class GreenBook(val beans: List<GreenBean> = emptyList(), val plans: List<RoastP
     fun plansOf(bean: String) = plans.filter { it.bean == bean }.sortedByDescending { it.no }
     /** 실제로 볶은 것만, 새것부터. 연습용 로스터로 한 것은 뺌 */
     fun roastsOf(bean: String) = roasts.filter { it.bean == bean && !it.demo }.sortedByDescending { it.at }
+    fun lastReal() = roasts.filter { !it.demo }.maxByOrNull { it.at }
+    /** 이 계획을 고쳐 두고 아직 안 볶은 것 */
+    fun fixed(p: RoastPlan) = plans.filter { it.from == p.id && last(it) == null }.maxByOrNull { it.no }
     fun base(bean: String) = plans.find { it.bean == bean && it.base }
     fun last(p: RoastPlan) = roasts.filter { it.plan == p.id && !it.demo }.maxByOrNull { it.at }
     /** 내 원두의 이 봉지를 볶은 기록 */

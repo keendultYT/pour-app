@@ -78,7 +78,14 @@ import com.keendult.pour.test.data.PROCESSES
 import com.keendult.pour.test.data.ROAST_TASTES
 import com.keendult.pour.test.data.Record
 import com.keendult.pour.test.data.Roast
+import com.keendult.pour.test.data.RoastDay
+import com.keendult.pour.test.data.Sip
 import com.keendult.pour.test.data.St
+import com.keendult.pour.test.data.cupWord
+import com.keendult.pour.test.data.demo
+import com.keendult.pour.test.data.lands
+import com.keendult.pour.test.data.of
+import com.keendult.pour.test.data.sip
 import com.keendult.pour.test.data.greenClean
 import com.keendult.pour.test.data.n
 import com.keendult.pour.test.data.won
@@ -361,6 +368,65 @@ internal fun FromGreen(k: GreenBook, r: Roast, cups: Int, onGreen: (String) -> U
         step("생두", b?.name ?: "지운 생두", b?.let { { onGreen(it.id) } }); gap()
         step("로스팅", k.plan(r.plan)?.let { "${it.no}번 계획" } ?: monthDay(r.at)) { onRoast(r.id) }; gap()
         step("커피", "${cups}잔", onCups.takeIf { cups > 0 })
+    } }
+}
+
+/** 생두가 있는 산지와 그 생두 (번호, 이름) */
+fun greenLands(k: GreenBook): Map<String, Pair<String, String>> { val m = LinkedHashMap<String, Pair<String, String>>(); k.beans.filter { it.stock == null || it.stock > 0 }.forEach { b -> Bean("", b.name, origin = b.region).lands().forEach { m.putIfAbsent(it, b.id to b.name) } }; return m }
+
+/** 내린 맛 → 다음 로스팅 계획 */
+@Composable
+internal fun CupsToPlan(d: GreenDesk, k: GreenBook, r: Roast, brews: List<Record>) {
+    val ctx = LocalContext.current; val w = remember(brews) { cupWord(brews) }; val p = k.plan(r.plan) ?: return; if (w.cups == 0) return
+    val lab = remember { RoastingLabActivity.ready(ctx) } && k.bean(r.bean) != null; val fixed = k.fixed(p); val all = w.told
+    fun some(n: Int) = if (n == all) "맛을 남긴 ${all}잔 모두" else "맛을 남긴 ${all}잔 중 ${n}잔"
+    val text = when {
+        all == 0 -> "내린 기록에 평가나 맛을 남기면 다음 계획에 이어 드려요."
+        all == 1 -> "맛을 남긴 잔이 아직 하나예요. 한 잔 더 남기면 다음 계획을 권해 드려요."
+        w.hint == 1 -> (if (w.good == all) "맛을 남긴 ${all}잔이 모두 맛있었어요." else "맛을 남긴 ${all}잔 중 ${w.good}잔이 맛있었어요.") + " ${p.no}번 계획을 그대로 두면 돼요."
+        w.hint == 0 -> "${some(w.sour)}에서 신맛이 났어요. 먼저 더 곱게 갈아 보고, 그래도 시면 조금 더 익히는 계획으로 볶아 봐요."
+        w.hint == 2 -> "${some(w.bitter)}에서 쓴맛이나 떫은맛이 났어요. 먼저 더 굵게 갈아 보고, 그래도 쓰면 조금 덜 익히는 계획으로 볶아 봐요."
+        else -> "잔마다 맛이 달라요. 지금은 계획을 바꾸지 말고 몇 잔 더 내려 봐요."
+    }
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(if (all > 1) 1.5.dp else 1.dp, if (all > 1) pour.acc else pour.line)) { Column(Modifier.padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        Text("다음에 볶을 때", style = MaterialTheme.typography.titleSmall); Text(text, color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        if (w.hint == 1 && !p.base) LineButton("기준 계획으로 정하기", { d.base(p.id) }, Modifier.fillMaxWidth())
+        if (lab && (w.hint == 0 || w.hint == 2)) { if (fixed != null) LineButton("고쳐 둔 ${fixed.no}번 계획 보기", { ctx.startActivity(RoastingLabActivity.real(ctx, r.bean, fixed.id)) }, Modifier.fillMaxWidth()) else LineButton("다음 계획 고치기", { ctx.startActivity(RoastingLabActivity.real(ctx, r.bean, next = r.id, hint = w.hint)) }, Modifier.fillMaxWidth()) }
+        LineButton("내린 ${w.cups}잔 보기", { d.cups = r.shelf }, Modifier.fillMaxWidth())
+    } }
+}
+/** 이 원두로 내린 잔들. 화면 맨 위에 겹쳐 뜸 */
+@Composable
+fun CupsPanel(d: GreenDesk, records: List<Record>, onRecord: (String) -> Unit) {
+    val kept = remember { arrayOfNulls<String>(1) }; d.cups?.let { kept[0] = it }
+    BottomPanel(d.cups != null, { d.cups = null }) {
+        val l = remember(records, kept[0]) { records.of(kept[0].orEmpty()).filter { !it.demo } }; PanelTitle("이 원두로 내린 ${l.size}잔")
+        l.sortedByDescending { it.date }.forEachIndexed { i, x -> Line(i > 0, monthDay(x.date), x.name, x.sip?.text ?: "맛 안 남김", if (x.sip == Sip.GOOD) pour.green else pour.t2) { d.cups = null; onRecord(x.id) } }
+    }
+}
+
+// ---------- 다음 볶을 날 ----------
+private fun RoastDay.title() = if (by > today) "${monthDay(by)}까지 볶으면 이어서 마셔요" else if (by == today) "오늘 볶으면 이어서 마셔요" else "지금 볶으면 ${monthDay(from)}부터 마실 수 있어요"
+
+@Composable
+internal fun RoastDayCard(x: RoastDay, onClick: () -> Unit, modifier: Modifier = Modifier) = PressBox(onClick, modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.5.dp, pour.acc)) {
+    Row(Modifier.padding(16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Text(x.title(), style = MaterialTheme.typography.titleSmall); Text("남은 원두는 약 ${x.cups}잔, 디개싱은 ${x.rest}일이에요", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+        Glyph(Ico.next, null, 18.dp, pour.sub)
+    }
+}
+@Composable
+fun RoastDayPanel(d: GreenDesk, x: RoastDay?, onGreen: (String?) -> Unit) {
+    val ctx = LocalContext.current; val kept = remember { arrayOfNulls<RoastDay>(1) }; if (x != null) kept[0] = x
+    BottomPanel(d.day && x != null, { d.day = false }) { kept[0]?.let { q ->
+        PanelTitle("다음 볶을 날")
+        listOf("남은 원두" to "약 ${q.cups}잔", "요즘 마시는 양" to q.paceText, "다 마시는 날" to "${monthDay(q.out)}쯤", "디개싱" to "${q.rest}일").forEachIndexed { i, (a, b) ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(pour.line))
+            Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.spacedBy(12.dp)) { Text(a, Modifier.weight(1f), color = pour.sub, style = MaterialTheme.typography.bodyMedium); Text(b, style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM)) }
+        }
+        Text((if (q.by >= q.today) "그래서 ${if (q.by == q.today) "오늘" else monthDay(q.by)}까지 볶아 두면 끊기지 않아요." else "지금 볶아도 디개싱이 끝나는 ${monthDay(q.from)}까지는 잠깐 비어요.") + " 날짜는 요즘 마시는 속도로 어림한 거예요.", Modifier.padding(top = 4.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium)
+        Box(Modifier.padding(top = 8.dp)) { AlertSwitch("볶을 날 아침에 알림 받기", "마시는 속도가 바뀌면 날짜도 따라 바뀌어요", { com.keendult.pour.test.roasting.RoastAlert.wanted(ctx) }, { com.keendult.pour.test.roasting.RoastAlert.allowed(ctx) }, d::alarm) }
+        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) { LineButton("닫기", { d.day = false }, Modifier.weight(1f)); MainButton(whole(if (q.green == null) "생두 보기" else "볶을 생두 보기"), { onGreen(q.green) }, Modifier.weight(1.4f)) }
     } }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -150,8 +151,8 @@ private fun WayPic(k: String, on: Boolean, modifier: Modifier) = Canvas(modifier
 private fun say(n: Int, up: Boolean) = if (n >= FULL) "가득 채웠어요" else if (n > 0) "${n}잔" else if (up) "한 잔이면 열려요" else "아직"
 
 @Composable
-private fun Cell(name: String, note: String, on: Boolean, up: Boolean, picked: Boolean, onClick: () -> Unit, modifier: Modifier, pic: @Composable (Modifier) -> Unit) = PressBox(
-    onClick, modifier.clearAndSetSemantics { contentDescription = "$name, $note"; role = Role.Button; onClick { onClick(); true } }, shape = RoundedCornerShape(12.dp), color = if (picked) pour.well else Color.Transparent, contentColor = pour.txt,
+private fun Cell(name: String, note: String, on: Boolean, up: Boolean, picked: Boolean, onClick: () -> Unit, modifier: Modifier, own: Boolean = false, pic: @Composable (Modifier) -> Unit) = PressBox(
+    onClick, modifier.clearAndSetSemantics { contentDescription = "$name, $note" + if (own) ", 직접 볶음" else ""; role = Role.Button; onClick { onClick(); true } }, shape = RoundedCornerShape(12.dp), color = if (picked) pour.well else Color.Transparent, contentColor = pour.txt,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         pic(Modifier.size(64.dp))
@@ -172,7 +173,7 @@ internal fun DexHead(a: String, b: String, big: Boolean = false) = Row(Modifier.
 }
 
 @Composable
-fun DexTab(vm: DexViewModel, cf: CafeViewModel, beans: List<Bean>, selected: String?) {
+fun DexTab(vm: DexViewModel, cf: CafeViewModel, beans: List<Bean>, /** 생두가 있는 산지 */ greens: Set<String>, selected: String?) {
     val d = vm.dex; val next = remember(d, beans) { d.next(beans) }; val st = rememberLazyListState(); val top = if (next.isEmpty()) 2 else 3
     // 날아올 칸이 보이게
     LaunchedEffect(vm.fly) { val k = vm.fly?.first ?: return@LaunchedEffect; val i = AREAS.indexOfFirst { k in it.second }; if (i > 0) st.scrollToItem(top + i) else st.scrollToItem(0) }
@@ -182,7 +183,7 @@ fun DexTab(vm: DexViewModel, cf: CafeViewModel, beans: List<Bean>, selected: Str
         item("part") { head() }
         if (vm.part == 0) {
             val all = AREAS.sumOf { it.second.size }
-            item("sum") { DexHead(if (d.lands.isEmpty()) "첫 산지를 열어 볼까요?" else "산지 ${all}곳 중 ${d.lands.size}곳", if (d.total > 0) "모두 ${d.total}잔" else "", true) }
+            item("sum") { DexHead(if (d.lands.isEmpty()) "첫 산지를 열어 볼까요?" else whole("산지 ${all}곳 중 ${d.lands.size}곳"), listOfNotNull("모두 ${d.total}잔".takeIf { d.total > 0 }, "직접 볶음 ${d.own.size}곳".takeIf { d.own.isNotEmpty() }).joinToString(" · "), true) }
             next.firstOrNull()?.let { (b, k) -> item("next") {
                 PressBox({ vm.at = k }, Modifier.fillMaxWidth().animateItem(), shape = RoundedCornerShape(14.dp), color = pour.card, contentColor = pour.txt, border = BorderStroke(1.5.dp, pour.btn)) {
                     Row(Modifier.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -196,12 +197,12 @@ fun DexTab(vm: DexViewModel, cf: CafeViewModel, beans: List<Bean>, selected: Str
                 val n = l.count { it in d.lands }
                 Column(Modifier.animateItem(), Arrangement.spacedBy(8.dp)) {
                     DexHead(area, if (n == l.size) "모두 열었어요" else "$n / ${l.size}")
-                    Grid(l) { k, m -> val c = d.lands[k] ?: 0; val up = next.any { it.second == k }
-                        Cell(placeLabel(k), say(c, up), c > 0, up, selected == k, { vm.at = k }, m) { q -> Landing(vm, k, q) { LandPic(k, c, up, it) } }
+                    Grid(l) { k, m -> val c = d.lands[k] ?: 0; val up = next.any { it.second == k }; val raw = c == 0 && !up && k in greens; val own = k in d.own
+                        Cell(placeLabel(k), if (raw) "생두 있음" else say(c, up), c > 0, up || raw, selected == k, { vm.at = k }, m, own) { q -> Landing(vm, k, q) { z -> Box(z) { LandPic(k, c, up || raw, Modifier.fillMaxSize()); if (own) Flame(Modifier.align(Alignment.BottomEnd)) } } }
                     }
                 }
             } }
-            item("note") { Text("원두에 적은 산지로 열려요. 비었으면 이름과 지역에서 찾아요. 한 번 채운 것은 며칠 쉬어도 줄지 않아요.", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
+            item("note") { Text("원두에 적은 산지로 열려요. 비었으면 이름과 지역에서 찾아요. 한 번 채운 것은 며칠 쉬어도 줄지 않아요." + if (d.own.isNotEmpty()) " 불꽃이 있는 산지는 직접 볶아서 내려 본 곳이에요." else "", color = pour.sub, style = MaterialTheme.typography.bodySmall) }
         } else {
             item("ways") { DexHead(if (d.ways.isEmpty()) "첫 가공을 열어 볼까요?" else "연 가공", if (d.ways.isEmpty()) "" else "${d.ways.size} / ${PROCESS_BOOK.size}", true) }
             item("way grid") { Grid(PROCESS_BOOK) { k, m -> val c = d.ways[k] ?: 0; Cell(placeLabel(k), if (c > 0) "${c}잔" else "아직", c > 0, false, selected == k, { vm.at = k }, m) { q -> WayPic(k, c > 0, q) } } }
@@ -236,7 +237,7 @@ fun DexFlight(vm: DexViewModel) {
 }
 
 // ---------- 칸 하나 ----------
-class DexActs(val record: (String) -> Unit, val again: (Record) -> Unit, val brew: (Bean) -> Unit, val add: () -> Unit)
+class DexActs(val record: (String) -> Unit, val again: (Record) -> Unit, val brew: (Bean) -> Unit, val add: () -> Unit, /** 이 산지의 생두 (번호와 이름) */ val raw: (String) -> Pair<String, String>? = { null }, val green: (String) -> Unit = {})
 
 /** 창(폰) 또는 오른쪽 칸(넓은 화면)의 내용 */
 @Composable
@@ -244,17 +245,19 @@ fun ColumnScope.DexOne(vm: DexViewModel, cf: CafeViewModel, k: String, records: 
     if (k.startsWith("@")) { CafeOne(cf, k.drop(1)); return }
     val way = k in PROCESS_BOOK; val n = (if (way) vm.dex.ways else vm.dex.lands)[k] ?: 0; val name = placeLabel(k)
     val own = beans.filter { b -> b.left > 0 && b.frozenAt == null && k in (if (way) b.ways() else b.lands()) }.let { l -> l.firstOrNull { it.age() >= it.rest || it.roast == null } ?: l.firstOrNull() }
+    val raw = if (way || n > 0 || own != null) null else acts.raw(k)
     PanelTitle(name)
-    if (way) WayPic(k, n > 0, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp).size(140.dp)) else LandPic(k, n, own != null, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp).widthIn(max = 200.dp).fillMaxWidth(.6f).aspectRatio(1f), true)
+    if (way) WayPic(k, n > 0, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp).size(140.dp)) else LandPic(k, n, own != null || raw != null, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp).widthIn(max = 200.dp).fillMaxWidth(.6f).aspectRatio(1f), true)
     val (a, b) = when {
         n >= FULL && !way -> "가득 채웠어요" to "모두 ${n}잔 마셨어요"
         n > 0 -> "${n}잔 마셨어요" to if (way) "" else "${FULL - n}잔 더 내리면 가득 차요"
         own != null -> "한 잔이면 열려요" to "${own.label}, ${own.today()}"
+        raw != null -> "생두가 있어요" to "${raw.second}, 볶아서 한 잔 내리면 열려요"
         else -> "아직 만나지 못했어요" to "$name 원두를 등록하고 한 잔 내리면 열려요"
     }
     Text(a, Modifier.fillMaxWidth(), color = pour.txt, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     if (b.isNotEmpty()) Text(b, Modifier.fillMaxWidth().padding(top = 2.dp), color = pour.sub, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-    if (n == 0) { Spacer(Modifier.size(16.dp)); if (own != null) MainButton("이 원두로 내리기", { acts.brew(own) }, Modifier.fillMaxWidth()) else LineButton("원두 등록하기", acts.add, Modifier.fillMaxWidth()); return }
+    if (n == 0) { Spacer(Modifier.size(16.dp)); if (own != null) MainButton("이 원두로 내리기", { acts.brew(own) }, Modifier.fillMaxWidth()) else if (raw != null) MainButton("생두 보기", { acts.green(raw.first) }, Modifier.fillMaxWidth()) else LineButton("원두 등록하기", acts.add, Modifier.fillMaxWidth()); return }
     val mine = remember(vm.dex, records, k) { vm.dex.of(k, records) }; if (mine.isEmpty()) return
     val by = beans.associateBy { it.id }
     val names = mine.groupingBy { r -> r.beanId?.let { by[it]?.label } ?: r.bean ?: "이름 없는 원두" }.eachCount().entries.sortedByDescending { it.value }

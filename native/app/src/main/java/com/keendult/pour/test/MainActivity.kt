@@ -377,7 +377,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
     /** 다른 화면에서 누른 기록: 그 기록을 내린 메뉴에서 열기 */
     fun openRecord(id: String) { record = id; if (vm.ui.idle && records.find { it.id == id }?.fromScale == true) { tab = 0; part = 1 } else { tab = 1; bookPart = 1 } }
     val shotBook = com.keendult.pour.test.ui.ShotBook(vm.shots, vm::deleteShot, vm::measure)
-    val dexActs = com.keendult.pour.test.ui.DexActs({ dx.at = null; openRecord(it) }, { dx.at = null; again(it) }, { b -> dx.at = null; br.later = b.id; toBook(); vm.scale.say("레시피를 고르면 이 원두로 맞춰 둘게요") }, { dx.at = null; sh.form() })
+    val dexActs = com.keendult.pour.test.ui.DexActs({ dx.at = null; openRecord(it) }, { dx.at = null; again(it) }, { b -> dx.at = null; br.later = b.id; toBook(); vm.scale.say("레시피를 고르면 이 원두로 맞춰 둘게요") }, { dx.at = null; sh.form() }, { com.keendult.pour.test.ui.greenLands(sh.green.green.book.value)[it] }, { sh.goTo = GreenKey(it) })
     val grindShot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { gv.shot(it) }
     val grindPick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(gv::open) }
     val sheetSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { it?.let(gv::writeSheet) }
@@ -509,7 +509,7 @@ fun App(vm: ScaleViewModel, bk: BackupViewModel, sh: ShelfViewModel, rc: RecipeV
         com.keendult.pour.test.ui.CafePanels(cf, vm.scale::say)
         com.keendult.pour.test.ui.StartPanel(br)
         com.keendult.pour.test.ui.BedPanel(br.bed)
-        ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
+        ShelfPanels(sh, records, { !vm.ui.idle || br.open || cv.open || pr.open }, { l, r -> sh.sheet = null; cm.register(r, true); qrFor = l to cm.onList }, { openRecord(it) }) { hap.performHapticFeedback(HapticFeedbackType.LongPress) }
         com.keendult.pour.test.ui.GuidePanels(sh)
         com.keendult.pour.test.ui.TodayPanel(td, records, shelfNow, nextUp, br.wish, { br.wish(it) }, ::toBook, ::newBean)
         // 안내 끝의 '저울을 켜 주세요': 그 화면을 보는 동안 권한이나 블루투스를 켜면 바로 찾음

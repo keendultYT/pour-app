@@ -21,11 +21,11 @@ fun Bean.lands(): List<String> = landsIn(origin).let { l -> if (l.isEmpty() || R
 fun Bean.ways(): List<String> = processesIn(process.ifEmpty { name }).filter { it in PROCESS_BOOK }
 
 /** 기록 하나가 채운 칸 */
-data class Stamp(val lands: List<String>, val ways: List<String>) {
-    val text get() = lands.joinToString(",") + "|" + ways.joinToString(",")
+data class Stamp(val lands: List<String>, val ways: List<String>, /** 직접 볶아서 내린 산지 */ val own: List<String> = emptyList()) {
+    val text get() = lands.joinToString(",") + "|" + ways.joinToString(",") + if (own.isEmpty()) "" else "|" + own.joinToString(",")
     companion object {
         private fun list(s: String) = s.split(",").filter { it.isNotEmpty() }
-        fun of(s: String) = Stamp(list(s.substringBefore("|")), list(s.substringAfter("|", "")))
+        fun of(s: String) = s.split("|").let { p -> Stamp(list(p[0]), list(p.getOrElse(1) { "" }), list(p.getOrElse(2) { "" })) }
     }
 }
 
@@ -36,7 +36,7 @@ fun dexOf(records: List<Record>, beans: List<Bean>, kept: Map<String, Stamp>): M
     for (r in records) {
         if (r.demo || r.beanId == SAMPLE) { out -= r.id; continue }
         val ids = (listOfNotNull(r.beanId) + r.uses.map { it.id }).distinct(); val bs = ids.mapNotNull { by[it] }; val name = r.bean
-        val m = if (bs.isNotEmpty()) Stamp(bs.flatMap { it.lands() }.distinct(), bs.flatMap { it.ways() }.distinct()) else if (ids.isNotEmpty() && r.id in kept) kept[r.id]!! else if (name != null) Bean("", name).let { Stamp(it.lands(), it.ways()) } else null
+        val m = if (bs.isNotEmpty()) Stamp(bs.flatMap { it.lands() }.distinct(), bs.flatMap { it.ways() }.distinct(), bs.filter { it.own }.flatMap { it.lands() }.distinct()) else if (ids.isNotEmpty() && r.id in kept) kept[r.id]!! else if (name != null) Bean("", name).let { Stamp(it.lands(), it.ways()) } else null
         if (m == null || m.lands.isEmpty() && m.ways.isEmpty()) out -= r.id else out[r.id] = m
     }
     return out
@@ -46,6 +46,8 @@ class Dex(val marks: Map<String, Stamp>) {
     val lands: Map<String, Int> = marks.values.flatMap { it.lands }.groupingBy { it }.eachCount()
     val ways: Map<String, Int> = marks.values.flatMap { it.ways }.groupingBy { it }.eachCount()
     val total get() = marks.size
+    /** 직접 볶아서 내려 본 산지 */
+    val own: Set<String> = marks.values.flatMap { it.own }.toSet()
     /** 이 칸을 채운 기록 */
     fun of(k: String, all: List<Record>) = all.filter { r -> marks[r.id]?.let { k in it.lands || k in it.ways } == true }.sortedByDescending { it.date }
     /** 갖고 있는데 아직 안 열린 산지: 원두와 산지. 마시기 좋은 것부터 */

@@ -63,6 +63,23 @@ class GreenStoreTest {
         val none = Roast(GreenSample.roast("a", "p2", 5, null, null, "").put("fc", JSONObject.NULL)); assertNull(none.crack); assertNull(none.dtr); assertNull(none.rise)
         assertTrue(Bean("rst9", "가").own); assertFalse(Bean("b1", "가").own)
     }
+    private fun rec(day: Double, bean: String = "x", taste: JSONObject? = null, dose: Double = 15.0) = recordFrom(JSONObject().put("id", "r$day").put("date", System.currentTimeMillis() - 1000 - (day * 86_400_000).toLong()).put("name", "가").put("t", 100).put("w", 240).put("dose", dose).put("beanId", bean).apply { if (taste != null) put("taste", taste) })
+    @Test fun nextDay() {
+        val k = full().book.value; val now = System.currentTimeMillis(); val fresh = Bean("x", "가", total = 200.0, left = 180.0)
+        fun day(l: List<Record>, b: List<Bean> = listOf(fresh), g: GreenBook = k) = roastDay(g, b, l, now)
+        val l = (0..13).map { rec(it.toDouble()) }; val d = day(l)!!; assertEquals(12, d.cups); assertEquals(1.0, d.pace, 1e-9); assertEquals(shift(today0(now), 12), d.out); assertEquals("기준 계획이 있는 생두", "1", d.green)
+        assertEquals(restOf(k.next("1")!!.level), d.rest); assertEquals(shift(d.out, -d.rest), d.by); assertEquals("하루 1잔", d.paceText)
+        assertNull("닷새치로는 어림 안 함", day((0..4).map { rec(it.toDouble()) })); assertNull("두 주에 세 잔", day(listOf(rec(0.0), rec(6.0), rec(13.0)))); assertNull(day(emptyList())); assertNull("볶은 적 없음", day(l, g = GreenBook()))
+        assertEquals("다 마심", 0, day(l, listOf(fresh.copy(left = 0.0)))!!.cups); assertTrue(day(l, emptyList())!!.by < today0(now)); assertEquals("소분도 셈", 12, day(l, listOf(fresh.addPack(30.0, 0.0, "f")))!!.cups); assertEquals("쉬다가 다시: 네 주 안만", 28, (day((0..3).map { rec(it.toDouble()) } + rec(300.0))!!.let { 4 / it.pace }).toInt())
+        assertEquals("일주일에 4잔", day(listOf(0.0, 2.0, 4.0, 6.0).map { rec(it) })!!.paceText); assertFalse("아주 많이 남음", day(l, listOf(fresh.copy(left = 900.0)))!!.soon)
+    }
+    @Test fun tastes() {
+        fun t(r: Int = 0, a: String? = null) = JSONObject().apply { if (r > 0) put("rating", r); if (a != null) put("acid", a) }
+        fun w(vararg l: JSONObject?) = cupWord(l.mapIndexed { i, x -> rec(i.toDouble(), "x", x) })
+        assertNull(w(null, null).hint); assertEquals(0, w(null).told); assertNull("한 잔", w(t(5)).hint); assertEquals(1, w(t(5), t(0, "bal")).hint); assertEquals(0, w(t(2, "sour"), t(0, "sour"), t(5)).hint); assertEquals(2, w(t(0, "bitter"), t(3, "bitter")).hint); assertNull("반반", w(t(5), t(0, "sour")).hint); assertNull(w(t(3), t(3)).hint)
+        assertEquals("맛있었으면 신맛도 좋은 것", Sip.GOOD, rec(1.0, "x", t(5, "sour")).sip); assertEquals("2잔 중 맛있음 1, 신맛 1, 쓴맛·떫음 0", w(t(5), t(0, "sour"), null).line)
+        val b = listOf(Bean("rst2", "가", origin = "케냐"), Bean("b", "나", origin = "브라질")); val m = dexOf(listOf(rec(1.0, "rst2"), rec(2.0, "b")), b, emptyMap()); assertEquals(setOf("케냐"), Dex(m).own); assertEquals(m, m.mapValues { Stamp.of(it.value.text) }); assertEquals(Stamp(listOf("케냐"), emptyList()), Stamp.of("케냐|")); assertEquals("기록을 지워도 남음", setOf("케냐"), Dex(dexOf(emptyList(), emptyList(), m)).own)
+    }
     @Test fun editsAndRemoves() {
         val f = file(); val g = full(f); g.setBase("p1"); assertEquals(listOf("p1"), g.book.value.plans.filter { it.base }.map { it.id }); g.edit("rst2") { put("out", 80) }; assertEquals(80.0, g.book.value.roast("rst2")!!.out!!, 0.0)
         g.removeRoast("rst1"); assertEquals(1, g.book.value.roastsOf("1").size); g.remove("1"); g.book.value.let { assertEquals(2, it.beans.size); assertTrue(it.plans.isEmpty() && it.roasts.isEmpty()) }
@@ -134,6 +151,30 @@ class GreenScreenTest {
         go(some = false); see("볶기 전의 생두를"); snap("empty"); tap("생두 등록"); snap("form"); vm().green.draft!!.fill("에티오피아 시다마 G1\n가공: 내추럴\n중량: 1kg\n가격: 23,000원"); pass(1.0); snap("form_full"); tap("등록"); app.green.book.value.beans.single().let { assertEquals(1000.0, it.stock!!, 0.0); assertEquals(23000.0, it.price!!, 0.0) }; see("에티오피아 시다마 G1")
         vm().green.done("제품명\t콜롬비아 우일라", true); pass(1.0); see("캡처에서 읽은 내용이에요"); assertEquals("콜롬비아 우일라", vm().green.draft!!.name); vm().green.draft = null; vm().green.done("", false); pass(1.0); see("글자를 읽지 못했어요")
     }
+    private fun cup(id: String, day: Int, bean: String = "rst2", rating: Int = 0, acid: String? = null) = recordFrom(JSONObject().put("id", id).put("date", System.currentTimeMillis() - day * 86_400_000L - 60_000).put("name", "랜스 더블블룸").put("t", 130).put("w", 240).put("dose", 15).put("beanId", bean).put("beanName", "원두")
+        .put("beanUse", JSONArray().put(JSONObject().put("id", bean).put("g", 15))).put("taste", JSONObject().apply { if (rating > 0) put("rating", rating); if (acid != null) put("acid", acid) })).copy()
+    private fun brews(vararg l: Record) { kotlinx.coroutines.runBlocking { app.records.list.value.forEach { app.records.remove(it.id) }; l.forEach { app.records.add(it) } }; pass(1.0) }
+    @Test fun cupsToPlan() {
+        go(tall); val lab = RoastingLabActivity.ready(rule.activity)
+        fun next() = shadowOf(rule.activity).nextStartedActivity!!.extras!!
+        vm().goTo = GreenKey("1"); pass(.5); vm().goTo = BeanKey("rst2"); pass(1.0); assertFalse("내린 잔이 없으면 안 나옴", seen("다음에 볶을 때"))
+        brews(cup("a", 2)); see("평가나 맛을 남기면"); brews(cup("a", 2, rating = 5)); see("아직 하나예요"); brews(cup("a", 2, rating = 5), cup("b", 1, acid = "bal")); see("2잔이 모두 맛있었어요. 2번 계획을 그대로"); assertFalse("이미 기준 계획", seen("기준 계획으로 정하기")); snap("cups_good")
+        tap("내린 2잔 보기"); see("맛있어요"); snap("cups_list"); vm().goTo = BeanKey("rst2"); rule.activity.onBackPressedDispatcher.onBackPressed(); pass(1.0)
+        brews(cup("a", 2, acid = "sour"), cup("b", 1, acid = "sour"), cup("c", 1, rating = 4)); see("3잔 중 2잔에서 신맛"); snap("cups_sour"); if (lab) { tap("다음 계획 고치기"); next().let { assertEquals("rst2", it.getString("next")); assertEquals(0, it.getInt("hint", 9)) } }
+        app.green.keep("real", app.green.kept("real").let { JSONObject(it).apply { getJSONArray("plans").put(JSONObject(getJSONArray("plans").getJSONObject(1).toString()).put("id", "p3").put("no", 3).put("from", "p2").put("base", false)) }.toString() }); pass(1.0); if (lab) { tap("고쳐 둔 3번 계획 보기"); assertEquals("p3", next().getString("plan")) }
+    }
+    @Test fun nextRoastDay() {
+        go(); vm().showPart(0); pass(1.0); assertFalse("기록이 없으면 안 나옴", seen("이어서 마셔요")); brews(*(0..13).map { cup("d$it", it) }.toTypedArray()); vm().shelf.edit("b1") { it.copy(left = 60.0) }; pass(1.0)
+        val left = vm().shelf.beans.value.sumOf { it.left }; val d = roastDay(app.green.book.value, vm().shelf.beans.value, app.records.list.value)!!; assertEquals(Math.floor((left + .05) / 15).toInt(), d.cups); see("볶으면"); see("남은 원두는 약 ${d.cups}잔"); snap("day_card")
+        tap("남은 원두는 약", true); see("다음 볶을 날"); see("하루 1잔"); see("볶을 날 아침에 알림 받기"); snap("day_panel"); tap("볶을 생두 보기".let { if (seen("볶을 생두 보기")) "볶을 생두 보기" else com.keendult.pour.test.ui.whole("볶을 생두 보기") }); see("한 잔에 얼마")
+    }
+    @Test fun dexMarks() {
+        go(); vm().showPart(0); brews(cup("a", 1), cup("b", 1, "b1")); vm().showPart(3); pass(2.0); see("직접 볶음 1곳"); assertTrue(rule.onAllNodes(hasContentDescription("에티오피아, 1잔, 직접 볶음")).fetchSemanticsNodes().isNotEmpty())
+        assertTrue("생두만 있음", rule.onAllNodes(hasContentDescription("콜롬비아, 생두 있음")).fetchSemanticsNodes().isNotEmpty()); assertTrue("다 볶은 생두", rule.onAllNodes(hasContentDescription("케냐, 생두 있음")).fetchSemanticsNodes().isEmpty()); snap("dex")
+        rule.onNode(hasContentDescription("콜롬비아, 생두 있음")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pass(1.0); see("생두가 있어요"); snap("dex_one"); tap("생두 보기"); see("콜롬비아 우일라")
+    }
+    @Test fun linksWide() { go("w1280dp-h800dp-land"); brews(*(0..13).map { cup("d$it", it, acid = "sour") }.toTypedArray()); vm().showPart(0); pass(1.0); vm().goTo = BeanKey("rst2"); snap("links_wide"); vm().showPart(3); snap("dex_wide") }
+    @Test fun linksBigDark() { appFont(1.5f); Looks.light(rule.activity, "dark"); go("w360dp-h740dp"); brews(*(0..13).map { cup("d$it", it, acid = "bitter") }.toTypedArray()); vm().showPart(0); snap("big_day"); vm().green.day = true; snap("big_panel"); vm().green.day = false; vm().showPart(3); snap("big_dex"); Looks.light(rule.activity, "") }
     @Test fun roastingScreensOpen() {
         go(tall); if (!RoastingLabActivity.ready(rule.activity)) return
         fun next() = shadowOf(rule.activity).nextStartedActivity!!.extras!!
@@ -144,4 +185,23 @@ class GreenScreenTest {
     @Test fun portraitTablet() { go("w800dp-h1280dp-port"); snap("port"); tap("에티오피아 구지", true); tap("딱 좋아요", true); snap("port_rec") }
     @Test fun small() { appFont(1.5f); go("w360dp-h740dp"); snap("big_list"); tap("에티오피아 구지", true); snap("big_green"); tap("딱 좋아요", true); snap("big_rec") }
     @Test fun dark() { Looks.light(rule.activity, "dark"); go(tall); tap("에티오피아 구지", true); tap("딱 좋아요", true); snap("dark_rec"); Looks.light(rule.activity, "") }
+}
+
+/** 다음 볶을 날 알림: 켠 사람에게만, 한 번만, 날이 밀리면 그날로 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = QuietApp::class)
+class RoastAlertTest {
+    @Test fun rings() = kotlinx.coroutines.runBlocking {
+        val app = org.robolectric.RuntimeEnvironment.getApplication() as QuietApp; val notes = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)); val day = 86_400_000L; val now = System.currentTimeMillis()
+        
+        fun works() = androidx.work.WorkManager.getInstance(app).getWorkInfosForUniqueWork("roast-day").get().filter { !it.state.isFinished }
+        app.green.load(); app.green.move("", ""); app.green.keep("beans", GreenSample.beans().toString()); app.green.keep("real", GreenSample.real().toString()); app.shelf.load(); app.shelf.put(Bean("b1", "산 원두", total = 900.0, left = 900.0))
+        for (i in 0..13) app.records.add(recordFrom(JSONObject().put("id", "z$i").put("date", now - i * day).put("name", "가").put("t", 100).put("w", 240).put("dose", 15).put("beanId", "b1")))
+        fun d() = roastDay(app.green.book.value, app.shelf.beans.value, app.records.list.value, now)!!
+        val A = com.keendult.pour.test.roasting.RoastAlert
+        A.plan(app, d(), "rst2", now); assertTrue("안 켰으면 안 걺", works().isEmpty()); assertFalse(A.ring(app, now)); A.want(app, true); A.plan(app, d(), "rst2", now); assertEquals(1, works().size)
+        assertTrue(A.at(d(), now) > now); assertFalse("아직 멀었음", A.ring(app, now)); assertEquals(0, notes.size()); assertTrue("그날로 옮김", works().isNotEmpty())
+        app.shelf.edit("b1") { it.copy(left = 30.0) }; assertTrue(d().by <= d().today); assertTrue(A.ring(app, now)); assertEquals(1, notes.size()); notes.allNotifications.single().let { assertTrue(it.extras.getString("android.text")!!.contains("남은 원두는 약 2잔")) }
+        assertFalse("한 번만", A.ring(app, now)); A.plan(app, d(), "rst2", now); assertTrue(works().isEmpty()); A.plan(app, d(), "rst3", now); assertEquals("다시 볶으면 또", 1, works().size); A.want(app, false); assertTrue(works().isEmpty())
+    }
 }

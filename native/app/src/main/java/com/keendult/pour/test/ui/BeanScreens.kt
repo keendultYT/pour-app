@@ -188,7 +188,7 @@ fun beanOrder(vm: ShelfViewModel, beans: List<Bean>): List<Bean> {
 }
 
 @Composable
-fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (String) -> Unit) {
+fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, day: com.keendult.pour.test.data.RoastDay? = null, onOpen: (String) -> Unit) {
     val caps = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(com.keendult.pour.test.OrderDesk.MOST)) { vm.order.open(it) }
     if (beans.isEmpty()) {
         Column(Modifier.fillMaxSize().scrolls().padding(28.dp), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -208,6 +208,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
                 MainButton("원두 등록", { vm.form() }, Modifier.weight(1f)); LineButton("캡처로 등록", { caps.open(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) { vm.say(NO_ALBUM) } }, Modifier.weight(1f))
             }
         }
+        if (day?.soon == true) item("day") { RoastDayCard(day, { vm.green.day = true }, Modifier.animateItem()) }
         item("query") { Field("", vm.query, { vm.query = it }, Modifier.fillMaxWidth(), hint = "이름, 로스터리 찾기") }
         item("filter") { ChipRow(names.map { it.first to "${it.second} ${it.third}" }, f, { vm.filter = it }) }
         item("sum") {
@@ -227,7 +228,7 @@ fun BeanList(vm: ShelfViewModel, beans: List<Bean>, selected: String?, onOpen: (
 private enum class Edit { LEFT, PRICE, REST, PEAK, TOP, DELETE }
 
 @Composable
-fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Boolean, onBack: () -> Unit, /** 로스터리 권장 레시피로 내리기 */ onRoast: (Bean) -> Unit = {}, /** 직접 볶은 원두면 생두와 로스팅으로 가는 줄 */ from: (@Composable () -> Unit)? = null, onRecord: (String) -> Unit) {
+fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Boolean, onBack: () -> Unit, /** 로스터리 권장 레시피로 내리기 */ onRoast: (Bean) -> Unit = {}, /** 직접 볶은 원두면 생두와 로스팅으로 가는 줄 */ from: (@Composable () -> Unit)? = null, /** 내린 맛이 다음 로스팅에 말해 주는 것 */ next: (@Composable () -> Unit)? = null, onRecord: (String) -> Unit) {
     if (b == null) { Empty("지운 원두예요"); return }
     var edit by rememberSaveable(b.id) { mutableStateOf<Edit?>(null) }
     val st = b.status(); val age = b.age(); val doses by vm.doses.collectAsStateWithLifecycle(); val dose = doses[b.id]; val one = dose ?: CUP_G.toDouble()
@@ -251,6 +252,7 @@ fun BeanDetail(vm: ShelfViewModel, b: Bean?, brews: List<Record>, showBack: Bool
                 LineButton(if (b.frozenAt != null) "꺼내기" else "냉동", { save { it.freeze(it.frozenAt == null) }; vm.say(if (b.frozenAt != null) "꺼냈어요 · 날짜를 다시 세요" else "냉동해 두는 동안 날짜 세기를 멈춰요") }, Modifier.weight(1f))
             }
         }
+        next?.invoke()
         if (b.roast != null || b.top != null) {
             val all by vm.shelf.beans.collectAsStateWithLifecycle(); val before = lastTop(all, b.name, b.roaster, b.id)
             Section("고점", b.top?.let { "로스팅 ${it}일째" }.orEmpty()) {

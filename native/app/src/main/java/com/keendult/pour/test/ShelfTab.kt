@@ -18,6 +18,7 @@ import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneSt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +77,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
     val two = directive.maxHorizontalPartitions > 1
     fun open(k: NavKey) { while (stack.size > 1) stack.removeLastOrNull(); stack.add(k) }
     fun back() { if (stack.size > 1) stack.removeLastOrNull() }
+    val day = remember(green, beans, records) { com.keendult.pour.test.data.roastDay(green, beans, records) }
     val app = LocalContext.current.applicationContext as PourApp; LaunchedEffect(vm.part == GREEN) { if (vm.part == GREEN) com.keendult.pour.test.roasting.GreenMove.run(app) }
     LaunchedEffect(vm.goTo) { vm.goTo?.let { vm.showPart(when (it) { is PackKey -> 1; is WaterKey -> 2; is GreenKey, is RoastKey -> GREEN; else -> 0 }); if (stack.lastOrNull() is BeanKey && it is PackKey && !two) stack.add(it) else open(it); vm.goTo = null } }
     val top = stack.lastOrNull()
@@ -99,7 +101,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
     }
     val detail = @Composable { k: NavKey, back: Boolean -> when (k) {
         is BeanKey -> { val brews = records.filter { r -> r.beanId == k.id || r.uses.any { it.id == k.id } }; val r = green.from(k.id)
-            BeanDetail(vm, beans.find { it.id == k.id }, brews, back, ::back, onRoast, r?.let { { com.keendult.pour.test.ui.FromGreen(green, it, brews.size, { g -> on(GreenKey(g)) }, { x -> on(RoastKey(x)) }) { brews.maxByOrNull { b -> b.date }?.let { b -> onRecord(b.id) } } } }, onRecord) }
+            BeanDetail(vm, beans.find { it.id == k.id }, brews, back, ::back, onRoast, r?.let { { com.keendult.pour.test.ui.FromGreen(green, it, brews.size, { g -> on(GreenKey(g)) }, { x -> on(RoastKey(x)) }) { brews.maxByOrNull { b -> b.date }?.let { b -> onRecord(b.id) } } } }, r?.let { { com.keendult.pour.test.ui.CupsToPlan(vm.green, green, it, brews) } }, onRecord) }
         is GreenKey -> com.keendult.pour.test.ui.GreenDetail(vm.green, green, green.bean(k.id), beans, records, if (back) ::back else null, ::back, { on(RoastKey(it)) }, { on(BeanKey(it)) })
         is RoastKey -> com.keendult.pour.test.ui.RoastDetail(vm.green, green, green.roast(k.id), beans, if (back) ::back else null, ::back) { on(BeanKey(it)) }
         is PackKey -> PackDetail(vm, beans.find { it.id == k.bean }, k, records, back, ::back)
@@ -117,10 +119,10 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
                         if (vm.part == 1) com.keendult.pour.test.ui.HelpButton("소분 안내 보기") { vm.showGuide(Guide.PORTION) }
                     }
                     if (ready) when (vm.part) {
-                        0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }) { open(BeanKey(it)) }
+                        0 -> BeanList(vm, beans, (at as? BeanKey)?.id.takeIf { two }, day) { open(BeanKey(it)) }
                         1 -> PackList(vm, beans, (at as? PackKey).takeIf { two }) { open(it) }
                         GREEN -> if (greenReady) com.keendult.pour.test.ui.GreenList(vm.green, green, stack.filterIsInstance<GreenKey>().lastOrNull()?.id.let { it ?: (at as? GreenKey)?.id }.takeIf { two }, vm::say) { open(GreenKey(it)) }
-                        3 -> DexTab(dx, cf, beans, seat.takeIf { two })
+                        3 -> DexTab(dx, cf, beans, remember(green) { com.keendult.pour.test.ui.greenLands(green).keys }, seat.takeIf { two })
                         else -> WaterList(vm, waters, records, (at as? WaterKey)?.id.takeIf { two }) { open(WaterKey(it)) }
                     }
                 }
@@ -136,7 +138,7 @@ fun ShelfTab(vm: ShelfViewModel, dx: DexViewModel, cf: CafeViewModel, records: L
 
 /** 원두/도감의 창들 (어느 탭에서든 뜸) */
 @Composable
-fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolean, onShare: (Sheet.RecordLabel, Record) -> Unit, buzz: () -> Unit) {
+fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolean, onShare: (Sheet.RecordLabel, Record) -> Unit, onRecord: (String) -> Unit, buzz: () -> Unit) {
     val beans by vm.shelf.beans.collectAsStateWithLifecycle()
     val waters by vm.shelf.waters.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -164,6 +166,9 @@ fun ShelfPanels(vm: ShelfViewModel, records: List<Record>, brewing: () -> Boolea
         }
     }
     com.keendult.pour.test.ui.GreenPanels(vm.green, vm::say)
+    val green by vm.green.green.book.collectAsStateWithLifecycle(); val day = remember(green, beans, records) { com.keendult.pour.test.data.roastDay(green, beans, records) }
+    com.keendult.pour.test.ui.CupsPanel(vm.green, records, onRecord)
+    com.keendult.pour.test.ui.RoastDayPanel(vm.green, day) { id -> vm.green.day = false; if (id == null) vm.showPart(GREEN) else vm.goTo = GreenKey(id) }
     val od = vm.order
     com.keendult.pour.test.ui.FullPanel(od.at != null, od::back) { com.keendult.pour.test.ui.OrderScreen(od) }
     com.keendult.pour.test.ui.RoastPanels(vm.cards)

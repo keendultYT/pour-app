@@ -36,6 +36,8 @@ import com.keendult.pour.test.data.cuppingFrom
 import com.keendult.pour.test.data.today0
 import org.json.JSONArray
 import org.json.JSONObject
+import com.keendult.pour.test.data.cupWord
+import com.keendult.pour.test.data.of
 import java.io.IOException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.FutureTask
@@ -110,7 +112,7 @@ class RoastingLabActivity : ComponentActivity() {
         web.loadUrl(page(intent, theme))
     }
     private var theme0 = "light"
-    private fun page(i: Intent, theme: String): String { theme0 = theme; return if (i.getBooleanExtra(EXTRA_REAL, false)) "$ORIGIN/real.html?app=1&theme=$theme" + part(i, EXTRA_BEAN) + part(i, EXTRA_PLAN) + part(i, EXTRA_NEXT) else "$ORIGIN/index.html?theme=$theme" + part(i, EXTRA_BEAN) }
+    private fun page(i: Intent, theme: String): String { theme0 = theme; return if (i.getBooleanExtra(EXTRA_REAL, false)) "$ORIGIN/real.html?app=1&theme=$theme" + part(i, EXTRA_BEAN) + part(i, EXTRA_PLAN) + part(i, EXTRA_NEXT) + (if (i.hasExtra(EXTRA_HINT)) "&hint=" + i.getIntExtra(EXTRA_HINT, 1) else "") else "$ORIGIN/index.html?theme=$theme" + part(i, EXTRA_BEAN) }
     private fun part(i: Intent, k: String) = i.getStringExtra(k)?.let { "&$k=" + Uri.encode(it) }.orEmpty()
 
     /** 알림을 눌러 다시 옴 */
@@ -211,6 +213,9 @@ class RoastingLabActivity : ComponentActivity() {
         /** 앱의 커핑을 열어 나란히 맛봄. [ids] = 내 원두 번호들 */
         @JavascriptInterface
         fun cupping(ids: String) = runOnUiThread { startActivity(Intent(this@RoastingLabActivity, MainActivity::class.java).putExtra("go", "cup").putExtra("goId", ids).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+        /** 그 원두로 내려 마신 잔의 맛 한 줄. AI가 다음 계획을 고를 때 */
+        @JavascriptInterface
+        fun poured(id: String): String = runBlocking { val r = (application as PourApp).records; r.load(); cupWord(r.list.value.of(id)).line }
         /** 저장한 커핑에서 원두마다 가장 최근 평가: {원두: {like, total, at, memo}} */
         @JavascriptInterface
         fun cupped(ids: String): String = runBlocking { val b = (application as PourApp).backup; b.load(); b.book { tasted(it, ids.split(',').toSet()) } }.toString()
@@ -226,12 +231,12 @@ class RoastingLabActivity : ComponentActivity() {
         }
     }
     companion object {
-        private const val EXTRA_DARK = "dark"; private const val EXTRA_REAL = "real"; private const val EXTRA_BEAN = "bean"; private const val EXTRA_PLAN = "plan"; private const val EXTRA_NEXT = "next"
+        private const val EXTRA_DARK = "dark"; private const val EXTRA_REAL = "real"; private const val EXTRA_BEAN = "bean"; private const val EXTRA_PLAN = "plan"; private const val EXTRA_NEXT = "next"; private const val EXTRA_HINT = "hint"
 
         fun intent(context: Context, dark: Boolean): Intent = Intent(context, RoastingLabActivity::class.java).putExtra(EXTRA_DARK, dark)
 
         /** 실제 로스터 화면. [bean] = 열어 볼 생두 */
-        fun real(context: Context, bean: String? = null, /** 바로 준비할 계획 */ plan: String? = null, /** 이 기록을 보고 다음 계획 고치기 */ next: String? = null): Intent = Intent(context, RoastingLabActivity::class.java).putExtra(EXTRA_REAL, true).putExtra(EXTRA_BEAN, bean).putExtra(EXTRA_PLAN, plan).putExtra(EXTRA_NEXT, next).putExtra(EXTRA_DARK, com.keendult.pour.test.Looks.dark)
+        fun real(context: Context, bean: String? = null, /** 바로 준비할 계획 */ plan: String? = null, /** 이 기록을 보고 다음 계획 고치기 */ next: String? = null, /** 내린 잔의 맛 (0 신맛 · 2 쓴맛) */ hint: Int? = null): Intent = Intent(context, RoastingLabActivity::class.java).putExtra(EXTRA_REAL, true).putExtra(EXTRA_BEAN, bean).putExtra(EXTRA_PLAN, plan).putExtra(EXTRA_NEXT, next).apply { if (hint != null) putExtra(EXTRA_HINT, hint) }.putExtra(EXTRA_DARK, com.keendult.pour.test.Looks.dark)
 
         /** 게임에서 이 생두로 연습 */
         fun practice(context: Context, bean: String): Intent = intent(context, com.keendult.pour.test.Looks.dark).putExtra(EXTRA_BEAN, bean)
