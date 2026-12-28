@@ -353,7 +353,7 @@ class ScaleViewModel(app: Application) : AndroidViewModel(app) {
             shot.low != null -> "마무리하는 중" to "커피가 멈추거나 컵을 들면 끝나요"
             else -> "${left.g()}g 더" to "지금 ${maxOf(0.0, shot.flow).g()}g/s로 나와요"
         }
-        val old = ui.shot; val pts = if (old != null && old.points.size == shot.points.size) old.points else shot.points.toList()
+        val old = ui.shot; val pts = if (old != null && old.points.size == shot.points.size) old.points else com.keendult.pour.test.scale.flowed(shot.points)
         val s = ShotUi(shot.bar, w, shot.flow, sec, r, shotSet, a, b, left != null && left <= .5, lost, pts, shots.firstOrNull { it.machine == shotSet.machine }, shot.finished, shotTds, seek, estimates(), shotHide)
         ui = ScaleUi(scale.isConnected, w ?: 0.0, shot.flow, sec, r, !r, meter.autoStart, shot = s, canTare = !r)
     }

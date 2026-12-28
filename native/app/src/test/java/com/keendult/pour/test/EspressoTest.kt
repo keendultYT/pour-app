@@ -211,10 +211,21 @@ class EspressoTest {
         fun pack(w: Int, sign: Int, f: Int) = ByteArray(20).also { b -> b[0] = 3; b[1] = 0x0b; b[7] = (w shr 16).toByte(); b[8] = (w shr 8).toByte(); b[9] = w.toByte(); b[10] = sign.toByte(); b[11] = (f shr 8).toByte(); b[12] = f.toByte(); b[13] = 80; b[19] = b.take(19).fold(0) { a, x -> a xor x.toInt() }.toByte() }
         assertEquals(Reading(12.34, 80, 1.87), Protocol.parse(Kind.BOOKOO, pack(1234, 0, 187))); assertEquals(-1.87, Protocol.parse(Kind.BOOKOO, pack(1234, 45, 187)).flow!!, 0.0)
         val m = ShotMeter(); var t = 0.0; while (t < 12) { m.tick(t, if (t > 1) 8.0 else 0.0, true, (t - 3).coerceAtLeast(0.0) * 2, t, 1.87); t += .1 }; assertEquals("다듬지 않음", 1.87, m.flow, 0.0)
-        val n = ShotMeter(); t = 0.0; while (t < 12) { n.tick(t, if (t > 1) 8.0 else 0.0, true, (t - 3).coerceAtLeast(0.0) * 2); t += .1 }; assertEquals("안 보내는 저울은 무게 차이", 2.0, n.flow, .01)
+        val n = ShotMeter(); t = 0.0; while (t < 12) { n.tick(t, if (t > 1) 8.0 else 0.0, true, (t - 3).coerceAtLeast(0.0) * 2); t += .1 }; assertEquals("안 보내는 저울은 무게의 기울기", 2.0, n.flow, .01)
+    }
+    /** 0.1g씩 끊기고 몰려서 오르는 무게(닷)도 유량이 튀지 않음. 압력과 무게는 그대로 */
+    @Test fun smoothFlow() {
+        val rnd = java.util.Random(7); val raw = { x: Double -> (x - 10).coerceIn(0.0, 14.0) * 2 }; val m = ShotMeter(); val live = ArrayList<Double>(); var t = 0.0; var w = 0.0
+        while (m.finished == null && t < 60) { if (rnd.nextInt(4) > 0) w = maxOf(w, Math.round((raw(t) + rnd.nextGaussian() * .08) * 10) / 10.0); val b = if (t in 1.0..26.0) 8.0 + rnd.nextInt(3) * .1 else 0.0
+            m.tick(t, b, true, w); if (t in 13.0..23.0) { live += m.flow}; t += .1 }
+        val l = m.finished!!.points; val mid = l.filter { it.t in 12.5..21.5 }.map { it.f!! }
+        assertTrue("그래프 ${mid.min()}~${mid.max()}", mid.all { it in 1.6..2.4 }); assertTrue("숫자 ${live.min()}~${live.max()}", live.all { it in 1.4..2.6 })
+        assertTrue("나오기 전에는 0", l.filter { it.t in 1.0..7.0 }.all { it.f!! < .1 }); assertTrue("무게는 안 다듬음", l.filter { it.w!! > 0 }.all { Math.abs(it.w!! * 10 - Math.round(it.w!! * 10)) < 1e-6 })
+        val o = Shot("a", 1L, "플레어", 18.0, 36.0, 30.0, 8.0, 28.0, 8.0, l); val back = Shot.from(JSONObject(o.json().toString()))!!; for ((a, b) in l.zip(back.points)) assertEquals("저장했다 열어도 같음", a.f!!, b.f!!, .06)
+        val spiky = JSONObject(o.json().toString()).also { j -> val a = j.getJSONArray("pts"); for (i in 0 until a.length()) a.getJSONArray(i).put(3, if (i % 3 == 0) 6.5 else 0.0) }; assertTrue("예전에 튀게 남은 기록도", Shot.from(spiky)!!.points.filter { it.t in 12.5..21.5 }.all { it.f!! in 1.6..2.4 })
     }
     @Test fun keeps() {   // TDS와 유량도 저장됨
-        val o = Shot("a", 1L, "플레어", 18.0, 36.0, 30.0, 8.0, 36.0, 8.0, tds = 9.04, points = listOf(ShotPoint(0.0, 1.0, 0.0, 0.0), ShotPoint(1.0, 8.0, 2.0, 1.5))); assertEquals(o, Shot.from(JSONObject(o.json().toString())))
+        val o = Shot("a", 1L, "플레어", 18.0, 36.0, 30.0, 8.0, 36.0, 8.0, tds = 9.04, points = listOf(ShotPoint(0.0, 1.0, 0.0, 2.0), ShotPoint(1.0, 8.0, 2.0, 2.0))); assertEquals(o, Shot.from(JSONObject(o.json().toString())))
         val old = Shot.from(JSONObject("""{"id":"x","pts":[[0,1,0],[0.5,2,1],[1,3,2],[1.5,3,3],[2,3,4]]}"""))!!; assertEquals("예전 기록은 무게에서 유량을 구함", 2.0, old.points[2].f!!, .01); assertNull(old.tds)
         assertNull(Shot.from(JSONObject("""{"id":"x","pts":[[0,1],[0.5,2]]}"""))!!.points[0].f)
     }

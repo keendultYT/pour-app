@@ -111,7 +111,7 @@ internal fun ShotHint(s: ShotUi, modifier: Modifier = Modifier) = Column(modifie
 private const val HIDE_P = 1; private const val HIDE_W = 2; private const val HIDE_F = 4
 /**
  * 압력(주황, 왼쪽 눈금)과 커피(파랑, 오른쪽 눈금), 유량(청록, 압력 12가 6g/s). 지난 샷의 압력은 회색 점선.
- * 센서가 보낸 값을 다듬지 않고 그대로 이음. 가로는 샷 길이에 맞춤. [at] = 눌러서 읽는 시각, [hide] = 숨긴 선
+ * 압력과 무게는 센서가 보낸 값 그대로, 유량만 다듬음([com.keendult.pour.test.scale.flowed]). 가로는 샷 길이에 맞춤. [at] = 눌러서 읽는 시각, [hide] = 숨긴 선
  */
 @Composable
 internal fun ShotCurve(points: List<ShotPoint>, target: Double, modifier: Modifier = Modifier, past: List<ShotPoint> = emptyList(), cup: Boolean = points.any { it.w != null }, at: Double? = null, hide: Int = 0, onAt: ((Double) -> Unit)? = null) {

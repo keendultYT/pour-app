@@ -34,10 +34,22 @@ data class Shot(
 val MACHINES = listOf("카페랏 로봇", "플레어", "그 밖의 레버")
 fun shotName(machine: String) = (if (machine == MACHINES.last()) "레버" else machine) + " 한 샷"
 
-/** 유량을 안 적던 때(0.76까지)의 기록은 무게에서 구함: 앞뒤 0.5초 사이의 기울기 */
-internal fun flowed(l: List<ShotPoint>): List<ShotPoint> = if (l.any { it.f != null } || l.none { it.w != null }) l else l.map { p ->
-    val a = l.lastOrNull { it.t <= p.t - .5 && it.w != null } ?: l.first(); val b = l.firstOrNull { it.t >= p.t + .5 && it.w != null } ?: l.last()
-    if (p.w == null || a.w == null || b.w == null || b.t - a.t < .2) p else p.copy(f = ((b.w - a.w) / (b.t - a.t)).coerceAtLeast(0.0))
+/** 유량을 다듬는 폭(초) */
+internal const val FLOW_SPAN = 1.2
+/**
+ * 그래프의 유량: 앞뒤 [FLOW_SPAN]초 무게의 기울기(가까울수록 크게 침). 0.1g씩 오르는 무게를 0.1초로 나누면 1g/s씩 튀어서 다듬음 (사용자: "스무딩 걸어야겠다").
+ * 앞뒤를 같이 봐서 곡선이 늦게 따라오지 않고, 예전 기록도 열 때 같이 다듬어짐. 압력과 무게는 그대로
+ */
+fun flowed(l: List<ShotPoint>): List<ShotPoint> {
+    var from = 0
+    return l.map { p ->
+        if (p.w == null) return@map p
+        while (l[from].t <= p.t - FLOW_SPAN) from++
+        var n = 0.0; var st = 0.0; var sw = 0.0; var stt = 0.0; var stw = 0.0; var i = from
+        while (i < l.size && l[i].t < p.t + FLOW_SPAN) { val q = l[i++]; val w = q.w ?: continue; val d = q.t - p.t; val r = abs(d) / FLOW_SPAN; val z = (1 - r * r * r).let { it * it * it }
+            n += z; st += z * d; sw += z * w; stt += z * d * d; stw += z * d * w }
+        val v = n * stt - st * st; p.copy(f = if (v < 1e-6) p.f ?: 0.0 else ((n * stw - st * sw) / v).coerceAtLeast(0.0))
+    }
 }
 
 /** 예상 TDS와 수율(%). [lo]~[hi] = 예상 범위, [times] = 맞추는 데 쓴 내 측정 수 */
@@ -75,10 +87,10 @@ class ShotMeter {
     /** 압력이 빠진 시각 */
     var low: Double? = null; private set
     val points = ArrayList<ShotPoint>()
-    /** 지금 나오는 빠르기(g/s). 다듬지 않음: 저울이 보낸 값을 그대로, 안 보내는 저울은 앞 무게와의 차이 (사용자: 스무딩 없이) */
+    /** 지금 나오는 빠르기(g/s). 저울이 보낸 값이 있으면 그대로, 없으면 방금 [FLOW_SPAN]초 무게의 기울기 */
     var flow = 0.0; private set
     private var flowT = -1.0
-    private var flowW = 0.0
+    private val recent = ArrayDeque<Pair<Double, Double>>()
 
     private var t0 = 0.0
     private var byHand = false
@@ -147,10 +159,12 @@ class ShotMeter {
     }
 
     private fun rate(at: Double, sent: Double?) {
-        val w = weight; if (w == null) { flow = 0.0; flowT = -1.0; return }
-        if (flowT < 0 || w < flowW - 3) { flow = 0.0; flowT = at; flowW = w; return }
+        val w = weight; if (w == null) { flow = 0.0; flowT = -1.0; recent.clear(); return }
+        if (flowT < 0 || w < recent.last().second - 3) { flow = 0.0; flowT = at; recent.clear(); recent += at to w; return }
         if (at - flowT < .095) return   // 한꺼번에 몰려온 신호로 나누면 값이 튀어서 0.1초마다
-        flow = (sent?.takeIf { it in -5.0..20.0 } ?: ((w - flowW) / (at - flowT))).coerceAtLeast(0.0); flowT = at; flowW = w
+        flowT = at; recent += at to w; while (recent.first().first < at - FLOW_SPAN) recent.removeFirst()
+        val mt = recent.sumOf { it.first } / recent.size; val mw = recent.sumOf { it.second } / recent.size; val v = recent.sumOf { (it.first - mt) * (it.first - mt) }
+        flow = (sent?.takeIf { it in -5.0..20.0 } ?: if (v > 0) recent.sumOf { (it.first - mt) * (it.second - mw) } / v else 0.0).coerceAtLeast(0.0)
     }
 
     private fun wait(now: Double, alive: Boolean, w: Double?) {
@@ -179,11 +193,11 @@ class ShotMeter {
     private fun end(sec: Double) {
         running = false; val l = ArrayList<ShotPoint>()
         for (p in points) { if (p.t > sec + .05 && (low == null || p.t > sec + .8 || l.lastOrNull().let { it == null || it.bar < .15 })) break; l += p }
-        finished = ShotEnd(sec, peak, weight?.takeIf { it >= 1 }, first, l)
+        finished = ShotEnd(sec, peak, weight?.takeIf { it >= 1 }, first, flowed(l))
     }
 
     fun start(now: Double) { if (!running && finished == null) begin(listOf(ShotPoint(now, bar, raw)), true) }
     fun stop(now: Double) { if (running) { val t = now - t0; if (peak < 1 && (weight ?: 0.0) < 1) reset() else end(if (first != null) t else low ?: t) } }
     fun reset() { clear(); running = false; finished = null; ready = bar < .3 }
-    private fun clear() { points.clear(); before.clear(); peak = 0.0; first = null; low = null; over = -1.0; down = -1.0; dropAt = -1.0; moveT = 0.0; moveW = 0.0; home = null; liftT = -1.0; weight = null; finished = null; soaking = false; flow = 0.0; flowT = -1.0 }
+    private fun clear() { points.clear(); before.clear(); peak = 0.0; first = null; low = null; over = -1.0; down = -1.0; dropAt = -1.0; moveT = 0.0; moveW = 0.0; home = null; liftT = -1.0; weight = null; finished = null; soaking = false; flow = 0.0; flowT = -1.0; recent.clear() }
 }
